@@ -1,0 +1,173 @@
+package com.amazon.aws.registry.node;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+class NodeControllerTest {
+
+    static final String NODE_ID = "550e8400-e29b-41d4-a716-446655440000";
+    static final String NODE_BODY = """
+            {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080}
+            """.formatted(NODE_ID);
+
+    @Autowired WebApplicationContext context;
+    @Autowired NodeRegistry nodeRegistry;
+
+    MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    // --- register ---
+
+    @Test
+    void register_validRequest_returns200() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registered").value(true))
+                .andExpect(jsonPath("$.alreadyKnown").value(false));
+    }
+
+    @Test
+    void register_setsLastSeenOnEntry() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk());
+
+        Node node = nodeRegistry.find("192.168.1.5", 8080);
+        assertThat(node).isNotNull();
+        assertThat(node.lastSeen()).isNotNull();
+    }
+
+    @Test
+    void register_reRegisterSameNode_overwritesWithoutError() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyKnown").value(false));
+
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registered").value(true))
+                .andExpect(jsonPath("$.alreadyKnown").value(true));
+
+        assertThat(nodeRegistry.size()).isEqualTo(1);
+    }
+
+    @Test
+    void register_missingIp_returns400() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nodeId": "%s", "port": 8080}
+                                """.formatted(NODE_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void register_blankIp_returns400() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nodeId": "%s", "ip": "", "port": 8080}
+                                """.formatted(NODE_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void register_missingPort_returns400() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nodeId": "%s", "ip": "192.168.1.5"}
+                                """.formatted(NODE_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void register_portBelowRange_returns400() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nodeId": "%s", "ip": "192.168.1.5", "port": 0}
+                                """.formatted(NODE_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void register_portAboveRange_returns400() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nodeId": "%s", "ip": "192.168.1.5", "port": 65536}
+                                """.formatted(NODE_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    // --- heartbeat ---
+
+    @Test
+    void heartbeat_knownNode_returns200() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/nodes/heartbeat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acknowledged").value(true));
+    }
+
+    @Test
+    void heartbeat_unknownNode_returns404() throws Exception {
+        mockMvc.perform(put("/nodes/heartbeat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void heartbeat_updatesLastSeen() throws Exception {
+        mockMvc.perform(put("/nodes/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk());
+
+        Node before = nodeRegistry.findById(UUID.fromString(NODE_ID)).orElseThrow();
+        Thread.sleep(10);
+
+        mockMvc.perform(put("/nodes/heartbeat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NODE_BODY))
+                .andExpect(status().isOk());
+
+        Node after = nodeRegistry.findById(UUID.fromString(NODE_ID)).orElseThrow();
+        assertThat(after.lastSeen()).isAfter(before.lastSeen());
+    }
+}
