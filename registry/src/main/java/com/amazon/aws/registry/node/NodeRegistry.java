@@ -7,11 +7,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.List;
 
 @Component
 public class NodeRegistry {
 
     private final ConcurrentHashMap<UUID, Node> table = new ConcurrentHashMap<>();
+    static final long STALENESS_THRESHOLD_MS = 1500L;
 
     /**
      * Registers a new node or updates an existing one.
@@ -52,6 +54,17 @@ public class NodeRegistry {
                 .filter(n -> n.ip().equals(ip) && n.port() == port)
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * Returns all currently active nodes.
+     */
+    public List<Node> getActiveNodes() {
+        Instant cutoff = Instant.now().minusMillis(STALENESS_THRESHOLD_MS);
+
+        return table.values().stream()
+                .filter(node -> !node.lastSeen().isBefore(cutoff))
+                .toList();
     }
 
     public int size() {

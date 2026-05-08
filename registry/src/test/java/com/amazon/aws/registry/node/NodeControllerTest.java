@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -165,9 +166,20 @@ class NodeControllerTest {
         mockMvc.perform(put("/nodes/heartbeat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(NODE_BODY))
-                .andExpect(status().isOk());
+                        .andExpect(status().isOk());
 
         Node after = nodeRegistry.findById(UUID.fromString(NODE_ID)).orElseThrow();
         assertThat(after.lastSeen()).isAfter(before.lastSeen());
     }
+
+
+    @Test 
+    void getActiveNodes_noNodes_returnsEmptyArray() throws Exception {
+          mockMvc.perform(get("/nodes"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray())
+        .andExpect(jsonPath("$").isEmpty());
+    }
+       
+
 }
