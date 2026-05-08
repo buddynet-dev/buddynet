@@ -6,35 +6,43 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class NodeRegistry {
 
     private final ConcurrentHashMap<UUID, Node> table = new ConcurrentHashMap<>();
 
-    public boolean upsert(UUID nodeId, String ip, int port) {
+    /**
+     * Registers a new node or updates an existing one.
+     */
+    public boolean upsert(UUID nodeId, String ip, int port){
         Instant now = Instant.now();
-        boolean[] wasKnown = {false};
+        AtomicBoolean wasKnown = new AtomicBoolean(false);
         table.compute(nodeId, (id, existing) -> {
             if (existing != null) {
-                wasKnown[0] = true;
+                wasKnown.set(true);
                 return new Node(id, ip, port, existing.registeredAt(), now);
             }
             return new Node(id, ip, port, now, now);
         });
-        return wasKnown[0];
+        return wasKnown.get();
     }
 
+    /**
+     * Updates the heartbeat timestamp of a node.
+     */
     public boolean touch(UUID nodeId, String ip, int port) {
         Instant now = Instant.now();
-        boolean[] found = {false};
-        table.computeIfPresent(nodeId, (id, existing) -> {
-            found[0] = true;
-            return new Node(id, ip, port, existing.registeredAt(), now);
-        });
-        return found[0];
+        Node updatedNode = table.computeIfPresent(nodeId, (id, existing) ->
+            new Node(id, ip, port, existing.registeredAt(), now)
+        );
+        return updatedNode != null;
     }
 
+    /**
+     * Finds a node by its unique identifier.
+     */
     public Optional<Node> findById(UUID nodeId) {
         return Optional.ofNullable(table.get(nodeId));
     }
