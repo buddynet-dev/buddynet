@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
+import java.util.List;
 
 @RestController
 @RequestMapping("/nodes")
@@ -33,4 +35,13 @@ public class NodeController {
         Node node = nodeRegistry.findById(dto.nodeId()).orElseThrow();
         return ResponseEntity.ok(new HeartbeatResponse(true, dto.nodeId(), node.lastSeen()));
     }
+
+    @GetMapping
+    public ResponseEntity<List<NodeResponse>> getActiveNodes() {
+    List<NodeResponse> response = nodeRegistry.getActiveNodes().stream()
+            .map(node -> new NodeResponse(node.nodeId(), node.ip(), node.port()))
+            .toList();
+        return ResponseEntity.ok(response);
+    }
+
 }
