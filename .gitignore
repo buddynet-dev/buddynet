@@ -1,6 +1,3 @@
-<<<<<<< .gitignore
-
-=======
 HELP.md
 target/
 .mvn/wrapper/maven-wrapper.jar
@@ -39,3 +36,11 @@ build/
 ### KIRO ###
 .kiro/
 projectPlan.txt
+### KIRO ###
+.kiro/
+projectPlan.txt
+
+### Test data ###
+*.csv
+SOURCE NODE PIPELINE.txt
+.jqwik-database
