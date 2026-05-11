@@ -1,12 +1,14 @@
 package com.amazon.aws.source_node.chunking;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.nio.file.Path;
 
 public class BigFileTimingTest {
 
     @Test
+    @EnabledIfSystemProperty(named = "runBigFileTest", matches = "true")
     void timeLargeFileChunking() {
         // Configuration
         Path dataPath = Path.of("big_test.csv");
