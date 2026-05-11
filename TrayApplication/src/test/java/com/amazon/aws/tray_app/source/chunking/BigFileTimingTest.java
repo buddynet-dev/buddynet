@@ -1,4 +1,4 @@
-package com.amazon.aws.source_node.chunking;
+package com.amazon.aws.tray_app.source.chunking;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
