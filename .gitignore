@@ -44,3 +44,8 @@ projectPlan.txt
 *.csv
 SOURCE NODE PIPELINE.txt
 .jqwik-database
+
+### Env  ###
+
+.env
+.env.local
