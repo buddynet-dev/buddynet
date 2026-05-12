@@ -31,3 +31,16 @@ build/
 
 ### VS Code ###
 .vscode/
+>>>>>>> .gitignore
+
+### KIRO ###
+.kiro/
+projectPlan.txt
+### KIRO ###
+.kiro/
+projectPlan.txt
+
+### Test data ###
+*.csv
+SOURCE NODE PIPELINE.txt
+.jqwik-database
