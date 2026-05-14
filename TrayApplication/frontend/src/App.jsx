@@ -1,49 +1,42 @@
 import { useState } from "react";
 import "./App.css";
 
-function App() {
-  const [workerEnabled, setWorkerEnabled] = useState(false);
+import CreateJobForm from "./components/jobs/CreateJobForm.jsx";
+import JobProgressPanel from "./components/jobs/JobProgressPanel.jsx";
+import LocalNodeStatus from "./components/status/LocalNodeStatus.jsx";
+import RegistryStatus from "./components/status/RegistryStatus.jsx";
+import WorkerActivityPanel from "./components/worker/WorkerActivityPanel.jsx";
+import ActiveNodesTable from "./components/nodes/ActiveNodesTable.jsx";
+
+export default function App() {
+  // jobId is the only shared state — passed down to CreateJobForm and JobProgressPanel
+  const [jobId, setJobId] = useState(null);
 
   return (
-      <main className="app">
-        <section className="card">
-          <h1>Distributed CSV Processor</h1>
-          <p className="subtitle">
-            Local dashboard for submitting jobs and monitoring worker status.
-          </p>
+    <>
+      <header className="app-header">
+        <h1>Distributed CSV Processor</h1>
+        <p className="app-header__subtitle">
+          Local dashboard — create jobs, monitor progress, observe worker state.
+        </p>
+      </header>
 
-          <div className="status-row">
-            <span>Worker mode:</span>
-            <strong>{workerEnabled ? "Enabled" : "Disabled"}</strong>
-          </div>
-
-          <button onClick={() => setWorkerEnabled(!workerEnabled)}>
-            {workerEnabled ? "Disable worker" : "Enable worker"}
-          </button>
+      <main className="dashboard-grid">
+        <section className="dashboard-main">
+          <CreateJobForm onJobCreated={setJobId} />
+          <JobProgressPanel jobId={jobId} />
         </section>
 
-        <section className="card">
-          <h2>Create dummy job</h2>
+        <aside className="dashboard-sidebar">
+          <LocalNodeStatus />
+          <RegistryStatus />
+          <WorkerActivityPanel />
+        </aside>
 
-          <label>
-            Task count
-            <input type="number" defaultValue={10} min={1} />
-          </label>
-
-          <label>
-            Task duration ms
-            <input type="number" defaultValue={1000} min={1} />
-          </label>
-
-          <button>Create job</button>
-        </section>
-
-        <section className="card">
-          <h2>Job progress</h2>
-          <p>No job running yet.</p>
+        <section className="dashboard-full-width">
+          <ActiveNodesTable />
         </section>
       </main>
+    </>
   );
 }
-
-export default App;
