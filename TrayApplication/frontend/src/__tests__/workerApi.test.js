@@ -7,7 +7,6 @@ const mockedApiPut = vi.mocked(apiPut);
 
 beforeEach(() => vi.clearAllMocks());
 
-// 4.2
 test('getWorkerStatus calls apiGet with /worker/status and returns the resolved value', async () => {
   const mockResponse = { enabled: true, state: 'IDLE', currentTaskId: null };
   mockedApiGet.mockResolvedValue(mockResponse);
@@ -19,7 +18,6 @@ test('getWorkerStatus calls apiGet with /worker/status and returns the resolved 
   expect(result).toBe(mockResponse);
 });
 
-// 4.3
 test('setWorkerEnabled(true) calls apiPut with /worker/status and { enabled: true }', async () => {
   const mockResponse = { enabled: true, state: 'IDLE', currentTaskId: null };
   mockedApiPut.mockResolvedValue(mockResponse);
@@ -31,7 +29,6 @@ test('setWorkerEnabled(true) calls apiPut with /worker/status and { enabled: tru
   expect(result).toBe(mockResponse);
 });
 
-// 4.4
 test('setWorkerEnabled(false) calls apiPut with /worker/status and { enabled: false }', async () => {
   const mockResponse = { enabled: false, state: 'IDLE', currentTaskId: null };
   mockedApiPut.mockResolvedValue(mockResponse);
@@ -43,8 +40,6 @@ test('setWorkerEnabled(false) calls apiPut with /worker/status and { enabled: fa
   expect(result).toBe(mockResponse);
 });
 
-// 4.5 — Property 2: errors from apiGet propagate from getWorkerStatus
-// **Validates: Requirements 1.2**
 describe('getWorkerStatus propagates errors from apiGet (Property 2)', () => {
   test.each([
     'Not Found',
@@ -59,8 +54,6 @@ describe('getWorkerStatus propagates errors from apiGet (Property 2)', () => {
   });
 });
 
-// 4.6 — Property 2: errors from apiPut propagate from setWorkerEnabled
-// **Validates: Requirements 1.2**
 describe('setWorkerEnabled propagates errors from apiPut (Property 2)', () => {
   test.each([
     'Not Found',
@@ -75,7 +68,6 @@ describe('setWorkerEnabled propagates errors from apiPut (Property 2)', () => {
   });
 });
 
-// 4.7
 test('a TypeError thrown by apiGet propagates as-is from getWorkerStatus', async () => {
   mockedApiGet.mockRejectedValue(new TypeError('Failed to fetch'));
 
