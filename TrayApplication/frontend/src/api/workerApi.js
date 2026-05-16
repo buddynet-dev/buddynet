@@ -1,21 +1,10 @@
 // Worker API — GET /worker/status, PUT /worker/status
-// TODO: implement using apiClient
+import { apiGet, apiPut } from './apiClient.js';
 
 export async function getWorkerStatus() {
-  // TODO: GET /worker/status
-  console.log("getWorkerStatus");
-  return {
-    enabled: false,
-    state: "IDLE",
-    currentTaskId: null,
-    currentSourceNode: null,
-    lastCompletedTaskId: null,
-    lastError: null,
-  };
+  return apiGet('/worker/status');
 }
 
 export async function setWorkerEnabled(enabled) {
-  // TODO: PUT /worker/status with { enabled }
-  console.log("setWorkerEnabled", enabled);
-  return { enabled };
+  return apiPut('/worker/status', { enabled });
 }
