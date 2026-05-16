@@ -22,12 +22,6 @@ cp .env.example .env
 npm install
 ```
 
-## Run tests:
-
-```bash
-npm test
-```
-
 ## Start the development server:
 
 ```bash

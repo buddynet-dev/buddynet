@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CreateJobForm from "../components/jobs/CreateJobForm.jsx";
 
@@ -69,9 +69,7 @@ test("button is disabled and shows Submitting while the request is in flight", a
   const fileInput = screen.getByLabelText(/csv file/i);
   await user.upload(fileInput, makeCsvFile());
 
-  const textarea = screen.getByRole("textbox");
-  await user.clear(textarea);
-  await user.type(textarea, VALID_PIPELINE);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: VALID_PIPELINE } });
 
   await user.click(screen.getByRole("button", { name: /create job/i }));
 
@@ -92,9 +90,7 @@ test("button is re-enabled and shows Create Job after the request completes", as
   const fileInput = screen.getByLabelText(/csv file/i);
   await user.upload(fileInput, makeCsvFile());
 
-  const textarea = screen.getByRole("textbox");
-  await user.clear(textarea);
-  await user.type(textarea, VALID_PIPELINE);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: VALID_PIPELINE } });
 
   await user.click(screen.getByRole("button", { name: /create job/i }));
 
@@ -115,9 +111,7 @@ test("a server error response shows a generic error message", async () => {
   const fileInput = screen.getByLabelText(/csv file/i);
   await user.upload(fileInput, makeCsvFile());
 
-  const textarea = screen.getByRole("textbox");
-  await user.clear(textarea);
-  await user.type(textarea, VALID_PIPELINE);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: VALID_PIPELINE } });
 
   await user.click(screen.getByRole("button", { name: /create job/i }));
 
@@ -135,9 +129,7 @@ test("a network failure shows a connection error message", async () => {
   const fileInput = screen.getByLabelText(/csv file/i);
   await user.upload(fileInput, makeCsvFile());
 
-  const textarea = screen.getByRole("textbox");
-  await user.clear(textarea);
-  await user.type(textarea, VALID_PIPELINE);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: VALID_PIPELINE } });
 
   await user.click(screen.getByRole("button", { name: /create job/i }));
 
