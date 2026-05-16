@@ -1,7 +1,8 @@
 // Polls GET /jobs/{jobId} every 1s. Stops on COMPLETED or FAILED.
-// TODO: implement using usePolling and jobsApi.getJobProgress
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { usePolling } from "./usePolling";
+import { getJobProgress } from "../api/jobsApi";
 
 /**
  * @param {string|null} jobId
@@ -12,13 +13,34 @@ export function useJobProgress(jobId) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // TODO: implement polling with usePolling
-  // Stop when status is COMPLETED or FAILED
-  // Reset when jobId becomes null
+  // Reset state when jobId becomes null
+  useEffect(() => {
+    if (jobId == null) {
+      setProgress(null);
+      setError(null);
+      setLoading(false);
+    }
+  }, [jobId]);
 
-  const refetch = () => {
-    // TODO: implement
-  };
+  const refetch = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getJobProgress(jobId);
+      setProgress(data);
+      setError(null);
+    } catch (err) {
+      setError(err.message ?? "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }, [jobId]);
+
+  const enabled =
+    jobId != null &&
+    progress?.status !== "COMPLETED" &&
+    progress?.status !== "FAILED";
+
+  usePolling(refetch, 1000, enabled);
 
   return { progress, loading, error, refetch };
 }

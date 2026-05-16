@@ -1,17 +1,14 @@
 // Receives jobId prop. Polls job progress and shows task counts.
-// TODO: wire up useJobProgress
 
 import SectionCard from "../SectionCard.jsx";
 import ProgressBar from "./ProgressBar.jsx";
+import { useJobProgress } from "../../hooks/useJobProgress.js";
 
 /**
  * @param {{ jobId: string|null }} props
  */
 export default function JobProgressPanel({ jobId }) {
-  // TODO: const { progress, loading, error } = useJobProgress(jobId);
-  const progress = null;
-  const loading = false;
-  const error = null;
+  const { progress, loading, error } = useJobProgress(jobId);
 
   if (!jobId) {
     return (
@@ -29,8 +26,9 @@ export default function JobProgressPanel({ jobId }) {
     return <SectionCard title="Job Progress"><p className="error">{error}</p></SectionCard>;
   }
 
-  // TODO: compute percentage from progress.completed / progress.totalTasks
-  const percentage = 0;
+  const percentage = progress?.totalTasks > 0
+    ? (progress.completed / progress.totalTasks) * 100
+    : 0;
 
   return (
     <SectionCard title="Job Progress">

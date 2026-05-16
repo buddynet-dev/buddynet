@@ -1,24 +1,16 @@
 // Jobs API — POST /jobs, GET /jobs/{id}
-// TODO: implement using apiClient
+import { apiGet, apiPost } from "./apiClient";
 
 export async function createJob({ file, pipeline }) {
-  // TODO: send multipart/form-data with file and JSON.stringify(pipeline)
-  console.log("createJob", { file, pipeline });
-  return { jobId: "placeholder-job-id" };
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("pipeline", JSON.stringify(pipeline));
+  const response = await apiPost("/jobs", formData);
+  return response.jobId;
 }
 
 export async function getJobProgress(jobId) {
-  // TODO: GET /jobs/{jobId}
-  console.log("getJobProgress", jobId);
-  return {
-    jobId,
-    status: "PENDING",
-    totalTasks: 0,
-    pending: 0,
-    assigned: 0,
-    completed: 0,
-    failed: 0,
-  };
+  return apiGet("/jobs/" + jobId);
 }
 
 export function getJobResultUrl(jobId) {
