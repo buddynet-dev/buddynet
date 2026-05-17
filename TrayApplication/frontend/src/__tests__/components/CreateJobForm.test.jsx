@@ -1,9 +1,13 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import CreateJobForm from "../components/jobs/CreateJobForm.jsx";
+import CreateJobForm from "../../components/jobs/CreateJobForm.jsx";
 
-vi.mock("../api/jobsApi");
-import { createJob } from "../api/jobsApi";
+vi.mock("../../api/jobsApi");
+import { createJob } from "../../api/jobsApi";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 /** A minimal valid CSV File object. */
 function makeCsvFile(name = "data.csv") {
@@ -57,12 +61,12 @@ test("submitting with an empty pipeline shows a validation error and does not ca
 test("button is disabled and shows Submitting while the request is in flight", async () => {
   const user = userEvent.setup();
 
-  // Promise that never resolves — keeps the request in-flight indefinitely
+  // Promise that stays pending until the assertion is complete.
   let resolveRequest;
-  const neverResolves = new Promise((resolve) => {
+  const pendingRequest = new Promise((resolve) => {
     resolveRequest = resolve;
   });
-  createJob.mockReturnValue(neverResolves);
+  createJob.mockReturnValue(pendingRequest);
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
@@ -77,8 +81,11 @@ test("button is disabled and shows Submitting while the request is in flight", a
   expect(button).toBeTruthy();
   expect(button.disabled).toBe(true);
 
-  // Clean up — resolve the dangling promise so React doesn't warn
-  resolveRequest("job-123");
+  // Resolve inside act so the resulting state update is part of this test.
+  await act(async () => {
+    resolveRequest("job-123");
+    await pendingRequest;
+  });
 });
 
 test("button is re-enabled and shows Create Job after the request completes", async () => {

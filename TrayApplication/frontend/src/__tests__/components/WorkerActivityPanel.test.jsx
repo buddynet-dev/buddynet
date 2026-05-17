@@ -1,14 +1,14 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fc from 'fast-check';
-import WorkerActivityPanel from '../components/worker/WorkerActivityPanel.jsx';
+import WorkerActivityPanel from '../../components/worker/WorkerActivityPanel.jsx';
 
 // Mocks must be hoisted before imports
-vi.mock('../hooks/useWorkerStatus');
-vi.mock('../api/workerApi');
+vi.mock('../../hooks/useWorkerStatus');
+vi.mock('../../api/workerApi');
 
-import { useWorkerStatus } from '../hooks/useWorkerStatus';
-import { setWorkerEnabled } from '../api/workerApi';
+import { useWorkerStatus } from '../../hooks/useWorkerStatus';
+import { setWorkerEnabled } from '../../api/workerApi';
 
 // Helpers
 
@@ -82,7 +82,7 @@ test('renders "—" for currentTaskId, currentSourceNode, lastCompletedTaskId wh
   expect(dashes.length).toBeGreaterThanOrEqual(3);
 });
 
-test('Property 1 — non-null task fields are rendered for arbitrary string values', () => {
+test('non-null task fields are rendered for arbitrary string values', () => {
   // Constrain to non-whitespace-only strings: whitespace-only values collapse in the DOM.
   // Scope queries to the render container to avoid false "multiple elements" errors
   // from accumulated fast-check renders sharing the same document body.
@@ -194,7 +194,7 @@ test('button is re-enabled and error message shown after setWorkerEnabled reject
   expect(btn.disabled).toBe(false);
 });
 
-test('Property 4 — TypeError from setWorkerEnabled always shows "Worker status unavailable"', async () => {
+test('TypeError from setWorkerEnabled always shows "Worker status unavailable"', async () => {
   await fc.assert(
     fc.asyncProperty(fc.string(), async (msg) => {
       vi.mocked(setWorkerEnabled).mockRejectedValue(new TypeError(msg));
