@@ -19,7 +19,7 @@ export default function WorkerActivityPanel() {
     
     try {
       await setWorkerEnabled(!status.enabled);
-      refetch();
+      await refetch();
     } catch (err) {
       const msg = err instanceof TypeError ? UNAVAILABLE : (err.message || UNAVAILABLE);
       setToggleError(msg);

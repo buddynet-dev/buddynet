@@ -11,7 +11,7 @@ export function useWorkerStatus() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetch = useCallback(async () => {
+  const fetchWorkerStatus = useCallback(async () => {
     try {
       const data = await getWorkerStatus();
       setStatus(data);
@@ -25,5 +25,5 @@ export function useWorkerStatus() {
 
   usePolling(fetch, 2000);
 
-  return { status, loading, error, refetch: fetch };
+  return { status, loading, error, refetch: fetchWorkerStatus  };
 }
