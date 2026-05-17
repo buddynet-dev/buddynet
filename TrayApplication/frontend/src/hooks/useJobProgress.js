@@ -6,30 +6,35 @@ import { getJobProgress } from "../api/jobsApi";
 
 /**
  * @param {string|null} jobId
- * @returns {{ progress: object|null, loading: boolean, error: string|null, refetch: () => void }}
+ * @returns {{ progress: object|null, loading: boolean, error: string|null, refetch: () => Promise<void> }}
  */
 export function useJobProgress(jobId) {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Reset state when jobId becomes null
   useEffect(() => {
     if (jobId == null) {
       setProgress(null);
       setError(null);
       setLoading(false);
+      return;
     }
+
+    setProgress(null);
+    setError(null);
+    setLoading(true);
   }, [jobId]);
 
   const refetch = useCallback(async () => {
-    setLoading(true);
+    if (jobId == null) return;
+
     try {
       const data = await getJobProgress(jobId);
       setProgress(data);
       setError(null);
     } catch (err) {
-      setError(err.message ?? "Unknown error");
+      setError(err.message ?? "Could not fetch job progress.");
     } finally {
       setLoading(false);
     }
