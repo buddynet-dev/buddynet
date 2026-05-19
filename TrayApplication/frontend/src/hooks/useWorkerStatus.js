@@ -16,14 +16,14 @@ export function useWorkerStatus() {
       const data = await getWorkerStatus();
       setStatus(data);
       setError(null);
-    } catch (err) {
+    } catch {
       setError('Worker status unavailable');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  usePolling(fetch, 2000);
+  usePolling(fetchWorkerStatus, 2000);
 
   return { status, loading, error, refetch: fetchWorkerStatus  };
 }
