@@ -1,21 +1,36 @@
-// Polls GET /node/status every 2s.
-// TODO: implement using usePolling and statusApi.getNodeStatus
+// Fetches GET /node/status once on dashboard load.
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { getNodeStatus } from "../api/statusApi.js";
 
 /**
- * @returns {{ status: object|null, loading: boolean, error: string|null, refetch: () => void }}
+ * @returns {{ status: object|null, loading: boolean, error: string|null, refetch: () => Promise<void> }}
  */
 export function useNodeStatus() {
   const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // TODO: implement polling with usePolling
+  const fetchNodeStatus = useCallback(async () => {
+    try {
+      const data = await getNodeStatus();
+      setStatus(data);
+      setError(null);
+    } catch {
+      setError("Local node status unavailable");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const refetch = () => {
-    // TODO: implement
+  useEffect(() => {
+    fetchNodeStatus();
+  }, [fetchNodeStatus]);
+
+  return {
+    status,
+    loading,
+    error,
+    refetch: fetchNodeStatus,
   };
-
-  return { status, loading, error, refetch };
 }
