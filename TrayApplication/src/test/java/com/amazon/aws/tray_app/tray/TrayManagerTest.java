@@ -1,27 +1,26 @@
-package com.amazon.aws.tray_app;
+package com.amazon.aws.tray_app.tray;
 
 import com.amazon.aws.tray_app.config.TrayProperties;
+import dorkbox.systemTray.Menu;
+import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 
-import javax.swing.*;
-import java.awt.*;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.io.InputStream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class TrayManagerTest {
 
-    @Mock
-    private ConfigurableApplicationContext context;
+    @Mock private ConfigurableApplicationContext context;
+    @Mock private SystemTray systemTray;
+    @Mock private Menu menu;
 
     private TrayProperties trayProperties;
     private TrayManager trayManager;
@@ -29,210 +28,110 @@ class TrayManagerTest {
     @BeforeEach
     void setUp() {
         trayProperties = new TrayProperties();
-        trayProperties.setIconPath("/icons/tray-icon.png");
-        trayProperties.setFrontendUrl("http://localhost:5173");
-        trayManager = new TrayManager(context, trayProperties);
-    }
-
-    /**
-     * initialize() must not throw or crash in environments that do not support system trays.
-     * If it did, this would fail in CI nevertheless.
-     */
-    @Test
-    void initialize_doesNotThrowWhenSystemTrayIsNotSupported() {
-        try(MockedStatic<SystemTray> mockedTray = mockStatic(SystemTray.class)) {
-            mockedTray.when(SystemTray::isSupported).thenReturn(false);
-
-            assertDoesNotThrow(() -> trayManager.initialize());
-        }
-    }
-
-    @Test
-    void initialize_isIdempotentInHeadlessEnvironment() {
-        try(MockedStatic<SystemTray> mockedTray = mockStatic(SystemTray.class)) {
-            mockedTray.when(SystemTray::isSupported).thenReturn(false);
-
-            assertDoesNotThrow(() -> {
-                trayManager.initialize();
-                trayManager.initialize();
-            });
-        }
-    }
-
-    private PopupMenu invokeCreatePopupMenu() throws Exception {
-        Method m = TrayManager.class.getDeclaredMethod("createPopupMenu");
-        m.setAccessible(true);
-        return (PopupMenu) m.invoke(trayManager);
-    }
-
-    /** Collect all MenuItems from a PopupMenu into a list for easy filtering. */
-    private java.util.List<MenuItem> allItems(PopupMenu menu) {
-        java.util.List<MenuItem> items = new java.util.ArrayList<>();
-        for (int i = 0; i < menu.getItemCount(); i++) {
-            items.add(menu.getItem(i));
-        }
-        return items;
-    }
-
-    @Test
-    void createPopupMenu_containsAtLeastOneCheckboxMenuItemAsToggle() throws Exception {
-        PopupMenu menu = invokeCreatePopupMenu();
-
-        boolean hasToggle = allItems(menu).stream()
-                .anyMatch(item -> item instanceof CheckboxMenuItem);
-
-        assertTrue(hasToggle, "Menu must contain a CheckboxMenuItem for the node toggle");
-    }
-
-
-    @Test
-    void createPopupMenu_containsAnExitItemWithActionListener() throws Exception {
-        PopupMenu menu = invokeCreatePopupMenu();
-
-        boolean hasExit = allItems(menu).stream()
-                .filter(item -> !(item instanceof CheckboxMenuItem))
-                .filter(item -> !"-".equals(item.getLabel()))
-                .anyMatch(item -> item.getActionListeners().length > 0
-                        && item.getLabel().equalsIgnoreCase("Exit"));
-
-        assertTrue(hasExit, "Menu must contain an Exit item with an ActionListener attached");
+        trayManager = new TrayManager(context, trayProperties, systemTray);
     }
 
     // -------------------------------------------------------------------------
-    // shutdown – observable side-effects before System.exit
-    //
-    // shutdown() spawns a background thread and calls System.exit(0) after
-    // context.close().  We CANNOT let System.exit run inside the test JVM.
-    //
-    // Strategy: make context.close() block indefinitely so System.exit is
-    // never reached, then assert on the side-effects that happen BEFORE it.
-    //
-    // If you want to fully remove the System.exit coupling from production code,
-    // inject a Runnable/SystemExitHandler and swap it in tests – that is the
-    // cleaner long-term fix.
+    // Constructor
     // -------------------------------------------------------------------------
 
-    /**
-     * Creates a tray manager instance that sleeps for a long period of time when
-     * close() is called.
-     * This prevents the System.exit(0) call on shutdown() method occurring right after
-     * the close() method invocation.
-     * Else, the whole app would shut down.
-     * @return the blocking tray manager instance
-     */
-    private TrayManager trayManagerWithBlockingContext() {
-        ConfigurableApplicationContext blockingContext = mock(ConfigurableApplicationContext.class);
-        lenient().doAnswer(inv -> {
-            Thread.sleep(60_000);
-            return null;
-        }).when(blockingContext).close();
+    // Although this should never happen with TrayConfiguration already handling this case,
+    // it is worth keeping since the app should never initialize if system tray is not supported.
+    @Test
+    void constructor_throwsIllegalStateException_whenSystemTrayIsNull() {
+        assertThrows(IllegalStateException.class,
+                () -> new TrayManager(context, trayProperties, null));
+    }
 
-        return new TrayManager(blockingContext, trayProperties);
+    // -------------------------------------------------------------------------
+    // initialize()
+    // -------------------------------------------------------------------------
+
+    @Test
+    void initialize_isIdempotent_doesNotReinitializeOnSubsequentCalls() {
+        when(systemTray.getMenu()).thenReturn(menu);
+
+        trayManager.initialize();
+        trayManager.initialize();
+
+        verify(systemTray, times(1)).setImage(any(InputStream.class));
     }
 
     @Test
-    void shutdown_removesTrayIconFromSystemTray() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
+    void initialize_callsShutdown_whenCreateTrayIconFails() {
+        doThrow(new RuntimeException("Native Failure")).when(systemTray).setImage(any(InputStream.class));
 
-        SystemTray mockSystemTray = mock(SystemTray.class);
-        TrayIcon mockTrayIcon = mock(TrayIcon.class);
+        trayManager.initialize();
 
-        setField(tm, "systemTray", mockSystemTray);
-        setField(tm, "trayIcon", mockTrayIcon);
+        verify(systemTray).shutdown();
+    }
 
-        invokeShutdown(tm);
-        Thread.sleep(150); // let background thread start
+    // -------------------------------------------------------------------------
+    // createTrayIcon()
+    // -------------------------------------------------------------------------
 
-        verify(mockSystemTray).remove(mockTrayIcon);
-        assertNull(getField(tm, "trayIcon"),
-                "trayIcon field must be nullified after removal");
+    @Test
+    void createTrayIcon_setsImageOnSystemTray() {
+        when(systemTray.getMenu()).thenReturn(menu);
+
+        trayManager.createTrayIcon();
+
+        verify(systemTray).setImage(any(InputStream.class));
     }
 
     @Test
-    void shutdown_interruptsKeepAliveThread() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
+    void createTrayIcon_setsTooltipOnSystemTray() {
+        when(systemTray.getMenu()).thenReturn(menu);
 
-        Thread mockThread = mock(Thread.class);
-        when(mockThread.isAlive()).thenReturn(true);
-        setField(tm, "keepAliveThread", mockThread);
+        trayManager.createTrayIcon();
 
-        invokeShutdown(tm);
-        Thread.sleep(150);
-
-        verify(mockThread).interrupt();
+        verify(systemTray).setTooltip(any());
     }
 
     @Test
-    void shutdown_doesNotInterruptDeadKeepAliveThread() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
+    void createTrayIcon_callsShutdown_onIllegalStateException() {
+        doThrow(new IllegalStateException("icon missing")).when(systemTray).setImage(any(InputStream.class));
 
-        Thread mockThread = mock(Thread.class);
-        when(mockThread.isAlive()).thenReturn(false);
-        setField(tm, "keepAliveThread", mockThread);
+        trayManager.createTrayIcon();
 
-        invokeShutdown(tm);
-        Thread.sleep(150);
-
-        verify(mockThread, never()).interrupt();
+        verify(systemTray).shutdown();
     }
 
     @Test
-    void shutdown_handlesNullSystemTrayGracefully() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
-        setField(tm, "systemTray", null);
-        setField(tm, "trayIcon", null);
+    void createTrayIcon_callsShutdown_onRuntimeException() {
+        doThrow(new RuntimeException("native failure")).when(systemTray).setImage(any(InputStream.class));
 
-        assertDoesNotThrow(() -> invokeShutdown(tm));
+        trayManager.createTrayIcon();
+
+        verify(systemTray).shutdown();
+    }
+
+    // -------------------------------------------------------------------------
+    // buildMenu() — only the Exit handler has behavior worth testing right now
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onExitClicked_callsShutdown() {
+        trayManager.onExitClicked();
+
+        verify(systemTray).shutdown();
+    }
+
+    // -------------------------------------------------------------------------
+    // shutdown()
+    // -------------------------------------------------------------------------
+
+    @Test
+    void shutdown_shutsDownSystemTray() {
+        trayManager.shutdown();
+
+        verify(systemTray).shutdown();
     }
 
     @Test
-    void shutdown_handlesNullTrayIconGracefully() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
+    void shutdown_closesSpringContext() {
+        trayManager.shutdown();
 
-        SystemTray mockSystemTray = mock(SystemTray.class);
-        setField(tm, "systemTray", mockSystemTray);
-        setField(tm, "trayIcon", null);
-
-        assertDoesNotThrow(() -> invokeShutdown(tm));
-        Thread.sleep(100);
-        verify(mockSystemTray, never()).remove(any());
-    }
-
-    @Test
-    void shutdown_handlesNullKeepAliveThreadGracefully() throws Exception {
-        TrayManager tm = trayManagerWithBlockingContext();
-        setField(tm, "keepAliveThread", null);
-
-        assertDoesNotThrow(() -> invokeShutdown(tm));
-    }
-
-    @Test
-    void shutdown_closesSpringContext() throws Exception {
-        ConfigurableApplicationContext mockCtx = mock(ConfigurableApplicationContext.class);
-        doAnswer(inv -> { Thread.sleep(60_000); return null; }).when(mockCtx).close();
-
-        TrayManager tm = new TrayManager(mockCtx, trayProperties);
-
-        invokeShutdown(tm);
-
-        verify(mockCtx, timeout(500)).close();
-    }
-
-    private void invokeShutdown(TrayManager tm) throws Exception {
-        Method m = TrayManager.class.getDeclaredMethod("shutdown");
-        m.setAccessible(true);
-        m.invoke(tm);
-    }
-
-    private void setField(TrayManager tm, String name, Object value) throws Exception {
-        Field f = TrayManager.class.getDeclaredField(name);
-        f.setAccessible(true);
-        f.set(tm, value);
-    }
-
-    private Object getField(TrayManager tm, String name) throws Exception {
-        Field f = TrayManager.class.getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(tm);
+        verify(context, timeout(500)).close();
     }
 }

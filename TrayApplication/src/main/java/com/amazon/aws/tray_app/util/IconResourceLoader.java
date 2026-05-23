@@ -43,7 +43,7 @@ public class IconResourceLoader {
      * NOTE: The path to the stub icon is hardcoded.
      * @return the input stream of the stub icon.
      */
-    public static InputStream getStubIcon() {
+    private static InputStream getStubIcon() {
         InputStream is = IconResourceLoader.class.getResourceAsStream("/icons/tray-icon.png");
 
         if (is == null) {

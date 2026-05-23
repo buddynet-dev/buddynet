@@ -1,42 +1,64 @@
 package com.amazon.aws.tray_app.util;
 
 import org.junit.jupiter.api.Test;
-import java.awt.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class IconResourceLoaderTest {
 
-    @Test
-    void testLoadIconSuccess() {
-        Image icon = IconResourceLoader.loadIcon("/icons/tray-icon.png");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "  "})
+    void loadIcon_returnsStubIcon_whenPathIsNullOrBlank(String path) {
+        byte[] expected = readBytes("/icons/tray-icon.png");
 
-        assertNotNull(icon, "Icon should not be null");
-        assertTrue(icon.getWidth(null) > 0, "Icon width should be greater than 0");
-        assertTrue(icon.getHeight(null) > 0, "Icon height should be greater than 0");
+        byte[] actual = readBytes(IconResourceLoader.loadIcon(path));
+
+        assertArrayEquals(expected, actual);
     }
 
     @Test
-    void testLoadIconFallbackToStub() {
-        Image icon = IconResourceLoader.loadIcon("/icons/thereisnosuchfile.png");
+    void loadIcon_returnsStubIcon_whenResourceDoesNotExistAtPath() {
+        byte[] expected = readBytes("/icons/tray-icon.png");
 
-        assertNotNull(icon, "Icon should not be null. Stub icon needs to be created");
+        byte[] actual = readBytes(IconResourceLoader.loadIcon("/nonexistent/path.png"));
+
+        assertArrayEquals(expected, actual);
     }
 
-
+    // The test verifies that given a correct path, loadIcon returns a valid input stream.
+    // If it returned an invalid stream, the class would have converted it to the stub icon.
+    // Therefore, we check for equality against the stub icon.
     @Test
-    void testLoadIconWithNullPath() {
-        Image icon = IconResourceLoader.loadIcon(null);
+    void loadIcon_returnsCorrectIcon_givenValidResourcePath() {
+        byte[] actual = readBytes(IconResourceLoader.loadIcon("/icons/test-icon.png"));
 
-        assertNotNull(icon, "Icon should not be null even with null path");
+        assertFalse(Arrays.equals(readBytes("/icons/tray-icon.png"), actual));
     }
 
-    @Test
-    void testLoadIconWithEmptyPath() {
-        Image icon = IconResourceLoader.loadIcon("");
-
-        assertNotNull(icon, "Icon should not be null even with empty path");
-        assertEquals(32, icon.getWidth(null), "Should return stub icon with width 32");
-        assertEquals(32, icon.getHeight(null), "Should return stub icon with height 32");
+    private byte[] readBytes(String path) {
+        try (InputStream is = Objects.requireNonNull(
+                IconResourceLoader.class.getResourceAsStream(path))) {
+            return is.readAllBytes();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read resource in test setup: " + path, e);
+        }
     }
+
+    private byte[] readBytes(InputStream is) {
+        try {
+            return is.readAllBytes();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read stream in test", e);
+        }
+    }
+
 }

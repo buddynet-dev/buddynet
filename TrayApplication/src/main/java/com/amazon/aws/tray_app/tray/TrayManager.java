@@ -26,7 +26,6 @@ public class TrayManager {
     private final ConfigurableApplicationContext context;
     private final TrayProperties trayProperties;
     private final SystemTray systemTray;
-    private TrayIcon trayIcon;
 
     private volatile boolean initialized = false;
 
@@ -126,10 +125,12 @@ public class TrayManager {
 
         menu.add(new Separator());
 
-        menu.add(new MenuItem("Exit", e -> shutdown()));
+        menu.add(new MenuItem("Exit", e -> onExitClicked()));
 
+    }
 
-
+    void onExitClicked() {
+        shutdown();
     }
 
     /**
