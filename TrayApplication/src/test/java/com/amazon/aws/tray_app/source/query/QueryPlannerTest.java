@@ -1,0 +1,675 @@
+package com.amazon.aws.tray_app.source.query;
+
+import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.*;
+
+/**
+ * Unit tests for QueryPlanner.
+ * 
+ * Tests specific examples and edge cases for:
+ * - Simple SELECT transformation
+ * - Aggregation transformation (COUNT, SUM, AVG, MIN, MAX)
+ * - Clause placement (WHERE, GROUP BY, ORDER BY)
+ * - Alias handling
+ * - Error cases
+ */
+class QueryPlannerTest {
+    
+    private QueryPlanner planner;
+    private CsvSchema schema;
+    
+    @BeforeEach
+    void setUp() {
+        planner = new QueryPlanner(new QueryValidator());
+        
+        // Create a standard test schema
+        schema = new CsvSchema(List.of(
+            new CsvSchema.ColumnDefinition("id", "INTEGER"),
+            new CsvSchema.ColumnDefinition("name", "VARCHAR"),
+            new CsvSchema.ColumnDefinition("region", "VARCHAR"),
+            new CsvSchema.ColumnDefinition("sales", "DOUBLE"),
+            new CsvSchema.ColumnDefinition("quantity", "INTEGER"),
+            new CsvSchema.ColumnDefinition("profit", "DOUBLE")
+        ));
+    }
+    
+    // ========== Simple SELECT Tests ==========
+    
+    @Test
+    void testSimpleSelectAllColumns() throws Exception {
+        String sql = "SELECT * FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have SELECT * FROM input_table
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        
+        // Combine should have SELECT * FROM partial_results
+        assertThat(result.getCombineSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+    }
+    
+    @Test
+    void testSimpleSelectSpecificColumns() throws Exception {
+        String sql = "SELECT name, region, sales FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should preserve column list
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("name");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        
+        // Combine should use SELECT *
+        assertThat(result.getCombineSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+    }
+    
+    @Test
+    void testSimpleSelectWithAlias() throws Exception {
+        String sql = "SELECT name AS customer_name, sales AS revenue FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should preserve aliases
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS customer_name");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS revenue");
+    }
+    
+    // ========== Aggregation Tests - COUNT ==========
+    
+    @Test
+    void testCountStar() throws Exception {
+        String sql = "SELECT COUNT(*) FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have COUNT(*)
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT(*)");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        
+        // Combine should have SUM
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+    }
+    
+    @Test
+    void testCountColumn() throws Exception {
+        String sql = "SELECT COUNT(sales) AS total_count FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have COUNT(sales)
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        
+        // Combine should sum the counts
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).containsIgnoringCase("total_count");
+    }
+    
+    @Test
+    void testCountWithGroupBy() throws Exception {
+        String sql = "SELECT region, COUNT(*) AS cnt FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have region, COUNT(*), GROUP BY region
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT(*)");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY");
+        
+        // Combine should have region, SUM(cnt), GROUP BY region
+        assertThat(result.getCombineSql()).containsIgnoringCase("region");
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY");
+    }
+    
+    // ========== Aggregation Tests - SUM ==========
+    
+    @Test
+    void testSum() throws Exception {
+        String sql = "SELECT SUM(sales) AS total_sales FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have SUM(sales)
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        
+        // Combine should have SUM of the partial sums
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).containsIgnoringCase("total_sales");
+    }
+    
+    @Test
+    void testSumWithGroupBy() throws Exception {
+        String sql = "SELECT region, SUM(sales) AS total FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have region first, then SUM
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY region");
+        
+        // Combine should also have region, SUM, GROUP BY
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY region");
+    }
+    
+    @Test
+    void testMultipleSums() throws Exception {
+        String sql = "SELECT SUM(sales) AS total_sales, SUM(profit) AS total_profit FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have both SUMs
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("profit");
+        
+        // Combine should sum both
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+    }
+    
+    // ========== Aggregation Tests - AVG ==========
+    
+    @Test
+    void testAvg() throws Exception {
+        String sql = "SELECT AVG(sales) AS avg_sales FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have SUM and COUNT
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        
+        // Combine should have SUM/SUM (division)
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).contains("/");
+    }
+    
+    @Test
+    void testAvgWithGroupBy() throws Exception {
+        String sql = "SELECT region, AVG(sales) AS avg_sales FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have region, SUM(sales), COUNT(sales), GROUP BY
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
+        
+        // Combine should compute average from sums
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).contains("/");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY");
+    }
+    
+    @Test
+    void testMultipleAvg() throws Exception {
+        String sql = "SELECT AVG(sales) AS avg_sales, AVG(profit) AS avg_profit FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have SUM and COUNT for both columns
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("sales");
+        assertThat(perChunkSql).containsIgnoringCase("profit");
+        
+        // Combine should compute both averages
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).contains("/");
+    }
+    
+    // ========== Aggregation Tests - MIN/MAX ==========
+    
+    @Test
+    void testMin() throws Exception {
+        String sql = "SELECT MIN(sales) AS min_sales FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have MIN
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("MIN");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        
+        // Combine should have MIN of the partial mins
+        assertThat(result.getCombineSql()).containsIgnoringCase("MIN");
+    }
+    
+    @Test
+    void testMax() throws Exception {
+        String sql = "SELECT MAX(profit) AS max_profit FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have MAX
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("MAX");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("profit");
+        
+        // Combine should have MAX of the partial maxes
+        assertThat(result.getCombineSql()).containsIgnoringCase("MAX");
+    }
+    
+    @Test
+    void testMinMaxWithGroupBy() throws Exception {
+        String sql = "SELECT region, MIN(sales) AS min_sales, MAX(sales) AS max_sales FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have region, MIN, MAX, GROUP BY
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("MIN");
+        assertThat(perChunkSql).containsIgnoringCase("MAX");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
+        
+        // Combine should have region, MIN, MAX, GROUP BY
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("MIN");
+        assertThat(combineSql).containsIgnoringCase("MAX");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY");
+    }
+    
+    // ========== Mixed Aggregation Tests ==========
+    
+    @Test
+    void testMixedAggregations() throws Exception {
+        String sql = "SELECT COUNT(*) AS cnt, SUM(sales) AS total, AVG(profit) AS avg_profit FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have COUNT, SUM, SUM+COUNT for AVG
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        
+        // Combine should merge all aggregations
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("SUM");
+    }
+    
+    @Test
+    void testMixedAggregationsWithGroupBy() throws Exception {
+        String sql = "SELECT region, COUNT(*) AS cnt, SUM(sales) AS total, AVG(profit) AS avg_profit, MIN(quantity) AS min_qty, MAX(quantity) AS max_qty FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have all aggregations
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("MIN");
+        assertThat(perChunkSql).containsIgnoringCase("MAX");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
+        
+        // Combine should merge all
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).containsIgnoringCase("MIN");
+        assertThat(combineSql).containsIgnoringCase("MAX");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY");
+    }
+    
+    // ========== WHERE Clause Tests ==========
+    
+    @Test
+    void testWhereClauseInPerChunkOnly() throws Exception {
+        String sql = "SELECT * FROM data WHERE sales > 1000";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have WHERE
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales > 1000");
+        
+        // Combine should NOT have WHERE
+        assertThat(result.getCombineSql()).doesNotContainIgnoringCase("WHERE sales");
+    }
+    
+    @Test
+    void testWhereWithAggregation() throws Exception {
+        String sql = "SELECT region, SUM(sales) AS total FROM data WHERE quantity > 10 GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should have WHERE
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("quantity > 10");
+        
+        // Combine should NOT have WHERE
+        String combineSql = result.getCombineSql();
+        int fromIndex = combineSql.toUpperCase().indexOf("FROM");
+        if (fromIndex >= 0) {
+            String afterFrom = combineSql.substring(fromIndex);
+            assertThat(afterFrom).doesNotContainIgnoringCase("WHERE quantity");
+        }
+    }
+    
+    @Test
+    void testComplexWhereClause() throws Exception {
+        String sql = "SELECT * FROM data WHERE sales > 1000 AND region = 'North' OR profit < 100";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should preserve the entire WHERE clause
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AND");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("OR");
+    }
+    
+    // ========== GROUP BY Tests ==========
+    
+    @Test
+    void testGroupByInBothQueries() throws Exception {
+        String sql = "SELECT region, COUNT(*) FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Both queries should have GROUP BY
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY region");
+    }
+    
+    @Test
+    void testMultipleGroupByColumns() throws Exception {
+        String sql = "SELECT region, name, SUM(sales) FROM data GROUP BY region, name";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Both queries should have both grouping columns
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("name");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY");
+        
+        assertThat(result.getCombineSql()).containsIgnoringCase("region");
+        assertThat(result.getCombineSql()).containsIgnoringCase("name");
+        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY");
+    }
+    
+    // ========== ORDER BY Tests ==========
+    
+    @Test
+    void testOrderByInCombineOnly() throws Exception {
+        String sql = "SELECT * FROM data ORDER BY sales";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should NOT have ORDER BY
+        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        
+        // Combine should have ORDER BY
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase("sales");
+    }
+    
+    @Test
+    void testOrderByWithDirection() throws Exception {
+        String sql = "SELECT region, SUM(sales) AS total FROM data GROUP BY region ORDER BY region DESC";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should NOT have ORDER BY
+        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        
+        // Combine should have ORDER BY with DESC
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase("DESC");
+    }
+    
+    @Test
+    void testMultipleOrderByColumns() throws Exception {
+        String sql = "SELECT region, name FROM data ORDER BY region ASC, name DESC";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Combine should have ORDER BY with both columns
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("ORDER BY");
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("name");
+        assertThat(combineSql).containsIgnoringCase("DESC");
+    }
+    
+    // ========== Alias Handling Tests ==========
+    
+    @Test
+    void testAliasPreservation() throws Exception {
+        String sql = "SELECT name AS customer, sales AS revenue FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk should preserve aliases
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS customer");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS revenue");
+    }
+    
+    @Test
+    void testAggregationAliasPreservation() throws Exception {
+        String sql = "SELECT region, COUNT(*) AS total_count, SUM(sales) AS total_sales FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        PlanningResult result = planner.plan(request);
+        
+        // Combine should reference the aliases
+        assertThat(result.getCombineSql()).containsIgnoringCase("total_count");
+        assertThat(result.getCombineSql()).containsIgnoringCase("total_sales");
+    }
+    
+    // ========== Error Case Tests ==========
+    
+    @Test
+    void testInvalidSqlSyntax() {
+        String sql = "SELCT * FROM data"; // Typo
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(InvalidSqlException.class)
+            .hasMessageContaining("parse");
+    }
+    
+    @Test
+    void testLimitNotSupported() {
+        String sql = "SELECT * FROM data LIMIT 10";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(NonParallelizableException.class)
+            .hasMessageContaining("LIMIT");
+    }
+    
+    @Test
+    void testOffsetNotSupported() {
+        String sql = "SELECT * FROM data OFFSET 5";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(NonParallelizableException.class)
+            .hasMessageContaining("OFFSET");
+    }
+    
+    @Test
+    void testWindowFunctionNotSupported() {
+        String sql = "SELECT name, ROW_NUMBER() OVER (ORDER BY sales) FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(NonParallelizableException.class)
+            .hasMessageContaining("Window function");
+    }
+    
+    @Test
+    void testDistinctWithoutGroupByNotSupported() {
+        String sql = "SELECT DISTINCT region FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(NonParallelizableException.class)
+            .hasMessageContaining("DISTINCT");
+    }
+    
+    @Test
+    void testSubqueryNotSupported() {
+        String sql = "SELECT * FROM (SELECT region FROM data) AS sub";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(NonParallelizableException.class)
+            .hasMessageContaining("Subquer");
+    }
+    
+    @Test
+    void testInvalidColumnReference() {
+        String sql = "SELECT nonexistent_column FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .satisfiesAnyOf(
+                ex -> assertThat(ex).isInstanceOf(SchemaValidationException.class),
+                ex -> assertThat(ex).isInstanceOf(InvalidSqlException.class)
+            );
+    }
+    
+    @Test
+    void testNullSql() {
+        PlanningRequest request = new PlanningRequest(null, schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(Exception.class);
+    }
+    
+    @Test
+    void testEmptySql() {
+        PlanningRequest request = new PlanningRequest("", schema);
+        
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(Exception.class);
+    }
+    
+    // ========== Complex Integration Tests ==========
+    
+    @Test
+    void testCompleteQueryWithAllClauses() throws Exception {
+        String sql = "SELECT region, AVG(sales) AS avg_sales, COUNT(*) AS cnt " +
+                     "FROM data " +
+                     "WHERE quantity > 5 " +
+                     "GROUP BY region " +
+                     "ORDER BY region DESC";
+        
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        PlanningResult result = planner.plan(request);
+        
+        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, no ORDER BY
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("WHERE");
+        assertThat(perChunkSql).containsIgnoringCase("quantity > 5");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
+        assertThat(perChunkSql).doesNotContainIgnoringCase("ORDER BY");
+        
+        // Combine: region, AVG computation, SUM for cnt, GROUP BY, ORDER BY, no WHERE
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).contains("/");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY");
+        assertThat(combineSql).containsIgnoringCase("ORDER BY");
+        assertThat(combineSql).containsIgnoringCase("DESC");
+        assertThat(combineSql).doesNotContainIgnoringCase("WHERE quantity");
+    }
+    
+    @Test
+    void testMultipleAggregationsMultipleGroupBy() throws Exception {
+        String sql = "SELECT region, name, " +
+                     "COUNT(*) AS cnt, " +
+                     "SUM(sales) AS total_sales, " +
+                     "AVG(profit) AS avg_profit, " +
+                     "MIN(quantity) AS min_qty, " +
+                     "MAX(quantity) AS max_qty " +
+                     "FROM data " +
+                     "WHERE sales > 100 " +
+                     "GROUP BY region, name " +
+                     "ORDER BY region, name DESC";
+        
+        PlanningRequest request = new PlanningRequest(sql, schema);
+        PlanningResult result = planner.plan(request);
+        
+        // Verify per-chunk has all components
+        String perChunkSql = result.getPerChunkSql();
+        assertThat(perChunkSql).containsIgnoringCase("region");
+        assertThat(perChunkSql).containsIgnoringCase("name");
+        assertThat(perChunkSql).containsIgnoringCase("COUNT");
+        assertThat(perChunkSql).containsIgnoringCase("SUM");
+        assertThat(perChunkSql).containsIgnoringCase("MIN");
+        assertThat(perChunkSql).containsIgnoringCase("MAX");
+        assertThat(perChunkSql).containsIgnoringCase("WHERE");
+        assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
+        
+        // Verify combine has all components
+        String combineSql = result.getCombineSql();
+        assertThat(combineSql).containsIgnoringCase("region");
+        assertThat(combineSql).containsIgnoringCase("name");
+        assertThat(combineSql).containsIgnoringCase("SUM");
+        assertThat(combineSql).containsIgnoringCase("MIN");
+        assertThat(combineSql).containsIgnoringCase("MAX");
+        assertThat(combineSql).containsIgnoringCase("GROUP BY");
+        assertThat(combineSql).containsIgnoringCase("ORDER BY");
+        assertThat(combineSql).doesNotContainIgnoringCase("WHERE sales");
+    }
+}
