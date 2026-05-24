@@ -52,6 +52,12 @@
             <version>1.9.2</version>
             <scope>test</scope>
         </dependency>
+
+        <dependency>
+            <groupId>com.dorkbox</groupId>
+            <artifactId>SystemTray</artifactId>
+            <version>4.4</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -59,6 +65,9 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <jvmArguments>-Djava.awt.headless=false</jvmArguments>
+                </configuration>
             </plugin>
         </plugins>
     </build>
