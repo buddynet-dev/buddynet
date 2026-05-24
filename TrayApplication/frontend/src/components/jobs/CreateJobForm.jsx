@@ -1,8 +1,8 @@
 // CSV file input + pipeline JSON textarea + submit.
-// TODO: implement form validation and jobsApi.createJob call
 
 import { useState } from "react";
 import SectionCard from "../SectionCard.jsx";
+import { createJob } from "../../api/jobsApi.js";
 
 /**
  * @param {{ onJobCreated: (jobId: string) => void }} props
@@ -15,11 +15,45 @@ export default function CreateJobForm({ onJobCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    // TODO: validate file selected
-    // TODO: validate pipeline is valid JSON
-    // TODO: call jobsApi.createJob({ file, pipeline: JSON.parse(pipeline) })
-    // TODO: call onJobCreated(jobId) on success
-    console.log("submit", { file, pipeline });
+
+    if (!file) {
+      setError("Please select a CSV file.");
+      return;
+    }
+
+    if (!pipeline.trim()) {
+      setError("Pipeline JSON is required.");
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(pipeline);
+    } catch {
+      setError("Pipeline must be valid JSON.");
+      return;
+    }
+
+    if (!parsed || !Array.isArray(parsed.operations)) {
+      setError("Pipeline must contain an operations array.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const jobId = await createJob({ file, pipeline: parsed });
+      onJobCreated(jobId);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setError("Network error. Please check your connection.");
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

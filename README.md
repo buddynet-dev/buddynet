@@ -40,6 +40,20 @@ To run the tests for the `TrayApplication` from the repository root:
 mvn -f TrayApplication/pom.xml test
 ```
 
+### Frontend Tests
+
+To run the frontend tests from the repository root:
+
+```bash
+cd TrayApplication/frontend && npm test
+```
+
+Or from the `TrayApplication/frontend/` directory:
+
+```bash
+npm test
+```
+
 ## Full Verification
 
 Before opening or merging a merge request, it is recommended to run:
