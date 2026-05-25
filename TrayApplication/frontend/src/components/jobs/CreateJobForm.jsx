@@ -72,7 +72,12 @@ export default function CreateJobForm({ onJobCreated }) {
           Pipeline JSON
           <textarea
             rows={6}
-            placeholder='[{"op": "select", "columns": ["a", "b"]}]'
+            placeholder='{
+  "operations": [
+    { "type": "select", "columns": ["name", "age"] },
+    { "type": "filter", "column": "age", "operator": ">", "value": 18 }
+  ]
+}'
             value={pipeline}
             onChange={(e) => setPipeline(e.target.value)}
           />

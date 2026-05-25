@@ -1,11 +1,10 @@
-// Generic polling primitive.
-// TODO: implement setInterval logic with enabled flag and unmount cleanup
-
 import { useEffect } from "react";
 
 /**
  * Calls `fn` immediately on mount, then every `intervalMs`.
  * Stops when `enabled` is false or the component unmounts.
+ *
+ * `fn` is assumed to be stable (wrapped in useCallback by the caller).
  *
  * @param {() => void} fn
  * @param {number} intervalMs
@@ -13,10 +12,9 @@ import { useEffect } from "react";
  */
 export function usePolling(fn, intervalMs, enabled = true) {
   useEffect(() => {
-    // TODO: implement
     if (!enabled) return;
     fn();
     const id = setInterval(fn, intervalMs);
     return () => clearInterval(id);
-  }, [enabled, intervalMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, intervalMs]);
 }
