@@ -1,9 +1,11 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.service.QueryPlannerService;
+import com.amazon.aws.tray_app.source.service.QueryValidatorService;
+import com.amazon.aws.tray_app.source.model.ColumnDefinition;
+import com.amazon.aws.tray_app.source.model.CsvSchema;
+import com.amazon.aws.tray_app.source.query.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.BeforeProperty;
@@ -25,7 +27,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class DistributedExecutionCorrectnessTest {
     
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
+    private final QueryPlannerService planner = new QueryPlannerService(new QueryValidatorService());
     
     // ========== Property 31: Distributed Execution Correctness ==========
     
@@ -205,7 +207,7 @@ class DistributedExecutionCorrectnessTest {
                 createAndPopulateTable(conn, "input_table", chunk);
                 
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery(result.perChunkSql())) {
+                     ResultSet rs = stmt.executeQuery(result.getPerChunkSql())) {
                     if (perChunkMetadata == null) {
                         perChunkMetadata = rs.getMetaData();
                     }
@@ -219,7 +221,7 @@ class DistributedExecutionCorrectnessTest {
             createPartialResultsTable(conn, partialResults, perChunkMetadata);
             
             try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(result.combineSql())) {
+                 ResultSet rs = stmt.executeQuery(result.getCombineSql())) {
                 return extractRows(rs);
             }
         }
@@ -231,12 +233,12 @@ class DistributedExecutionCorrectnessTest {
     private void createAndPopulateTable(Connection conn, String tableName, CsvDataset dataset) throws SQLException {
         // Create table
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE " + tableName + " (");
-        List<ColumnDefinition> columns = dataset.schema.columns();
+        List<ColumnDefinition> columns = dataset.schema.getColumns();
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) createTable.append(", ");
-            createTable.append(columns.get(i).name())
+            createTable.append(columns.get(i).getName())
                        .append(" ")
-                       .append(columns.get(i).type());
+                       .append(columns.get(i).getType());
         }
         createTable.append(")");
         

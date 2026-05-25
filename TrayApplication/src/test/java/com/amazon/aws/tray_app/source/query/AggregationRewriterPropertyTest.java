@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.query;
 
+import com.amazon.aws.tray_app.source.query.AggregationRewriter;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;

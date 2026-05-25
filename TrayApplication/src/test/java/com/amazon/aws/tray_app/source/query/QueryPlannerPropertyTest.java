@@ -1,12 +1,14 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
-import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
-import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.service.QueryPlannerService;
+import com.amazon.aws.tray_app.source.service.QueryValidatorService;
+import com.amazon.aws.tray_app.source.model.ColumnDefinition;
+import com.amazon.aws.tray_app.source.model.CsvSchema;
+import com.amazon.aws.tray_app.source.query.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.exception.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;
@@ -26,7 +28,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for QueryPlanner.
+ * Property-based tests for QueryPlannerService.
  * 
  * Tests universal correctness properties for end-to-end query planning:
  * - Property 7: Simple SELECT preservation
@@ -50,7 +52,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class QueryPlannerPropertyTest {
     
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
+    private final QueryPlannerService planner = new QueryPlannerService(new QueryValidatorService());
     
     // ========== Property 7: Simple SELECT Preservation ==========
     
@@ -61,7 +63,7 @@ class QueryPlannerPropertyTest {
             @ForAll("columnSubset") List<String> selectedColumns) throws Exception {
         
         Assume.that(!selectedColumns.isEmpty());
-        Assume.that(selectedColumns.size() <= schema.columns().size());
+        Assume.that(selectedColumns.size() <= schema.getColumns().size());
         
         String sql = "SELECT " + String.join(", ", selectedColumns) + " FROM data";
         PlanningRequest request = new PlanningRequest(sql, schema);
@@ -69,9 +71,9 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should preserve the column list
-        assertThat(result.perChunkSql()).contains("SELECT");
+        assertThat(result.getPerChunkSql()).contains("SELECT");
         for (String col : selectedColumns) {
-            assertThat(result.perChunkSql()).containsIgnoringCase(col);
+            assertThat(result.getPerChunkSql()).containsIgnoringCase(col);
         }
     }
     
@@ -86,7 +88,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
     }
     
     @Property
@@ -101,8 +103,8 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.perChunkSql()).contains(String.valueOf(value));
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).contains(String.valueOf(value));
     }
     
     // ========== Property 8: Simple SELECT Combination ==========
@@ -118,7 +120,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.combineSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.getCombineSql()).containsIgnoringCase("SELECT *");
     }
     
     @Property
@@ -132,7 +134,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
     }
     
     @Property
@@ -148,7 +150,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Combine should not have WHERE clause
-        String combineSql = result.combineSql();
+        String combineSql = result.getCombineSql();
         // Check that WHERE doesn't appear after FROM partial_results
         int fromIndex = combineSql.toUpperCase().indexOf("FROM");
         if (fromIndex >= 0) {
@@ -171,7 +173,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("AS " + alias);
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS " + alias);
     }
     
     @Property
@@ -179,17 +181,17 @@ class QueryPlannerPropertyTest {
     void multipleColumnAliasesPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 2);
+        Assume.that(schema.getColumns().size() >= 2);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
         String sql = "SELECT " + col1 + " AS alias1, " + col2 + " AS alias2 FROM data";
         
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("AS alias1");
-        assertThat(result.perChunkSql()).containsIgnoringCase("AS alias2");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS alias1");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS alias2");
     }
     
     @Property
@@ -205,7 +207,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // The original alias should appear in combine SQL (may or may not have AS keyword)
-        assertThat(result.combineSql()).containsIgnoringCase(alias);
+        assertThat(result.getCombineSql()).containsIgnoringCase(alias);
     }
     
     // ========== Property 16: GROUP BY Preservation ==========
@@ -224,11 +226,11 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY");
-        assertThat(result.perChunkSql()).containsIgnoringCase(groupCol);
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase(groupCol);
         
-        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY");
-        assertThat(result.combineSql()).containsIgnoringCase(groupCol);
+        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase(groupCol);
     }
     
     @Property
@@ -236,11 +238,11 @@ class QueryPlannerPropertyTest {
     void multipleGroupByColumnsPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 3);
+        Assume.that(schema.getColumns().size() >= 3);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
-        String col3 = schema.columns().get(2).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
+        String col3 = schema.getColumns().get(2).getName();
         
         String sql = "SELECT " + col1 + ", " + col2 + ", COUNT(" + col3 + ") " +
                      "FROM data GROUP BY " + col1 + ", " + col2;
@@ -249,10 +251,10 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Both queries should have both grouping columns
-        assertThat(result.perChunkSql()).containsIgnoringCase(col1);
-        assertThat(result.perChunkSql()).containsIgnoringCase(col2);
-        assertThat(result.combineSql()).containsIgnoringCase(col1);
-        assertThat(result.combineSql()).containsIgnoringCase(col2);
+        assertThat(result.getPerChunkSql()).containsIgnoringCase(col1);
+        assertThat(result.getPerChunkSql()).containsIgnoringCase(col2);
+        assertThat(result.getCombineSql()).containsIgnoringCase(col1);
+        assertThat(result.getCombineSql()).containsIgnoringCase(col2);
     }
     
     // ========== Property 17: GROUP BY Columns in SELECT ==========
@@ -272,7 +274,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Parse per-chunk SQL to verify grouping column is in SELECT
-        String perChunkSql = result.perChunkSql();
+        String perChunkSql = result.getPerChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("SELECT");
         assertThat(perChunkSql).containsIgnoringCase(groupCol);
         
@@ -292,11 +294,11 @@ class QueryPlannerPropertyTest {
     void groupByColumnOrderPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 3);
+        Assume.that(schema.getColumns().size() >= 3);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
-        String col3 = schema.columns().get(2).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
+        String col3 = schema.getColumns().get(2).getName();
         
         String sql = "SELECT " + col1 + ", " + col2 + ", COUNT(" + col3 + ") " +
                      "FROM data GROUP BY " + col1 + ", " + col2;
@@ -305,7 +307,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Verify order in per-chunk GROUP BY
-        String perChunkSql = result.perChunkSql();
+        String perChunkSql = result.getPerChunkSql();
         int groupByIndex = perChunkSql.toUpperCase().indexOf("GROUP BY");
         String groupByClause = perChunkSql.substring(groupByIndex);
         
@@ -330,10 +332,10 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have WHERE
-        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
         
         // Combine should NOT have WHERE
-        String combineSql = result.combineSql();
+        String combineSql = result.getCombineSql();
         // Make sure WHERE doesn't appear after FROM
         int fromIndex = combineSql.toUpperCase().indexOf("FROM");
         if (fromIndex >= 0) {
@@ -357,11 +359,11 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.perChunkSql()).contains(String.valueOf(value));
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).contains(String.valueOf(value));
         
         // Combine should not filter
-        assertThat(result.combineSql()).doesNotContainIgnoringCase("WHERE " + filterCol);
+        assertThat(result.getCombineSql()).doesNotContainIgnoringCase("WHERE " + filterCol);
     }
     
     // ========== Property 20: WHERE Clause Preservation ==========
@@ -378,8 +380,8 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase(column + " >=");
-        assertThat(result.perChunkSql()).contains(String.valueOf(value));
+        assertThat(result.getPerChunkSql()).containsIgnoringCase(column + " >=");
+        assertThat(result.getPerChunkSql()).contains(String.valueOf(value));
     }
     
     @Property
@@ -387,20 +389,20 @@ class QueryPlannerPropertyTest {
     void complexWherePreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 2);
+        Assume.that(schema.getColumns().size() >= 2);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
         
         String sql = "SELECT * FROM data WHERE " + col1 + " > 10 AND " + col2 + " < 100";
         PlanningRequest request = new PlanningRequest(sql, schema);
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.perChunkSql()).containsIgnoringCase("AND");
-        assertThat(result.perChunkSql()).contains("10");
-        assertThat(result.perChunkSql()).contains("100");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("AND");
+        assertThat(result.getPerChunkSql()).contains("10");
+        assertThat(result.getPerChunkSql()).contains("100");
     }
     
     // ========== Property 21: ORDER BY Placement ==========
@@ -417,11 +419,11 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
-        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.combineSql()).containsIgnoringCase(column);
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase(column);
     }
     
     @Property
@@ -439,8 +441,8 @@ class QueryPlannerPropertyTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
-        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
     }
     
     // ========== Property 22: ORDER BY Direction Preservation ==========
@@ -456,8 +458,8 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.combineSql()).containsIgnoringCase(column);
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase(column);
         // ASC might be implicit or explicit
     }
     
@@ -472,8 +474,8 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.combineSql()).containsIgnoringCase("DESC");
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase("DESC");
     }
     
     @Property
@@ -481,10 +483,10 @@ class QueryPlannerPropertyTest {
     void multipleOrderByDirectionsPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 2);
+        Assume.that(schema.getColumns().size() >= 2);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
         
         String sql = "SELECT " + col1 + ", " + col2 + " FROM data " +
                      "ORDER BY " + col1 + " ASC, " + col2 + " DESC";
@@ -492,7 +494,7 @@ class QueryPlannerPropertyTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        String combineSql = result.combineSql();
+        String combineSql = result.getCombineSql();
         assertThat(combineSql).containsIgnoringCase("ORDER BY");
         assertThat(combineSql).containsIgnoringCase("DESC");
     }
@@ -516,8 +518,8 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Combine should have ORDER BY
-        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.combineSql()).containsIgnoringCase(groupCol);
+        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.getCombineSql()).containsIgnoringCase(groupCol);
     }
     
     // ========== Property 24: Mixed Aggregation Independence ==========
@@ -527,10 +529,10 @@ class QueryPlannerPropertyTest {
     void countAndSumAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 2);
+        Assume.that(schema.getColumns().size() >= 2);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
         
         String sql = "SELECT COUNT(" + col1 + "), SUM(" + col2 + ") FROM data";
         PlanningRequest request = new PlanningRequest(sql, schema);
@@ -538,11 +540,11 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have both COUNT and SUM
-        assertThat(result.perChunkSql()).containsIgnoringCase("COUNT");
-        assertThat(result.perChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT");
+        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
         
         // Combine should transform both
-        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
     }
     
     @Property
@@ -550,10 +552,10 @@ class QueryPlannerPropertyTest {
     void avgAndCountAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 2);
+        Assume.that(schema.getColumns().size() >= 2);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
         
         String sql = "SELECT AVG(" + col1 + "), COUNT(" + col2 + ") FROM data";
         PlanningRequest request = new PlanningRequest(sql, schema);
@@ -561,7 +563,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have SUM, COUNT for AVG, plus COUNT for the second aggregation
-        String perChunkSql = result.perChunkSql();
+        String perChunkSql = result.getPerChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
     }
@@ -571,11 +573,11 @@ class QueryPlannerPropertyTest {
     void minMaxAvgAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 3);
+        Assume.that(schema.getColumns().size() >= 3);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
-        String col3 = schema.columns().get(2).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
+        String col3 = schema.getColumns().get(2).getName();
         
         String sql = "SELECT MIN(" + col1 + "), MAX(" + col2 + "), AVG(" + col3 + ") FROM data";
         PlanningRequest request = new PlanningRequest(sql, schema);
@@ -583,7 +585,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have MIN, MAX, SUM, COUNT
-        String perChunkSql = result.perChunkSql();
+        String perChunkSql = result.getPerChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("MIN");
         assertThat(perChunkSql).containsIgnoringCase("MAX");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
@@ -597,11 +599,11 @@ class QueryPlannerPropertyTest {
     void aggregationColumnOrderPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
         
-        Assume.that(schema.columns().size() >= 3);
+        Assume.that(schema.getColumns().size() >= 3);
         
-        String col1 = schema.columns().get(0).name();
-        String col2 = schema.columns().get(1).name();
-        String col3 = schema.columns().get(2).name();
+        String col1 = schema.getColumns().get(0).getName();
+        String col2 = schema.getColumns().get(1).getName();
+        String col3 = schema.getColumns().get(2).getName();
         
         String sql = "SELECT COUNT(" + col1 + ") AS c1, SUM(" + col2 + ") AS s2, AVG(" + col3 + ") AS a3 FROM data";
         PlanningRequest request = new PlanningRequest(sql, schema);
@@ -609,7 +611,7 @@ class QueryPlannerPropertyTest {
         PlanningResult result = planner.plan(request);
         
         // Verify order in combine SQL
-        String combineSql = result.combineSql();
+        String combineSql = result.getCombineSql();
         int c1Index = combineSql.toLowerCase().indexOf("c1");
         int s2Index = combineSql.toLowerCase().indexOf("s2");
         int a3Index = combineSql.toLowerCase().indexOf("a3");
@@ -633,7 +635,7 @@ class QueryPlannerPropertyTest {
         
         // Should be parseable by JSqlParser
         assertThatCode(() -> {
-            Statement stmt = CCJSqlParserUtil.parse(result.perChunkSql());
+            Statement stmt = CCJSqlParserUtil.parse(result.getPerChunkSql());
             assertThat(stmt).isInstanceOf(Select.class);
         }).doesNotThrowAnyException();
     }
@@ -651,7 +653,7 @@ class QueryPlannerPropertyTest {
         
         // Should be parseable by JSqlParser
         assertThatCode(() -> {
-            Statement stmt = CCJSqlParserUtil.parse(result.combineSql());
+            Statement stmt = CCJSqlParserUtil.parse(result.getCombineSql());
             assertThat(stmt).isInstanceOf(Select.class);
         }).doesNotThrowAnyException();
     }
@@ -673,15 +675,15 @@ class QueryPlannerPropertyTest {
             
             // Validate per-chunk SQL
             try (java.sql.Statement stmt = conn.createStatement()) {
-                stmt.executeQuery("EXPLAIN " + result.perChunkSql());
+                stmt.executeQuery("EXPLAIN " + result.getPerChunkSql());
             }
             
             // Create partial_results table for combine validation
-            createPartialResultsTable(conn, result.perChunkSql());
+            createPartialResultsTable(conn, result.getPerChunkSql());
             
             // Validate combine SQL
             try (java.sql.Statement stmt = conn.createStatement()) {
-                stmt.executeQuery("EXPLAIN " + result.combineSql());
+                stmt.executeQuery("EXPLAIN " + result.getCombineSql());
             }
         }
     }
@@ -703,7 +705,7 @@ class QueryPlannerPropertyTest {
         // Should either succeed or fail gracefully
         try {
             PlanningResult result = planner.plan(request);
-            assertThat(result.perChunkSql()).isNotEmpty();
+            assertThat(result.getPerChunkSql()).isNotEmpty();
         } catch (Exception e) {
             // Expected - quoted column names may not match schema validation
             assertThat(e).isInstanceOf(SchemaValidationException.class);
@@ -724,10 +726,13 @@ class QueryPlannerPropertyTest {
         // Should either succeed or fail gracefully
         try {
             PlanningResult result = planner.plan(request);
-            assertThat(result.perChunkSql()).isNotEmpty();
+            assertThat(result.getPerChunkSql()).isNotEmpty();
         } catch (Exception e) {
-            // Expected - quoted column names may not match schema validation
-            assertThat(e).isInstanceOf(SchemaValidationException.class);
+            // Expected - quoted column names may not match schema validation or DuckDB parsing
+            assertThat(e).satisfiesAnyOf(
+                ex -> assertThat(ex).isInstanceOf(SchemaValidationException.class),
+                ex -> assertThat(ex).isInstanceOf(InvalidSqlException.class)
+            );
         }
     }
     
@@ -744,7 +749,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).contains("'test value'");
+        assertThat(result.getPerChunkSql()).contains("'test value'");
     }
     
     @Property
@@ -758,7 +763,7 @@ class QueryPlannerPropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).contains("it''s working");
+        assertThat(result.getPerChunkSql()).contains("it''s working");
     }
     
     // ========== Property 29: Error Message Specificity ==========
@@ -944,15 +949,15 @@ class QueryPlannerPropertyTest {
     private void createSchemaTable(Connection conn, CsvSchema schema) throws SQLException {
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE input_table (");
         
-        List<ColumnDefinition> columns = schema.columns();
+        List<ColumnDefinition> columns = schema.getColumns();
         for (int i = 0; i < columns.size(); i++) {
             ColumnDefinition col = columns.get(i);
             if (i > 0) {
                 createTable.append(", ");
             }
-            createTable.append(escapeIdentifier(col.name()))
+            createTable.append(escapeIdentifier(col.getName()))
                        .append(" ")
-                       .append(col.type());
+                       .append(col.getType());
         }
         
         createTable.append(")");

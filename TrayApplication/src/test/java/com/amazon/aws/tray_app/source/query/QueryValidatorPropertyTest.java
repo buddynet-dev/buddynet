@@ -1,10 +1,11 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
-import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.service.QueryValidatorService;
+import com.amazon.aws.tray_app.source.model.ColumnDefinition;
+import com.amazon.aws.tray_app.source.model.CsvSchema;
+import com.amazon.aws.tray_app.source.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.exception.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;
@@ -17,7 +18,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for QueryValidator.
+ * Property-based tests for QueryValidatorService.
  * 
  * Tests universal correctness properties:
  * - Property 1: Invalid SQL rejection
@@ -29,7 +30,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class QueryValidatorPropertyTest {
     
-    private final QueryValidator validator = new QueryValidator();
+    private final QueryValidatorService validator = new QueryValidatorService();
     
     // ========== Property 1: Invalid SQL Rejection ==========
     
@@ -103,7 +104,7 @@ class QueryValidatorPropertyTest {
         Assume.that(!schema.hasColumn(invalidColumn));
         
         // Use a valid column in SELECT but invalid in WHERE
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s FROM data WHERE %s > 10", validColumn, invalidColumn);
         
         // DuckDB catches this during validation, so we expect InvalidSqlException
@@ -138,7 +139,7 @@ class QueryValidatorPropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll @IntRange(min = 1, max = 1000) int limitValue) {
         
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s FROM data LIMIT %d", validColumn, limitValue);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -153,7 +154,7 @@ class QueryValidatorPropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll @IntRange(min = 0, max = 1000) int offsetValue) {
         
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s FROM data OFFSET %d", validColumn, offsetValue);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -169,7 +170,7 @@ class QueryValidatorPropertyTest {
             @ForAll @IntRange(min = 1, max = 100) int limitValue,
             @ForAll @IntRange(min = 0, max = 100) int offsetValue) {
         
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s FROM data LIMIT %d OFFSET %d", 
                 validColumn, limitValue, offsetValue);
         
@@ -183,7 +184,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 4a: ROW_NUMBER window function is rejected")
     void rowNumberWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s, ROW_NUMBER() OVER (ORDER BY %s) FROM data", 
                 validColumn, validColumn);
         
@@ -197,7 +198,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 4b: RANK window function is rejected")
     void rankWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s, RANK() OVER (PARTITION BY %s ORDER BY %s) FROM data", 
                 validColumn, validColumn, validColumn);
         
@@ -213,7 +214,7 @@ class QueryValidatorPropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("windowFunction") String windowFunc) {
         
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s, %s(%s) OVER (ORDER BY %s) FROM data", 
                 validColumn, windowFunc, validColumn, validColumn);
         
@@ -233,7 +234,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 5a: DISTINCT without GROUP BY is rejected")
     void distinctWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT DISTINCT %s FROM data", validColumn);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -248,8 +249,8 @@ class QueryValidatorPropertyTest {
     void distinctMultipleColumnsWithoutGroupByIsRejected(
             @ForAll("validSchemaWithMultipleColumns") CsvSchema schema) {
         
-        List<String> columns = schema.columns().stream()
-                .map(ColumnDefinition::name)
+        List<String> columns = schema.getColumns().stream()
+                .map(ColumnDefinition::getName)
                 .limit(2)
                 .collect(Collectors.toList());
         
@@ -264,7 +265,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 5c: DISTINCT with WHERE but without GROUP BY is rejected")
     void distinctWithWhereWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT DISTINCT %s FROM data WHERE %s > 10", 
                 validColumn, validColumn);
         
@@ -279,7 +280,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 6a: Subquery in FROM clause is rejected")
     void subqueryInFromIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT * FROM (SELECT %s FROM data) AS subquery", validColumn);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -291,7 +292,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 6b: Subquery in WHERE clause is rejected")
     void subqueryInWhereIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s FROM data WHERE %s IN (SELECT %s FROM data WHERE %s > 10)", 
                 validColumn, validColumn, validColumn, validColumn);
         
@@ -304,7 +305,7 @@ class QueryValidatorPropertyTest {
     @Property
     @Label("Property 6c: Subquery in SELECT clause is rejected")
     void subqueryInSelectIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.columns().get(0).name();
+        String validColumn = schema.getColumns().get(0).getName();
         String sql = String.format("SELECT %s, (SELECT COUNT(*) FROM data) AS cnt FROM data", 
                 validColumn);
         

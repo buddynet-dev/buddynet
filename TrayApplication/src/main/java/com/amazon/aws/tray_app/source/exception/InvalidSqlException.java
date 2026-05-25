@@ -1,10 +1,10 @@
-package com.amazon.aws.tray_app.source.query.exception;
+package com.amazon.aws.tray_app.source.exception;
 
 /**
  * Exception thrown when SQL syntax is invalid.
  */
 public class InvalidSqlException extends Exception {
-    
+
     public InvalidSqlException(String message) {
         super(message);
     }

@@ -1,5 +1,7 @@
 package com.amazon.aws.tray_app.source.chunking;
 
+import com.amazon.aws.tray_app.source.service.ChunkingService;
+import com.amazon.aws.tray_app.source.model.ChunkingResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -15,7 +17,7 @@ public class BigFileTimingTest {
         long chunkSizeBytes = 128 * 1024 * 1024; // 128 MB
 
         // Create chunker
-        ChunkBoundarySeeker seeker = new ChunkBoundarySeeker();
+        ChunkingService seeker = new ChunkingService();
 
         // Start timer
         long startTime = System.nanoTime();
