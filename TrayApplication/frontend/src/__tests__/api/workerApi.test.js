@@ -1,6 +1,6 @@
-vi.mock('../api/apiClient.js');
-import { apiGet, apiPut } from '../api/apiClient.js';
-import { getWorkerStatus, setWorkerEnabled } from '../api/workerApi.js';
+vi.mock('../../api/apiClient.js');
+import { apiGet, apiPut } from '../../api/apiClient.js';
+import { getWorkerStatus, setWorkerEnabled } from '../../api/workerApi.js';
 
 const mockedApiGet = vi.mocked(apiGet);
 const mockedApiPut = vi.mocked(apiPut);
@@ -40,7 +40,7 @@ test('setWorkerEnabled(false) calls apiPut with /worker/status and { enabled: fa
   expect(result).toBe(mockResponse);
 });
 
-describe('getWorkerStatus propagates errors from apiGet (Property 2)', () => {
+describe('getWorkerStatus propagates errors from apiGet', () => {
   test.each([
     'Not Found',
     'Server error. Please try again.',
@@ -54,7 +54,7 @@ describe('getWorkerStatus propagates errors from apiGet (Property 2)', () => {
   });
 });
 
-describe('setWorkerEnabled propagates errors from apiPut (Property 2)', () => {
+describe('setWorkerEnabled propagates errors from apiPut', () => {
   test.each([
     'Not Found',
     'Server error. Please try again.',

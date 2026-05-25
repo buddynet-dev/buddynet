@@ -16,5 +16,5 @@ export function usePolling(fn, intervalMs, enabled = true) {
     fn();
     const id = setInterval(fn, intervalMs);
     return () => clearInterval(id);
-  }, [enabled, intervalMs]);
+  }, [enabled, intervalMs, fn]);
 }
