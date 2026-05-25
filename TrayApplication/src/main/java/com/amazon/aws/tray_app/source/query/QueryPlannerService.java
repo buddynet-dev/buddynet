@@ -1,11 +1,8 @@
-package com.amazon.aws.tray_app.source.service;
+package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.exception.InvalidSqlException;
-import com.amazon.aws.tray_app.source.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.exception.SchemaValidationException;
-import com.amazon.aws.tray_app.source.query.AggregationRewriter;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.Expression;

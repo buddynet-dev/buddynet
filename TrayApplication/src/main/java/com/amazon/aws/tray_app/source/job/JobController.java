@@ -1,8 +1,5 @@
-package com.amazon.aws.tray_app.source.controller;
+package com.amazon.aws.tray_app.source.job;
 
-import com.amazon.aws.tray_app.source.model.CreateJobResponse;
-import com.amazon.aws.tray_app.source.model.Job;
-import com.amazon.aws.tray_app.source.service.JobService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;

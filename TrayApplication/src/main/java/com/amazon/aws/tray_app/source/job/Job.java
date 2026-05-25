@@ -1,4 +1,6 @@
-package com.amazon.aws.tray_app.source.model;
+package com.amazon.aws.tray_app.source.job;
+
+import com.amazon.aws.tray_app.source.task.Task;
 
 import java.nio.file.Path;
 import java.util.Collections;

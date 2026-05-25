@@ -1,7 +1,5 @@
-package com.amazon.aws.tray_app.source.service;
+package com.amazon.aws.tray_app.source.chunking;
 
-import com.amazon.aws.tray_app.source.model.Chunk;
-import com.amazon.aws.tray_app.source.model.ChunkingResult;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -15,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
-public class ChunkingService {
+public class CsvChunkerService {
 
     public ChunkingResult computeBoundaries(Path filePath, long chunkSizeBytes) {
         if (!Files.exists(filePath) || !Files.isReadable(filePath)) {

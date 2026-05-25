@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.exception;
+package com.amazon.aws.tray_app.source.schema;
 
 /**
  * Exception thrown when column references in the query don't match the CSV schema.

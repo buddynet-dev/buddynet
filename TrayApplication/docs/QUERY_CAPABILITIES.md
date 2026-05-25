@@ -114,13 +114,13 @@ ORDER BY total_sales DESC
 
 ## Architecture Components
 
-### QueryPlanner
+### QueryPlannerService
 Main orchestrator that coordinates query transformation.
 - Validates, parses, transforms, and generates SQL
 - Handles both simple SELECT and aggregation queries
 - Preserves GROUP BY and defers ORDER BY to combine phase
 
-### QueryValidator
+### QueryValidatorService
 Validates SQL queries for correctness and parallelizability.
 - Syntax validation using DuckDB JDBC
 - Detects non-parallelizable constructs (LIMIT, window functions, subqueries)

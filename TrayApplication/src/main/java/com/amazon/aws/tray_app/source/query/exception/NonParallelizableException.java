@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.exception;
+package com.amazon.aws.tray_app.source.query.exception;
 
 /**
  * Exception thrown when a query contains constructs that cannot be correctly parallelized.

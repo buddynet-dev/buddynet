@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.model;
+package com.amazon.aws.tray_app.source.chunking;
 
 public record Chunk(long startByte, long endByte) {
     public Chunk {

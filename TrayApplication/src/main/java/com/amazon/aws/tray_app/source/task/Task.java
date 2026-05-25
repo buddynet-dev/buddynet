@@ -1,4 +1,6 @@
-package com.amazon.aws.tray_app.source.model;
+package com.amazon.aws.tray_app.source.task;
+
+import com.amazon.aws.tray_app.source.chunking.Chunk;
 
 import java.time.Instant;
 import java.util.UUID;

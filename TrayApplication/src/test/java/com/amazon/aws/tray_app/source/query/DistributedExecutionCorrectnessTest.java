@@ -1,9 +1,9 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.service.QueryPlannerService;
-import com.amazon.aws.tray_app.source.service.QueryValidatorService;
-import com.amazon.aws.tray_app.source.model.ColumnDefinition;
-import com.amazon.aws.tray_app.source.model.CsvSchema;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.query.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.PlanningResult;
 import net.jqwik.api.*;

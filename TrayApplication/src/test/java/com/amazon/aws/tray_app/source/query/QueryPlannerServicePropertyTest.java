@@ -1,14 +1,14 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.service.QueryPlannerService;
-import com.amazon.aws.tray_app.source.service.QueryValidatorService;
-import com.amazon.aws.tray_app.source.model.ColumnDefinition;
-import com.amazon.aws.tray_app.source.model.CsvSchema;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.query.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.PlanningResult;
-import com.amazon.aws.tray_app.source.exception.InvalidSqlException;
-import com.amazon.aws.tray_app.source.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;
@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.*;
  * - Property 29: Error message specificity
  * - Property 30: Invalid column error detail
  */
-class QueryPlannerPropertyTest {
+class QueryPlannerServicePropertyTest {
     
     private final QueryPlannerService planner = new QueryPlannerService(new QueryValidatorService());
     

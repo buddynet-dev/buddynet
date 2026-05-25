@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.exception;
+package com.amazon.aws.tray_app.source.query.exception;
 
 /**
  * Exception thrown when SQL syntax is invalid.

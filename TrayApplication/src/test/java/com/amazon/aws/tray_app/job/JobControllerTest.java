@@ -1,9 +1,9 @@
 package com.amazon.aws.tray_app.job;
 
-import com.amazon.aws.tray_app.source.model.Job;
-import com.amazon.aws.tray_app.source.model.Task;
-import com.amazon.aws.tray_app.source.model.TaskStatus;
-import com.amazon.aws.tray_app.source.service.JobService;
+import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.task.Task;
+import com.amazon.aws.tray_app.source.task.TaskStatus;
+import com.amazon.aws.tray_app.source.job.JobService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

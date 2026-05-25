@@ -1,8 +1,8 @@
 package com.amazon.aws.tray_app.source.chunking;
 
-import com.amazon.aws.tray_app.source.model.Chunk;
-import com.amazon.aws.tray_app.source.service.ChunkingService;
-import com.amazon.aws.tray_app.source.model.ChunkingResult;
+import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChunkBoundarySeekerTest {
 
-    private final ChunkingService seeker = new ChunkingService();
+    private final CsvChunkerService seeker = new CsvChunkerService();
 
     // ========== Chunk record contract tests ==========
 
