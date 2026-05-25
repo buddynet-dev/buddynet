@@ -35,8 +35,7 @@ public class JobService {
                 fileWrapper.filePath(), chunkSizeBytes);
 
             List<Task> tasks = chunkingResult.chunks().stream()
-                .map(chunk -> new Task(UUID.randomUUID(), chunk,
-                                       plan.getPerChunkSql(), TaskStatus.PENDING, null))
+                .map(chunk -> new Task(UUID.randomUUID(), chunk, plan.getPerChunkSql()))
                 .toList();
 
             Job job = new Job(UUID.randomUUID(), fileWrapper.filePath(),
