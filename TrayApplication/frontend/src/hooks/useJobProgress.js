@@ -37,7 +37,7 @@ export function useJobProgress(jobId) {
       setProgress(data);
       setError(null);
     } catch (err) {
-      setError(err.message ?? "Unknown error");
+      setError(err.message ?? "Could not fetch job progress.");
     } finally {
       setLoading(false);
     }
