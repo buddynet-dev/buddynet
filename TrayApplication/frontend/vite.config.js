@@ -8,4 +8,8 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+    build: {
+      outDir: "../src/main/resources/static/",
+        emptyOutDir: true,
+    }
 })

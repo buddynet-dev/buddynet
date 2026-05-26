@@ -16,7 +16,11 @@ import org.springframework.stereotype.Component;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Paths;
 
 @Component
 public class TrayManager {
@@ -28,6 +32,10 @@ public class TrayManager {
     private final SystemTray systemTray;
 
     private volatile boolean initialized = false;
+    private volatile boolean browserOpened = false;
+    private volatile boolean nodeEnabled = false;
+
+    Checkbox toggleCheckbox = new Checkbox();
 
     /**
      * Constructs a TrayManager with required dependencies.
@@ -114,18 +122,50 @@ public class TrayManager {
     }
 
     void buildMenu(Menu menu) {
-        Checkbox toggleCheckbox = new Checkbox("Node: OFF", e -> {
-            //TODO: Implement handler functionality.
+        toggleCheckbox = new Checkbox("Node: OFF", e -> {
+            onCheckboxClicked();
         });
         menu.add(toggleCheckbox);
 
         menu.add(new MenuItem("Submit Job", e -> {
-            //TODO: Implement handler functionality.
+            onSubmitJobClicked();
         }));
 
         menu.add(new Separator());
 
         menu.add(new MenuItem("Exit", e -> onExitClicked()));
+
+    }
+
+    void onCheckboxClicked() {
+        if(nodeEnabled) {
+            toggleCheckbox.setText("Node: OFF");
+            nodeEnabled = false;
+        }
+        else {
+            toggleCheckbox.setText("Node: ON");
+            nodeEnabled = true;
+        }
+
+    }
+
+    void onSubmitJobClicked() {
+        if(!browserOpened) {
+            openBrowser("http://localhost:8080");
+            browserOpened = true;
+        }
+    }
+
+    private void openBrowser(String url) {
+        try {
+            if(Desktop.isDesktopSupported()) {
+                Desktop.getDesktop().browse(new URI(url));
+            }
+        } catch (IOException e) {
+            logger.error("Default browser cannot be found");
+        } catch (URISyntaxException ex) {
+            logger.error("Malformed URL.");
+        }
 
     }
 

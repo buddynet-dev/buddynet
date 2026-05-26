@@ -49,3 +49,6 @@ SOURCE NODE PIPELINE.txt
 
 .env
 .env.local
+
+### Static Files ###
+src/main/resources/static/
