@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
+import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import net.jqwik.api.*;
@@ -24,7 +25,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 class DistributedExecutionCorrectnessTest {
     
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator());
+    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
     
     // ========== Property 31: Distributed Execution Correctness ==========
     
@@ -204,7 +205,7 @@ class DistributedExecutionCorrectnessTest {
                 createAndPopulateTable(conn, "input_table", chunk);
                 
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery(result.getPerChunkSql())) {
+                     ResultSet rs = stmt.executeQuery(result.perChunkSql())) {
                     if (perChunkMetadata == null) {
                         perChunkMetadata = rs.getMetaData();
                     }
@@ -218,7 +219,7 @@ class DistributedExecutionCorrectnessTest {
             createPartialResultsTable(conn, partialResults, perChunkMetadata);
             
             try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(result.getCombineSql())) {
+                 ResultSet rs = stmt.executeQuery(result.combineSql())) {
                 return extractRows(rs);
             }
         }
@@ -230,12 +231,12 @@ class DistributedExecutionCorrectnessTest {
     private void createAndPopulateTable(Connection conn, String tableName, CsvDataset dataset) throws SQLException {
         // Create table
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE " + tableName + " (");
-        List<CsvSchema.ColumnDefinition> columns = dataset.schema.getColumns();
+        List<ColumnDefinition> columns = dataset.schema.columns();
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) createTable.append(", ");
-            createTable.append(columns.get(i).getName())
+            createTable.append(columns.get(i).name())
                        .append(" ")
-                       .append(columns.get(i).getType());
+                       .append(columns.get(i).type());
         }
         createTable.append(")");
         
@@ -568,10 +569,10 @@ class DistributedExecutionCorrectnessTest {
     @Provide
     Arbitrary<CsvDataset> csvDataset() {
         CsvSchema schema = new CsvSchema(List.of(
-            new CsvSchema.ColumnDefinition("id", "INTEGER"),
-            new CsvSchema.ColumnDefinition("category", "VARCHAR"),
-            new CsvSchema.ColumnDefinition("value", "DOUBLE"),
-            new CsvSchema.ColumnDefinition("quantity", "INTEGER")
+            new ColumnDefinition("id", "INTEGER"),
+            new ColumnDefinition("category", "VARCHAR"),
+            new ColumnDefinition("value", "DOUBLE"),
+            new ColumnDefinition("quantity", "INTEGER")
         ));
         
         return Arbitraries.integers().between(10, 50).flatMap(numRows -> {

@@ -17,22 +17,22 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * Property-based tests for AggregationRewriter.
  * 
- * Tests universal correctness properties:
- * - Property 10: COUNT with GROUP BY transformation
- * - Property 11: SUM with GROUP BY transformation
- * - Property 12: Multiple SUM independence
- * - Property 13: AVG with GROUP BY transformation
- * - Property 14: Multiple AVG independence
- * - Property 15: MIN/MAX with GROUP BY transformation
+ * Tests correctness of aggregation function transformations for distributed execution:
+ * - COUNT with GROUP BY transformation
+ * - SUM with GROUP BY transformation
+ * - Multiple SUM independence
+ * - AVG with GROUP BY transformation
+ * - Multiple AVG independence
+ * - MIN/MAX with GROUP BY transformation
  */
 class AggregationRewriterPropertyTest {
     
     private final AggregationRewriter rewriter = new AggregationRewriter();
     
-    // ========== Property 10: COUNT with GROUP BY Transformation ==========
+    // ========== COUNT with GROUP BY Transformation ==========
     
     @Property
-    @Label("Property 10a: COUNT(*) per-chunk transformation preserves COUNT")
+    @Label("COUNT(*) per-chunk transformation preserves COUNT")
     void countStarPerChunkPreservesCount(@ForAll("validAlias") String alias) {
         Function countFunc = createCountStarFunction();
         
@@ -48,7 +48,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 10b: COUNT(column) per-chunk transformation preserves COUNT")
+    @Label("COUNT(column) per-chunk transformation preserves COUNT")
     void countColumnPerChunkPreservesCount(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -67,7 +67,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 10c: COUNT combine transformation converts to SUM")
+    @Label("COUNT combine transformation converts to SUM")
     void countCombineConvertsToSum(@ForAll("validAlias") String alias) {
         Function countFunc = createCountStarFunction();
         
@@ -86,7 +86,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 10d: COUNT transformation preserves original alias in combine")
+    @Label("COUNT transformation preserves original alias in combine")
     void countTransformationPreservesOriginalAlias(@ForAll("validAlias") String originalAlias) {
         Function countFunc = createCountStarFunction();
         
@@ -99,10 +99,10 @@ class AggregationRewriterPropertyTest {
         assertThat(combineResult.getAlias().getName()).isEqualTo(originalAlias);
     }
     
-    // ========== Property 11: SUM with GROUP BY Transformation ==========
+    // ========== SUM with GROUP BY Transformation ==========
     
     @Property
-    @Label("Property 11a: SUM per-chunk transformation preserves SUM")
+    @Label("SUM per-chunk transformation preserves SUM")
     void sumPerChunkPreservesSum(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -121,7 +121,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 11b: SUM combine transformation converts to SUM of partial sums")
+    @Label("SUM combine transformation converts to SUM of partial sums")
     void sumCombineConvertsToSumOfSums(@ForAll("validAlias") String alias) {
         Function sumFunc = createSumFunction("sales");
         
@@ -140,7 +140,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 11c: SUM transformation preserves column reference")
+    @Label("SUM transformation preserves column reference")
     void sumTransformationPreservesColumnReference(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -156,10 +156,10 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(columnName);
     }
     
-    // ========== Property 12: Multiple SUM Independence ==========
+    // ========== Multiple SUM Independence ==========
     
     @Property
-    @Label("Property 12a: Multiple SUMs are transformed independently in per-chunk")
+    @Label("Multiple SUMs are transformed independently in per-chunk")
     void multipleSumsAreIndependentInPerChunk(
             @ForAll("validColumnName") String col1,
             @ForAll("validColumnName") String col2,
@@ -193,7 +193,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 12b: Multiple SUMs are transformed independently in combine")
+    @Label("Multiple SUMs are transformed independently in combine")
     void multipleSumsAreIndependentInCombine(
             @ForAll("validAlias") String alias1,
             @ForAll("validAlias") String alias2) {
@@ -219,10 +219,10 @@ class AggregationRewriterPropertyTest {
         assertThat(col2.getColumnName()).isEqualTo(alias2);
     }
     
-    // ========== Property 13: AVG with GROUP BY Transformation ==========
+    // ========== AVG with GROUP BY Transformation ==========
     
     @Property
-    @Label("Property 13a: AVG per-chunk transformation generates SUM and COUNT")
+    @Label("AVG per-chunk transformation generates SUM and COUNT")
     void avgPerChunkGeneratesSumAndCount(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -250,7 +250,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 13b: AVG per-chunk SUM and COUNT reference same column")
+    @Label("AVG per-chunk SUM and COUNT reference same column")
     void avgPerChunkSumAndCountReferenceSameColumn(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -270,7 +270,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 13c: AVG combine transformation generates division of SUMs")
+    @Label("AVG combine transformation generates division of SUMs")
     void avgCombineGeneratesDivision(@ForAll("validAlias") String alias) {
         Function avgFunc = createAvgFunction("sales");
         
@@ -298,7 +298,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 13d: AVG transformation preserves original alias in combine")
+    @Label("AVG transformation preserves original alias in combine")
     void avgTransformationPreservesOriginalAlias(@ForAll("validAlias") String originalAlias) {
         Function avgFunc = createAvgFunction("sales");
         
@@ -312,10 +312,10 @@ class AggregationRewriterPropertyTest {
         assertThat(combineResult.getAlias().getName()).isEqualTo(originalAlias);
     }
     
-    // ========== Property 14: Multiple AVG Independence ==========
+    // ========== Multiple AVG Independence ==========
     
     @Property
-    @Label("Property 14a: Multiple AVGs generate separate SUM/COUNT pairs")
+    @Label("Multiple AVGs generate separate SUM/COUNT pairs")
     void multipleAvgsGenerateSeparatePairs(
             @ForAll("validColumnName") String col1,
             @ForAll("validColumnName") String col2,
@@ -351,7 +351,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 14b: Multiple AVGs generate separate divisions in combine")
+    @Label("Multiple AVGs generate separate divisions in combine")
     void multipleAvgsGenerateSeparateDivisions(
             @ForAll("validAlias") String alias1,
             @ForAll("validAlias") String alias2) {
@@ -385,7 +385,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 14c: AVG pairs do not interfere with each other")
+    @Label("AVG pairs do not interfere with each other")
     void avgPairsDoNotInterfere(
             @ForAll @IntRange(min = 2, max = 5) int numAvgs) {
         
@@ -408,10 +408,10 @@ class AggregationRewriterPropertyTest {
         }
     }
     
-    // ========== Property 15: MIN/MAX with GROUP BY Transformation ==========
+    // ========== MIN/MAX with GROUP BY Transformation ==========
     
     @Property
-    @Label("Property 15a: MIN per-chunk transformation preserves MIN")
+    @Label("MIN per-chunk transformation preserves MIN")
     void minPerChunkPreservesMin(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -434,7 +434,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 15b: MAX per-chunk transformation preserves MAX")
+    @Label("MAX per-chunk transformation preserves MAX")
     void maxPerChunkPreservesMax(
             @ForAll("validColumnName") String columnName,
             @ForAll("validAlias") String alias) {
@@ -457,7 +457,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 15c: MIN combine transformation converts to MIN of partial mins")
+    @Label("MIN combine transformation converts to MIN of partial mins")
     void minCombineConvertsToMinOfMins(@ForAll("validAlias") String alias) {
         Function minFunc = createMinFunction("price");
         
@@ -474,7 +474,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 15d: MAX combine transformation converts to MAX of partial maxes")
+    @Label("MAX combine transformation converts to MAX of partial maxes")
     void maxCombineConvertsToMaxOfMaxes(@ForAll("validAlias") String alias) {
         Function maxFunc = createMaxFunction("price");
         
@@ -491,7 +491,7 @@ class AggregationRewriterPropertyTest {
     }
     
     @Property
-    @Label("Property 15e: MIN and MAX transformations are independent")
+    @Label("MIN and MAX transformations are independent")
     void minMaxTransformationsAreIndependent(
             @ForAll("validColumnName") String col1,
             @ForAll("validColumnName") String col2,

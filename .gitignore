@@ -44,6 +44,8 @@ projectPlan.txt
 *.csv
 SOURCE NODE PIPELINE.txt
 .jqwik-database
+shortbigfilethest
+run-short-test.cmd
 
 ### Env  ###
 

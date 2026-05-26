@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.query;
 
+import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
 import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
@@ -7,7 +8,9 @@ import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
+import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.Statement;
@@ -191,21 +194,49 @@ public class QueryValidator {
     
     /**
      * Recursively checks if an expression contains a subquery.
+     * Traverses the expression tree to detect ParenthesedSelect nodes.
      */
     private boolean containsSubqueryInExpression(Expression expr) {
         if (expr == null) {
             return false;
         }
         
-        // Check if it's a ParenthesedSelect (subquery)
+        // Direct check: is this expression itself a subquery?
         if (expr instanceof ParenthesedSelect) {
             return true;
         }
         
-        // Simplified check - a full implementation would traverse the entire expression tree
-        String exprStr = expr.toString().toUpperCase();
-        return exprStr.contains("SELECT") && (exprStr.contains("(") || exprStr.contains(")"));
+        // Check IN expressions (e.g., col IN (SELECT ...))
+        if (expr instanceof InExpression) {
+            InExpression inExpr = (InExpression) expr;
+            Expression rightExpr = inExpr.getRightExpression();
+            if (rightExpr instanceof ParenthesedSelect) {
+                return true;
+            }
+        }
+        
+        // For functions, check parameters
+        if (expr instanceof Function) {
+            Function func = (Function) expr;
+            if (func.getParameters() != null) {
+                ExpressionList<?> params = func.getParameters();
+                if (params != null && params.getExpressions() != null) {
+                    for (Expression param : params.getExpressions()) {
+                        if (containsSubqueryInExpression(param)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Use visitor for other complex expressions
+        SubqueryDetector detector = new SubqueryDetector();
+        expr.accept(detector);
+        return detector.hasSubquery();
     }
+    
+
     
     /**
      * Validates SQL syntax using DuckDB.
@@ -231,15 +262,15 @@ public class QueryValidator {
     private void createSchemaView(Connection conn, CsvSchema schema) throws SQLException {
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE data (");
         
-        List<CsvSchema.ColumnDefinition> columns = schema.getColumns();
+        List<ColumnDefinition> columns = schema.columns();
         for (int i = 0; i < columns.size(); i++) {
-            CsvSchema.ColumnDefinition col = columns.get(i);
+            ColumnDefinition col = columns.get(i);
             if (i > 0) {
                 createTable.append(", ");
             }
-            createTable.append(escapeIdentifier(col.getName()))
+            createTable.append(escapeIdentifier(col.name()))
                        .append(" ")
-                       .append(col.getType());
+                       .append(col.type());
         }
         
         createTable.append(")");
@@ -254,8 +285,8 @@ public class QueryValidator {
      */
     private void validateColumnReferences(Select select, CsvSchema schema) throws SchemaValidationException {
         Set<String> schemaColumns = new HashSet<>();
-        for (CsvSchema.ColumnDefinition col : schema.getColumns()) {
-            schemaColumns.add(col.getName().toLowerCase());
+        for (ColumnDefinition col : schema.columns()) {
+            schemaColumns.add(col.name().toLowerCase());
         }
         
         Set<String> referencedColumns = extractColumnReferences(select);

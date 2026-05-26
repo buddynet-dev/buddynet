@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
+import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
@@ -30,16 +31,16 @@ class QueryPlannerTest {
     
     @BeforeEach
     void setUp() {
-        planner = new QueryPlanner(new QueryValidator());
+        planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
         
         // Create a standard test schema
         schema = new CsvSchema(List.of(
-            new CsvSchema.ColumnDefinition("id", "INTEGER"),
-            new CsvSchema.ColumnDefinition("name", "VARCHAR"),
-            new CsvSchema.ColumnDefinition("region", "VARCHAR"),
-            new CsvSchema.ColumnDefinition("sales", "DOUBLE"),
-            new CsvSchema.ColumnDefinition("quantity", "INTEGER"),
-            new CsvSchema.ColumnDefinition("profit", "DOUBLE")
+            new ColumnDefinition("id", "INTEGER"),
+            new ColumnDefinition("name", "VARCHAR"),
+            new ColumnDefinition("region", "VARCHAR"),
+            new ColumnDefinition("sales", "DOUBLE"),
+            new ColumnDefinition("quantity", "INTEGER"),
+            new ColumnDefinition("profit", "DOUBLE")
         ));
     }
     
@@ -53,12 +54,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have SELECT * FROM input_table
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("SELECT *");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.perChunkSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
         
         // Combine should have SELECT * FROM partial_results
-        assertThat(result.getCombineSql()).containsIgnoringCase("SELECT *");
-        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
     }
     
     @Test
@@ -69,14 +70,14 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should preserve column list
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("name");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.perChunkSql()).containsIgnoringCase("name");
+        assertThat(result.perChunkSql()).containsIgnoringCase("region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
         
         // Combine should use SELECT *
-        assertThat(result.getCombineSql()).containsIgnoringCase("SELECT *");
-        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT *");
+        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
     }
     
     @Test
@@ -87,8 +88,8 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should preserve aliases
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS customer_name");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS revenue");
+        assertThat(result.perChunkSql()).containsIgnoringCase("AS customer_name");
+        assertThat(result.perChunkSql()).containsIgnoringCase("AS revenue");
     }
     
     // ========== Aggregation Tests - COUNT ==========
@@ -101,12 +102,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have COUNT(*)
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT(*)");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.perChunkSql()).containsIgnoringCase("COUNT(*)");
+        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
         
         // Combine should have SUM
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
-        assertThat(result.getCombineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
     }
     
     @Test
@@ -117,12 +118,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have COUNT(sales)
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("COUNT");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
         
         // Combine should sum the counts
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
-        assertThat(result.getCombineSql()).containsIgnoringCase("total_count");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).containsIgnoringCase("total_count");
     }
     
     @Test
@@ -133,14 +134,14 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have region, COUNT(*), GROUP BY region
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT(*)");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("COUNT(*)");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY");
         
         // Combine should have region, SUM(cnt), GROUP BY region
-        assertThat(result.getCombineSql()).containsIgnoringCase("region");
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
-        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.combineSql()).containsIgnoringCase("region");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY");
     }
     
     // ========== Aggregation Tests - SUM ==========
@@ -153,12 +154,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have SUM(sales)
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
         
         // Combine should have SUM of the partial sums
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
-        assertThat(result.getCombineSql()).containsIgnoringCase("total_sales");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).containsIgnoringCase("total_sales");
     }
     
     @Test
@@ -169,13 +170,13 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have region first, then SUM
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY region");
         
         // Combine should also have region, SUM, GROUP BY
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("SUM");
         assertThat(combineSql).containsIgnoringCase("GROUP BY region");
@@ -189,12 +190,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have both SUMs
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("profit");
+        assertThat(result.perChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("profit");
         
         // Combine should sum both
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
     }
     
     // ========== Aggregation Tests - AVG ==========
@@ -207,13 +208,13 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have SUM and COUNT
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("SUM");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("COUNT");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("SUM");
+        assertThat(result.perChunkSql()).containsIgnoringCase("COUNT");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
         
         // Combine should have SUM/SUM (division)
-        assertThat(result.getCombineSql()).containsIgnoringCase("SUM");
-        assertThat(result.getCombineSql()).contains("/");
+        assertThat(result.combineSql()).containsIgnoringCase("SUM");
+        assertThat(result.combineSql()).contains("/");
     }
     
     @Test
@@ -224,14 +225,14 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have region, SUM(sales), COUNT(sales), GROUP BY
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
         
         // Combine should compute average from sums
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("SUM");
         assertThat(combineSql).contains("/");
@@ -246,14 +247,14 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have SUM and COUNT for both columns
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
         assertThat(perChunkSql).containsIgnoringCase("sales");
         assertThat(perChunkSql).containsIgnoringCase("profit");
         
         // Combine should compute both averages
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("SUM");
         assertThat(combineSql).contains("/");
     }
@@ -268,11 +269,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have MIN
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("MIN");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales");
+        assertThat(result.perChunkSql()).containsIgnoringCase("MIN");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales");
         
         // Combine should have MIN of the partial mins
-        assertThat(result.getCombineSql()).containsIgnoringCase("MIN");
+        assertThat(result.combineSql()).containsIgnoringCase("MIN");
     }
     
     @Test
@@ -283,11 +284,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have MAX
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("MAX");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("profit");
+        assertThat(result.perChunkSql()).containsIgnoringCase("MAX");
+        assertThat(result.perChunkSql()).containsIgnoringCase("profit");
         
         // Combine should have MAX of the partial maxes
-        assertThat(result.getCombineSql()).containsIgnoringCase("MAX");
+        assertThat(result.combineSql()).containsIgnoringCase("MAX");
     }
     
     @Test
@@ -298,14 +299,14 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have region, MIN, MAX, GROUP BY
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("MIN");
         assertThat(perChunkSql).containsIgnoringCase("MAX");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
         
         // Combine should have region, MIN, MAX, GROUP BY
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("MIN");
         assertThat(combineSql).containsIgnoringCase("MAX");
@@ -322,12 +323,12 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have COUNT, SUM, SUM+COUNT for AVG
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         
         // Combine should merge all aggregations
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("SUM");
     }
     
@@ -339,7 +340,7 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have all aggregations
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
@@ -348,7 +349,7 @@ class QueryPlannerTest {
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
         
         // Combine should merge all
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("SUM");
         assertThat(combineSql).containsIgnoringCase("MIN");
@@ -366,11 +367,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have WHERE
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("sales > 1000");
+        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.perChunkSql()).containsIgnoringCase("sales > 1000");
         
         // Combine should NOT have WHERE
-        assertThat(result.getCombineSql()).doesNotContainIgnoringCase("WHERE sales");
+        assertThat(result.combineSql()).doesNotContainIgnoringCase("WHERE sales");
     }
     
     @Test
@@ -381,11 +382,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should have WHERE
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("quantity > 10");
+        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.perChunkSql()).containsIgnoringCase("quantity > 10");
         
         // Combine should NOT have WHERE
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         int fromIndex = combineSql.toUpperCase().indexOf("FROM");
         if (fromIndex >= 0) {
             String afterFrom = combineSql.substring(fromIndex);
@@ -401,9 +402,9 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should preserve the entire WHERE clause
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("WHERE");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("AND");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("OR");
+        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE");
+        assertThat(result.perChunkSql()).containsIgnoringCase("AND");
+        assertThat(result.perChunkSql()).containsIgnoringCase("OR");
     }
     
     // ========== GROUP BY Tests ==========
@@ -416,8 +417,8 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Both queries should have GROUP BY
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY region");
-        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
     }
     
     @Test
@@ -428,13 +429,13 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Both queries should have both grouping columns
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("region");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("name");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("name");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY");
         
-        assertThat(result.getCombineSql()).containsIgnoringCase("region");
-        assertThat(result.getCombineSql()).containsIgnoringCase("name");
-        assertThat(result.getCombineSql()).containsIgnoringCase("GROUP BY");
+        assertThat(result.combineSql()).containsIgnoringCase("region");
+        assertThat(result.combineSql()).containsIgnoringCase("name");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY");
     }
     
     // ========== ORDER BY Tests ==========
@@ -447,11 +448,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should NOT have ORDER BY
-        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
-        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.getCombineSql()).containsIgnoringCase("sales");
+        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.combineSql()).containsIgnoringCase("sales");
     }
     
     @Test
@@ -462,11 +463,11 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should NOT have ORDER BY
-        assertThat(result.getPerChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY with DESC
-        assertThat(result.getCombineSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.getCombineSql()).containsIgnoringCase("DESC");
+        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.combineSql()).containsIgnoringCase("DESC");
     }
     
     @Test
@@ -477,7 +478,7 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Combine should have ORDER BY with both columns
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("ORDER BY");
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("name");
@@ -494,8 +495,8 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk should preserve aliases
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS customer");
-        assertThat(result.getPerChunkSql()).containsIgnoringCase("AS revenue");
+        assertThat(result.perChunkSql()).containsIgnoringCase("AS customer");
+        assertThat(result.perChunkSql()).containsIgnoringCase("AS revenue");
     }
     
     @Test
@@ -506,8 +507,8 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Combine should reference the aliases
-        assertThat(result.getCombineSql()).containsIgnoringCase("total_count");
-        assertThat(result.getCombineSql()).containsIgnoringCase("total_sales");
+        assertThat(result.combineSql()).containsIgnoringCase("total_count");
+        assertThat(result.combineSql()).containsIgnoringCase("total_sales");
     }
     
     // ========== Error Case Tests ==========
@@ -614,7 +615,7 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, no ORDER BY
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
@@ -624,7 +625,7 @@ class QueryPlannerTest {
         assertThat(perChunkSql).doesNotContainIgnoringCase("ORDER BY");
         
         // Combine: region, AVG computation, SUM for cnt, GROUP BY, ORDER BY, no WHERE
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("SUM");
         assertThat(combineSql).contains("/");
@@ -651,7 +652,7 @@ class QueryPlannerTest {
         PlanningResult result = planner.plan(request);
         
         // Verify per-chunk has all components
-        String perChunkSql = result.getPerChunkSql();
+        String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("name");
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
@@ -662,7 +663,7 @@ class QueryPlannerTest {
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
         
         // Verify combine has all components
-        String combineSql = result.getCombineSql();
+        String combineSql = result.combineSql();
         assertThat(combineSql).containsIgnoringCase("region");
         assertThat(combineSql).containsIgnoringCase("name");
         assertThat(combineSql).containsIgnoringCase("SUM");

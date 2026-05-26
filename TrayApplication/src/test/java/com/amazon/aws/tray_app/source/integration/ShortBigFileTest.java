@@ -5,7 +5,9 @@ import com.amazon.aws.tray_app.source.chunking.ChunkBoundarySeeker;
 import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import com.amazon.aws.tray_app.source.query.QueryPlanner;
 import com.amazon.aws.tray_app.source.query.QueryValidator;
+import com.amazon.aws.tray_app.source.query.AggregationRewriter;
 import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
+import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 
@@ -25,7 +27,7 @@ import java.util.List;
 public class ShortBigFileTest {
     
     private final ChunkBoundarySeeker chunker = new ChunkBoundarySeeker();
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator());
+    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
     
     public static void main(String[] args) {
         ShortBigFileTest test = new ShortBigFileTest();
@@ -48,8 +50,8 @@ public class ShortBigFileTest {
             System.out.println("[Step 1] Detecting CSV schema...");
             CsvSchema schema = test.detectSchema(csvPath);
             System.out.println("    Detected schema:");
-            for (CsvSchema.ColumnDefinition col : schema.getColumns()) {
-                System.out.println("      - " + col.getName() + ": " + col.getType());
+            for (ColumnDefinition col : schema.columns()) {
+                System.out.println("      - " + col.name() + ": " + col.type());
             }
             System.out.println();
             
@@ -156,8 +158,8 @@ public class ShortBigFileTest {
         long planDurationMs = (planEndTime - planStartTime) / 1_000_000;
         
         System.out.println("    Planning: " + planDurationMs + " ms");
-        System.out.println("    Per-chunk: " + planResult.getPerChunkSql());
-        System.out.println("    Combine: " + planResult.getCombineSql());
+        System.out.println("    Per-chunk: " + planResult.perChunkSql());
+        System.out.println("    Combine: " + planResult.combineSql());
         
         // Step 2: Execute single-machine (baseline)
         System.out.println("\n[2] Single-machine execution...");
@@ -221,7 +223,7 @@ public class ShortBigFileTest {
             }
             
             String[] columnNames = headerLine.split(",");
-            List<CsvSchema.ColumnDefinition> columns = new ArrayList<>();
+            List<ColumnDefinition> columns = new ArrayList<>();
             
             // Read first data row to infer types
             String firstDataRow = reader.readLine();
@@ -232,11 +234,11 @@ public class ShortBigFileTest {
                     String columnName = columnNames[i].trim();
                     String value = values[i].trim();
                     String type = inferType(value);
-                    columns.add(new CsvSchema.ColumnDefinition(columnName, type));
+                    columns.add(new ColumnDefinition(columnName, type));
                 }
             } else {
                 for (String columnName : columnNames) {
-                    columns.add(new CsvSchema.ColumnDefinition(columnName.trim(), "VARCHAR"));
+                    columns.add(new ColumnDefinition(columnName.trim(), "VARCHAR"));
                 }
             }
             
@@ -342,7 +344,7 @@ public class ShortBigFileTest {
                 loadChunkIntoTable(conn, "input_table", csvPath, chunk, chunkingResult.headerBoundary());
                 
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery(planResult.getPerChunkSql())) {
+                     ResultSet rs = stmt.executeQuery(planResult.perChunkSql())) {
                     
                     if (perChunkMetadata == null) {
                         perChunkMetadata = rs.getMetaData();
@@ -368,7 +370,7 @@ public class ShortBigFileTest {
             createPartialResultsTable(conn, partialResults, perChunkMetadata);
             
             try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(planResult.getCombineSql())) {
+                 ResultSet rs = stmt.executeQuery(planResult.combineSql())) {
                 
                 List<Row> finalResult = extractRows(rs);
                 
@@ -385,11 +387,11 @@ public class ShortBigFileTest {
     
     private void createTableFromSchema(Connection conn, String tableName, CsvSchema schema) throws SQLException {
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE " + tableName + " (");
-        List<CsvSchema.ColumnDefinition> columns = schema.getColumns();
+        List<ColumnDefinition> columns = schema.columns();
         
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) createTable.append(", ");
-            createTable.append(columns.get(i).getName()).append(" ").append(columns.get(i).getType());
+            createTable.append(columns.get(i).name()).append(" ").append(columns.get(i).type());
         }
         createTable.append(")");
         

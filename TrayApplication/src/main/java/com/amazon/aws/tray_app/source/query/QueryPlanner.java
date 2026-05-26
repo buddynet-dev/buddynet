@@ -36,9 +36,9 @@ public class QueryPlanner {
     private final QueryValidator validator;
     private final AggregationRewriter aggregationRewriter;
     
-    public QueryPlanner(QueryValidator validator) {
+    public QueryPlanner(QueryValidator validator, AggregationRewriter aggregationRewriter) {
         this.validator = validator;
-        this.aggregationRewriter = new AggregationRewriter();
+        this.aggregationRewriter = aggregationRewriter;
     }
     
     /**
@@ -56,10 +56,10 @@ public class QueryPlanner {
         log.info("Planning query for distributed execution");
         
         // Step 1: Validate
-        validator.validate(request.getSql(), request.getSchema());
+        validator.validate(request.sql(), request.schema());
         
         // Step 2: Parse
-        PlainSelect originalQuery = parseQuery(request.getSql());
+        PlainSelect originalQuery = parseQuery(request.sql());
         
         // Step 3: Transform
         boolean hasAggregation = hasAggregation(originalQuery);
@@ -170,6 +170,28 @@ public class QueryPlanner {
     }
     
     /**
+     * Builds SelectItem list from GROUP BY columns with proper aliasing.
+     */
+    private List<SelectItem<?>> buildGroupBySelectItems(GroupByElement groupBy) {
+        List<SelectItem<?>> items = new ArrayList<>();
+        
+        if (groupBy != null && groupBy.getGroupByExpressionList() != null) {
+            for (Object exprObj : groupBy.getGroupByExpressionList().getExpressions()) {
+                Expression expr = (Expression) exprObj;
+                SelectItem<?> item = new SelectItem<>(expr);
+                // Preserve alias if it's a column
+                if (expr instanceof Column) {
+                    Column col = (Column) expr;
+                    item.setAlias(new Alias(col.getColumnName(), false));
+                }
+                items.add(item);
+            }
+        }
+        
+        return items;
+    }
+    
+    /**
      * Transforms an aggregation query for per-chunk execution.
      */
     private PlainSelect transformAggregationForPerChunk(PlainSelect original) {
@@ -177,21 +199,7 @@ public class QueryPlanner {
         List<SelectItem<?>> perChunkItems = new ArrayList<>();
         
         // Add GROUP BY columns first
-        if (original.getGroupBy() != null) {
-            GroupByElement groupBy = original.getGroupBy();
-            if (groupBy.getGroupByExpressionList() != null) {
-                for (Object exprObj : groupBy.getGroupByExpressionList().getExpressions()) {
-                    Expression expr = (Expression) exprObj;
-                    SelectItem<?> item = new SelectItem<>(expr);
-                    // Preserve alias if it's a column
-                    if (expr instanceof Column) {
-                        Column col = (Column) expr;
-                        item.setAlias(new Alias(col.getColumnName(), false));
-                    }
-                    perChunkItems.add(item);
-                }
-            }
-        }
+        perChunkItems.addAll(buildGroupBySelectItems(original.getGroupBy()));
         
         // Transform aggregations
         for (SelectItem<?> item : original.getSelectItems()) {
@@ -233,21 +241,7 @@ public class QueryPlanner {
         List<SelectItem<?>> combineItems = new ArrayList<>();
         
         // Add GROUP BY columns first
-        if (original.getGroupBy() != null) {
-            GroupByElement groupBy = original.getGroupBy();
-            if (groupBy.getGroupByExpressionList() != null) {
-                for (Object exprObj : groupBy.getGroupByExpressionList().getExpressions()) {
-                    Expression expr = (Expression) exprObj;
-                    SelectItem<?> item = new SelectItem<>(expr);
-                    // Preserve alias if it's a column
-                    if (expr instanceof Column) {
-                        Column col = (Column) expr;
-                        item.setAlias(new Alias(col.getColumnName(), false));
-                    }
-                    combineItems.add(item);
-                }
-            }
-        }
+        combineItems.addAll(buildGroupBySelectItems(original.getGroupBy()));
         
         // Transform aggregations
         for (SelectItem<?> item : original.getSelectItems()) {

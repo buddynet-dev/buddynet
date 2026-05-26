@@ -4,9 +4,11 @@ import net.sf.jsqlparser.expression.*;
 import net.sf.jsqlparser.expression.operators.arithmetic.Division;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.select.SelectItem;
+import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
+@Component
 public class AggregationRewriter {
     
     public List<SelectItem<?>> rewriteForPerChunk(Function function, String alias) {
@@ -21,6 +23,7 @@ public class AggregationRewriter {
                 Function perChunkFunc = new Function();
                 perChunkFunc.setName(funcName);
                 perChunkFunc.setParameters(function.getParameters());
+                perChunkFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> item = new SelectItem<>(perChunkFunc);
                 item.setAlias(new Alias(alias, false));
                 result.add(item);
@@ -29,12 +32,14 @@ public class AggregationRewriter {
                 Function sumFunc = new Function();
                 sumFunc.setName("SUM");
                 sumFunc.setParameters(function.getParameters());
+                sumFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> sumItem = new SelectItem<>(sumFunc);
                 sumItem.setAlias(new Alias(alias + "_sum", false));
                 result.add(sumItem);
                 Function countFunc = new Function();
                 countFunc.setName("COUNT");
                 countFunc.setParameters(function.getParameters());
+                countFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> countItem = new SelectItem<>(countFunc);
                 countItem.setAlias(new Alias(alias + "_count", false));
                 result.add(countItem);
