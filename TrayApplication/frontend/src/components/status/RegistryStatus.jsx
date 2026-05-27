@@ -1,14 +1,28 @@
-// Shows whether TrayApplication can reach the registry.
-// TODO: derive from GET /registry/status or fall back to GET /nodes success/failure
+// Shows whether the local TrayApplication backend can reach the registry.
 
 import SectionCard from "../SectionCard.jsx";
+import { useRegistryStatus } from "../../hooks/useRegistryStatus.js";
+import { formatDate } from "../../utils/formatDate.js";
 
 export default function RegistryStatus() {
-  // TODO: implement registry reachability check
+  const { status, loading, error } = useRegistryStatus();
 
   return (
     <SectionCard title="Registry Status">
-      <p>Registry: <strong>—</strong></p>
+      {loading && !status && <p>Loading registry status…</p>}
+
+      {status && (
+        <>
+          <p>
+            Registry:{" "}
+            <strong>{status.reachable ? "Reachable" : "Unreachable"}</strong>
+          </p>
+          <p>URL: <strong>{status.url ?? "—"}</strong></p>
+          <p>Last checked: <strong>{formatDate(status.lastChecked)}</strong></p>
+        </>
+      )}
+
+      {error && <p className="error">{error}</p>}
     </SectionCard>
   );
 }

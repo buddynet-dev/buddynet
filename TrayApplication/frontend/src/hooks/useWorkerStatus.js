@@ -1,21 +1,29 @@
 // Polls GET /worker/status every 2s.
-// TODO: implement using usePolling and workerApi.getWorkerStatus
-
-import { useState } from "react";
+import { useState, useCallback } from 'react';
+import { usePolling } from './usePolling.js';
+import { getWorkerStatus } from '../api/workerApi.js';
 
 /**
  * @returns {{ status: object|null, loading: boolean, error: string|null, refetch: () => void }}
  */
 export function useWorkerStatus() {
   const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // TODO: implement polling with usePolling
+  const fetchWorkerStatus = useCallback(async () => {
+    try {
+      const data = await getWorkerStatus();
+      setStatus(data);
+      setError(null);
+    } catch {
+      setError('Worker status unavailable');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const refetch = () => {
-    // TODO: implement
-  };
+  usePolling(fetchWorkerStatus, 2000);
 
-  return { status, loading, error, refetch };
+  return { status, loading, error, refetch: fetchWorkerStatus  };
 }
