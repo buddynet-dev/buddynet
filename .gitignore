@@ -52,5 +52,12 @@ run-short-test.cmd
 .env
 .env.local
 
+### Static Files ###
+**/src/main/resources/static/
+
 ### Node identity (machine-local, must not be shared) ###
 TrayApplication/node-id
+
+
+### Frontend Node ###
+TrayApplication/frontend/node

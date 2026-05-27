@@ -18,13 +18,15 @@ public class PortSelector implements WebServerFactoryCustomizer<ConfigurableWebS
     @Value("${node.port:8081}")
     private int basePort;
 
+    private int selectedPort;
+
     @Override
     public void customize(ConfigurableWebServerFactory factory) {
-        int port = findAvailablePort();
-        if (port != basePort) {
-            log.info("Port {} is in use, using {} instead", basePort, port);
+        selectedPort = findAvailablePort();
+        if (selectedPort != basePort) {
+            log.info("Port {} is in use, using {} instead", basePort, selectedPort);
         }
-        factory.setPort(port);
+        factory.setPort(selectedPort);
     }
 
     private int findAvailablePort() {
@@ -35,5 +37,9 @@ public class PortSelector implements WebServerFactoryCustomizer<ConfigurableWebS
             }
         }
         throw new IllegalStateException("No available port in range " + basePort + "–" + (basePort + 20));
+    }
+
+    public int getAvailablePort() {
+        return selectedPort;
     }
 }

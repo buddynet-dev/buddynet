@@ -1,18 +1,22 @@
 package com.amazon.aws.tray_app.tray;
 
+import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
+import dorkbox.systemTray.Checkbox;
 import dorkbox.systemTray.Menu;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
+import wiremock.org.apache.hc.core5.net.Ports;
 
 import java.io.InputStream;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -21,6 +25,7 @@ class TrayManagerTest {
     @Mock private ConfigurableApplicationContext context;
     @Mock private SystemTray systemTray;
     @Mock private Menu menu;
+    @Mock private PortSelector portSelector;
 
     private TrayProperties trayProperties;
     private TrayManager trayManager;
@@ -28,7 +33,7 @@ class TrayManagerTest {
     @BeforeEach
     void setUp() {
         trayProperties = new TrayProperties();
-        trayManager = new TrayManager(context, trayProperties, systemTray);
+        trayManager = new TrayManager(context, trayProperties, systemTray, portSelector);
     }
 
     // -------------------------------------------------------------------------
@@ -40,7 +45,7 @@ class TrayManagerTest {
     @Test
     void constructor_throwsIllegalStateException_whenSystemTrayIsNull() {
         assertThrows(IllegalStateException.class,
-                () -> new TrayManager(context, trayProperties, null));
+                () -> new TrayManager(context, trayProperties, null, portSelector));
     }
 
     // -------------------------------------------------------------------------
@@ -134,4 +139,41 @@ class TrayManagerTest {
 
         verify(context, timeout(500)).close();
     }
+
+    @Test
+    void onCheckboxClicked_togglesCorrectlyAcrossMultipleClicks() {
+        trayManager.toggleCheckbox = mock(Checkbox.class);
+        trayManager.nodeEnabled = true;
+
+        trayManager.onCheckboxClicked();
+        trayManager.onCheckboxClicked();
+        trayManager.onCheckboxClicked();
+
+        InOrder inOrder = inOrder(trayManager.toggleCheckbox);
+        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
+        inOrder.verify(trayManager.toggleCheckbox).setText("Node: ON");
+        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
+    }
+
+    @Test
+    void onSubmitJobClicked_firstCall_setsBrowserOpenedFlag() {
+        trayManager.browserOpened = false;
+
+        trayManager.onSubmitJobClicked();
+
+        assertTrue(trayManager.browserOpened);
+    }
+
+    @Test
+    void onSubmitJobClicked_subsequentCalls_browserOpenedOnlyOnce() {
+        TrayManager spyManager = spy(trayManager);
+        spyManager.browserOpened = false;
+
+        spyManager.onSubmitJobClicked();
+        spyManager.onSubmitJobClicked();
+
+        verify(spyManager, times(1)).openBrowser(anyString());
+    }
+
+
 }

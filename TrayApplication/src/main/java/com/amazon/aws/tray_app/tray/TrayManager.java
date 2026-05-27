@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.tray;
 
+import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import com.amazon.aws.tray_app.util.IconResourceLoader;
 import dorkbox.systemTray.*;
@@ -16,7 +17,10 @@ import org.springframework.stereotype.Component;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 @Component
 public class TrayManager {
@@ -26,8 +30,13 @@ public class TrayManager {
     private final ConfigurableApplicationContext context;
     private final TrayProperties trayProperties;
     private final SystemTray systemTray;
+    private final PortSelector portSelector;
 
-    private volatile boolean initialized = false;
+    volatile boolean initialized = false;
+    volatile boolean browserOpened = false;
+    volatile boolean nodeEnabled = false;
+
+    Checkbox toggleCheckbox = new Checkbox();
 
     /**
      * Constructs a TrayManager with required dependencies.
@@ -37,7 +46,7 @@ public class TrayManager {
      * @param systemTray the system tray instance on the platform (if it exists)
      */
     public TrayManager(ConfigurableApplicationContext context, TrayProperties trayProperties,
-                       SystemTray systemTray) {
+                       SystemTray systemTray, PortSelector portSelector) {
         if(systemTray == null) {
             throw new IllegalStateException("""
                     The application is not supported on this platform.
@@ -47,6 +56,7 @@ public class TrayManager {
         this.context = context;
         this.trayProperties = trayProperties;
         this.systemTray = systemTray;
+        this.portSelector = portSelector;
     }
 
     /**
@@ -114,18 +124,50 @@ public class TrayManager {
     }
 
     void buildMenu(Menu menu) {
-        Checkbox toggleCheckbox = new Checkbox("Node: OFF", e -> {
-            //TODO: Implement handler functionality.
+        toggleCheckbox = new Checkbox("Node: OFF", e -> {
+            onCheckboxClicked();
         });
         menu.add(toggleCheckbox);
 
         menu.add(new MenuItem("Submit Job", e -> {
-            //TODO: Implement handler functionality.
+            onSubmitJobClicked();
         }));
 
         menu.add(new Separator());
 
         menu.add(new MenuItem("Exit", e -> onExitClicked()));
+
+    }
+
+    void onCheckboxClicked() {
+        if(nodeEnabled) {
+            toggleCheckbox.setText("Node: OFF");
+            nodeEnabled = false;
+        }
+        else {
+            toggleCheckbox.setText("Node: ON");
+            nodeEnabled = true;
+        }
+
+    }
+
+    void onSubmitJobClicked() {
+        if(!browserOpened) {
+            openBrowser("http://localhost:" + portSelector.getAvailablePort());
+            browserOpened = true;
+        }
+    }
+
+     void openBrowser(String url) {
+        try {
+            if(Desktop.isDesktopSupported()) {
+                Desktop.getDesktop().browse(new URI(url));
+            }
+        } catch (IOException e) {
+            logger.error("Default browser cannot be found");
+        } catch (URISyntaxException ex) {
+            logger.error("Malformed URL.");
+        }
 
     }
 
