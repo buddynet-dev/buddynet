@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Paths;
 
 @Component
 public class TrayManager {
@@ -31,9 +30,9 @@ public class TrayManager {
     private final TrayProperties trayProperties;
     private final SystemTray systemTray;
 
-    private volatile boolean initialized = false;
-    private volatile boolean browserOpened = false;
-    private volatile boolean nodeEnabled = false;
+    volatile boolean initialized = false;
+    volatile boolean browserOpened = false;
+    volatile boolean nodeEnabled = false;
 
     Checkbox toggleCheckbox = new Checkbox();
 
@@ -156,7 +155,7 @@ public class TrayManager {
         }
     }
 
-    private void openBrowser(String url) {
+     void openBrowser(String url) {
         try {
             if(Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().browse(new URI(url));
