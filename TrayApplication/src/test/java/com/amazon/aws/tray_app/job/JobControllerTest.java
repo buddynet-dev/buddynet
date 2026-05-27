@@ -4,23 +4,42 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskStatus;
 import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.tray.TrayManager;
+import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class JobControllerTest {
+
+    @TestConfiguration
+    static class TestTrayConfiguration {
+        @Bean
+        @Primary
+        public SystemTray systemTray() {
+            return mock(SystemTray.class);
+        }
+    }
+
+    @MockitoBean
+    private TrayManager trayManager;
 
     @Autowired
     private WebApplicationContext wac;
