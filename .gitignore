@@ -44,6 +44,8 @@ projectPlan.txt
 *.csv
 SOURCE NODE PIPELINE.txt
 .jqwik-database
+ShortBigFileTest.java
+run-short-test.cmd
 
 ### Env  ###
 
@@ -51,4 +53,11 @@ SOURCE NODE PIPELINE.txt
 .env.local
 
 ### Static Files ###
-src/main/resources/static/
+**/src/main/resources/static/
+
+### Node identity (machine-local, must not be shared) ###
+TrayApplication/node-id
+
+
+### Frontend Node ###
+TrayApplication/frontend/node

@@ -10,9 +10,10 @@ import { getJobProgress } from "../api/jobsApi";
  */
 export function useJobProgress(jobId) {
   const [progress, setProgress] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(jobId != null);
   const [error, setError] = useState(null);
 
+  // TODO: Fix when tasks from different jobs can be done.
   useEffect(() => {
     if (jobId == null) {
       setProgress(null);
@@ -27,7 +28,9 @@ export function useJobProgress(jobId) {
   }, [jobId]);
 
   const refetch = useCallback(async () => {
-    if (jobId == null) return;
+    if (jobId == null) {
+      return;
+    }
 
     try {
       const data = await getJobProgress(jobId);

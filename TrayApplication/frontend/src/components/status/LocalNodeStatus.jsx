@@ -1,16 +1,26 @@
-// Shows local node info and worker mode toggle.
-// TODO: wire up useWorkerStatus and workerApi.setWorkerEnabled
+// Shows local TrayApplication node identity.
 
 import SectionCard from "../SectionCard.jsx";
+import { useNodeStatus } from "../../hooks/useNodeStatus.js";
+import { formatDate } from "../../utils/formatDate.js";
 
 export default function LocalNodeStatus() {
-  // TODO: const { status } = useWorkerStatus();
+  const { status, loading, error } = useNodeStatus();
 
   return (
     <SectionCard title="Local Node Status">
-      <p>Worker mode: <strong>—</strong></p>
-      <p>Node ID: <strong>—</strong></p>
-      <button disabled>Enable worker</button>
+      {loading && !status && <p>Loading local node status…</p>}
+
+      {status && (
+        <>
+          <p>Node ID: <strong>{status.nodeId ?? "—"}</strong></p>
+          <p>IP Address: <strong>{status.ip ?? "—"}</strong></p>
+          <p>Port: <strong>{status.port ?? "—"}</strong></p>
+          <p>Registered at: <strong>{formatDate(status.registeredAt)}</strong></p>
+        </>
+      )}
+
+      {error && <p className="error">{error}</p>}
     </SectionCard>
   );
 }

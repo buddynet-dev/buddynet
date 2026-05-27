@@ -1,14 +1,11 @@
 // Status API — GET /node/status, GET /registry/status
-// TODO: implement using apiClient
 
-export async function getNodeStatus() {
-  // TODO: GET /node/status
-  console.log("getNodeStatus");
-  return null;
+import { apiGet } from "./apiClient.js";
+
+export function getNodeStatus() {
+  return apiGet("/node/status");
 }
 
-export async function getRegistryStatus() {
-  // TODO: GET /registry/status
-  console.log("getRegistryStatus");
-  return null;
+export function getRegistryStatus() {
+  return apiGet("/registry/status");
 }
