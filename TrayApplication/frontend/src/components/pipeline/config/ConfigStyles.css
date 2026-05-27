@@ -1,0 +1,78 @@
+.config-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.config-card label {
+  display: block;
+  margin-bottom: 12px;
+  color: #1f2937;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.config-card label:last-of-type {
+  margin-bottom: 0;
+}
+
+.required {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.config-input,
+.config-select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+
+.config-input:focus,
+.config-select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.config-select {
+  cursor: pointer;
+}
+
+.config-hint {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  background: #f3f6fb;
+  border-radius: 8px;
+  color: #64748b;
+  font-size: 13px;
+  font-style: italic;
+}
+
+.radio-group {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.radio-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.radio-label input[type="radio"] {
+  width: auto;
+  margin: 0;
+  cursor: pointer;
+}

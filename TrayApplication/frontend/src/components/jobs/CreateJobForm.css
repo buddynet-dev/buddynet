@@ -1,0 +1,110 @@
+/* CreateJobForm - Visual pipeline builder layout */
+
+.create-job-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.create-job-form label {
+  display: block;
+  margin-bottom: 16px;
+  color: #1f2937;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.create-job-form input[type="file"] {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+
+.create-job-form input[type="file"]:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* Pipeline builder layout with sidebars */
+.pipeline-builder-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 300px;
+  position: relative;
+  align-items: stretch;
+}
+
+.pipeline-builder-layout > .pipeline-canvas {
+  flex: 1;
+  margin: 0;
+}
+
+.create-job-form .error {
+  color: #dc2626;
+  font-size: 14px;
+  padding: 12px;
+  background: #fef2f2;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.create-job-form .success {
+  color: #16a34a;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px;
+  background: #f0fdf4;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.create-job-form button[type="submit"] {
+  display: inline-block;
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+  margin-top: 8px;
+}
+
+.create-job-form button[type="submit"]:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.create-job-form button[type="submit"]:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.create-job-form button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Responsive behavior */
+@media (max-width: 768px) {
+  .create-job-form {
+    gap: 16px;
+  }
+  
+  .pipeline-builder-layout {
+    flex-direction: column;
+  }
+  
+  .create-job-form button[type="submit"] {
+    width: 100%;
+  }
+}
