@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.tray;
 
+import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import dorkbox.systemTray.Checkbox;
 import dorkbox.systemTray.Menu;
@@ -11,6 +12,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
+import wiremock.org.apache.hc.core5.net.Ports;
 
 import java.io.InputStream;
 
@@ -23,6 +25,7 @@ class TrayManagerTest {
     @Mock private ConfigurableApplicationContext context;
     @Mock private SystemTray systemTray;
     @Mock private Menu menu;
+    @Mock private PortSelector portSelector;
 
     private TrayProperties trayProperties;
     private TrayManager trayManager;
@@ -30,7 +33,7 @@ class TrayManagerTest {
     @BeforeEach
     void setUp() {
         trayProperties = new TrayProperties();
-        trayManager = new TrayManager(context, trayProperties, systemTray);
+        trayManager = new TrayManager(context, trayProperties, systemTray, portSelector);
     }
 
     // -------------------------------------------------------------------------
@@ -42,7 +45,7 @@ class TrayManagerTest {
     @Test
     void constructor_throwsIllegalStateException_whenSystemTrayIsNull() {
         assertThrows(IllegalStateException.class,
-                () -> new TrayManager(context, trayProperties, null));
+                () -> new TrayManager(context, trayProperties, null, portSelector));
     }
 
     // -------------------------------------------------------------------------

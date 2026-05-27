@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.tray;
 
+import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import com.amazon.aws.tray_app.util.IconResourceLoader;
 import dorkbox.systemTray.*;
@@ -29,6 +30,7 @@ public class TrayManager {
     private final ConfigurableApplicationContext context;
     private final TrayProperties trayProperties;
     private final SystemTray systemTray;
+    private final PortSelector portSelector;
 
     volatile boolean initialized = false;
     volatile boolean browserOpened = false;
@@ -44,7 +46,7 @@ public class TrayManager {
      * @param systemTray the system tray instance on the platform (if it exists)
      */
     public TrayManager(ConfigurableApplicationContext context, TrayProperties trayProperties,
-                       SystemTray systemTray) {
+                       SystemTray systemTray, PortSelector portSelector) {
         if(systemTray == null) {
             throw new IllegalStateException("""
                     The application is not supported on this platform.
@@ -54,6 +56,7 @@ public class TrayManager {
         this.context = context;
         this.trayProperties = trayProperties;
         this.systemTray = systemTray;
+        this.portSelector = portSelector;
     }
 
     /**
@@ -150,7 +153,7 @@ public class TrayManager {
 
     void onSubmitJobClicked() {
         if(!browserOpened) {
-            openBrowser("http://localhost:8080");
+            openBrowser("http://localhost:" + portSelector.getAvailablePort());
             browserOpened = true;
         }
     }
