@@ -51,3 +51,6 @@ run-short-test.cmd
 
 .env
 .env.local
+
+### Node identity (machine-local, must not be shared) ###
+TrayApplication/node-id
