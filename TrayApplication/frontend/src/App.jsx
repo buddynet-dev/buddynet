@@ -3,9 +3,6 @@ import "./App.css";
 
 import CreateJobForm from "./components/jobs/CreateJobForm.jsx";
 import JobProgressPanel from "./components/jobs/JobProgressPanel.jsx";
-import LocalNodeStatus from "./components/status/LocalNodeStatus.jsx";
-import RegistryStatus from "./components/status/RegistryStatus.jsx";
-import WorkerActivityPanel from "./components/worker/WorkerActivityPanel.jsx";
 import ActiveNodesTable from "./components/nodes/ActiveNodesTable.jsx";
 
 export default function App() {
@@ -25,16 +22,6 @@ export default function App() {
         <section className="dashboard-main">
           <CreateJobForm onJobCreated={setJobId} />
           <JobProgressPanel jobId={jobId} />
-        </section>
-
-        <aside className="dashboard-sidebar">
-          <LocalNodeStatus />
-          <RegistryStatus />
-          <WorkerActivityPanel />
-        </aside>
-
-        <section className="dashboard-full-width">
-          <ActiveNodesTable />
         </section>
       </main>
     </>
