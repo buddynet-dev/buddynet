@@ -104,7 +104,7 @@ class QueryValidatorServicePropertyTest {
         Assume.that(!schema.hasColumn(invalidColumn));
         
         // Use a valid column in SELECT but invalid in WHERE
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s FROM data WHERE %s > 10", validColumn, invalidColumn);
         
         // DuckDB catches this during validation, so we expect InvalidSqlException
@@ -139,7 +139,7 @@ class QueryValidatorServicePropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll @IntRange(min = 1, max = 1000) int limitValue) {
         
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s FROM data LIMIT %d", validColumn, limitValue);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -154,7 +154,7 @@ class QueryValidatorServicePropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll @IntRange(min = 0, max = 1000) int offsetValue) {
         
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s FROM data OFFSET %d", validColumn, offsetValue);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -170,7 +170,7 @@ class QueryValidatorServicePropertyTest {
             @ForAll @IntRange(min = 1, max = 100) int limitValue,
             @ForAll @IntRange(min = 0, max = 100) int offsetValue) {
         
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s FROM data LIMIT %d OFFSET %d", 
                 validColumn, limitValue, offsetValue);
         
@@ -184,7 +184,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 4a: ROW_NUMBER window function is rejected")
     void rowNumberWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s, ROW_NUMBER() OVER (ORDER BY %s) FROM data", 
                 validColumn, validColumn);
         
@@ -198,7 +198,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 4b: RANK window function is rejected")
     void rankWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s, RANK() OVER (PARTITION BY %s ORDER BY %s) FROM data", 
                 validColumn, validColumn, validColumn);
         
@@ -214,7 +214,7 @@ class QueryValidatorServicePropertyTest {
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("windowFunction") String windowFunc) {
         
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s, %s(%s) OVER (ORDER BY %s) FROM data", 
                 validColumn, windowFunc, validColumn, validColumn);
         
@@ -234,7 +234,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 5a: DISTINCT without GROUP BY is rejected")
     void distinctWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT DISTINCT %s FROM data", validColumn);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -249,8 +249,8 @@ class QueryValidatorServicePropertyTest {
     void distinctMultipleColumnsWithoutGroupByIsRejected(
             @ForAll("validSchemaWithMultipleColumns") CsvSchema schema) {
         
-        List<String> columns = schema.getColumns().stream()
-                .map(ColumnDefinition::getName)
+        List<String> columns = schema.columns().stream()
+                .map(ColumnDefinition::name)
                 .limit(2)
                 .collect(Collectors.toList());
         
@@ -265,7 +265,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 5c: DISTINCT with WHERE but without GROUP BY is rejected")
     void distinctWithWhereWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT DISTINCT %s FROM data WHERE %s > 10", 
                 validColumn, validColumn);
         
@@ -280,7 +280,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 6a: Subquery in FROM clause is rejected")
     void subqueryInFromIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT * FROM (SELECT %s FROM data) AS subquery", validColumn);
         
         assertThatThrownBy(() -> validator.validate(sql, schema))
@@ -292,7 +292,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 6b: Subquery in WHERE clause is rejected")
     void subqueryInWhereIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s FROM data WHERE %s IN (SELECT %s FROM data WHERE %s > 10)", 
                 validColumn, validColumn, validColumn, validColumn);
         
@@ -305,7 +305,7 @@ class QueryValidatorServicePropertyTest {
     @Property
     @Label("Property 6c: Subquery in SELECT clause is rejected")
     void subqueryInSelectIsRejected(@ForAll("validSchema") CsvSchema schema) {
-        String validColumn = schema.getColumns().get(0).getName();
+        String validColumn = schema.columns().get(0).name();
         String sql = String.format("SELECT %s, (SELECT COUNT(*) FROM data) AS cnt FROM data", 
                 validColumn);
         

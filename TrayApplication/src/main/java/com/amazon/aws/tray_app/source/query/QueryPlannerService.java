@@ -27,18 +27,19 @@ public class QueryPlannerService {
     private final QueryValidatorService queryValidatorService;
     private final AggregationRewriter aggregationRewriter;
 
-    public QueryPlannerService(QueryValidatorService queryValidatorService) {
+    public QueryPlannerService(QueryValidatorService queryValidatorService,
+                               AggregationRewriter aggregationRewriter) {
         this.queryValidatorService = queryValidatorService;
-        this.aggregationRewriter = new AggregationRewriter();
+        this.aggregationRewriter = aggregationRewriter;
     }
 
     public PlanningResult plan(PlanningRequest request)
             throws InvalidSqlException, NonParallelizableException, SchemaValidationException {
 
         log.info("Planning query for distributed execution");
-        queryValidatorService.validate(request.getSql(), request.getSchema());
+        queryValidatorService.validate(request.sql(), request.schema());
 
-        PlainSelect originalQuery = parseQuery(request.getSql());
+        PlainSelect originalQuery = parseQuery(request.sql());
         boolean hasAggregation = hasAggregation(originalQuery);
 
         PlainSelect perChunkQuery;

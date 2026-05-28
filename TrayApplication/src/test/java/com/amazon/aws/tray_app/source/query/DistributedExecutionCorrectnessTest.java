@@ -27,7 +27,8 @@ import static org.assertj.core.api.Assertions.*;
  */
 class DistributedExecutionCorrectnessTest {
     
-    private final QueryPlannerService planner = new QueryPlannerService(new QueryValidatorService());
+    private final QueryPlannerService planner = new QueryPlannerService(
+            new QueryValidatorService(), new AggregationRewriter());
     
     // ========== Property 31: Distributed Execution Correctness ==========
     
@@ -207,7 +208,7 @@ class DistributedExecutionCorrectnessTest {
                 createAndPopulateTable(conn, "input_table", chunk);
                 
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery(result.getPerChunkSql())) {
+                     ResultSet rs = stmt.executeQuery(result.perChunkSql())) {
                     if (perChunkMetadata == null) {
                         perChunkMetadata = rs.getMetaData();
                     }
@@ -221,7 +222,7 @@ class DistributedExecutionCorrectnessTest {
             createPartialResultsTable(conn, partialResults, perChunkMetadata);
             
             try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(result.getCombineSql())) {
+                 ResultSet rs = stmt.executeQuery(result.combineSql())) {
                 return extractRows(rs);
             }
         }
@@ -233,12 +234,12 @@ class DistributedExecutionCorrectnessTest {
     private void createAndPopulateTable(Connection conn, String tableName, CsvDataset dataset) throws SQLException {
         // Create table
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE " + tableName + " (");
-        List<ColumnDefinition> columns = dataset.schema.getColumns();
+        List<ColumnDefinition> columns = dataset.schema.columns();
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) createTable.append(", ");
-            createTable.append(columns.get(i).getName())
+            createTable.append(columns.get(i).name())
                        .append(" ")
-                       .append(columns.get(i).getType());
+                       .append(columns.get(i).type());
         }
         createTable.append(")");
         

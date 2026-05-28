@@ -25,12 +25,23 @@ import java.util.Set;
 
 /**
  * Validates SQL queries for syntax correctness and parallelizability.
+ * Uses DuckDB JDBC for syntax validation and JSqlParser for construct detection.
  */
 @Service
 public class QueryValidatorService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryValidatorService.class);
 
+    /**
+     * Validates a SQL query for syntax correctness, distributed execution support,
+     * and compatibility with the provided CSV schema.
+     *
+     * @param sql the SQL query to validate
+     * @param schema the CSV schema containing column definitions
+     * @throws InvalidSqlException if the SQL syntax is invalid
+     * @throws NonParallelizableException if the query contains unsupported distributed constructs
+     * @throws SchemaValidationException if the query references columns missing from the schema
+     */
     public void validate(String sql, CsvSchema schema)
             throws InvalidSqlException, NonParallelizableException, SchemaValidationException {
 
@@ -59,6 +70,9 @@ public class QueryValidatorService {
         log.debug("SQL validation passed");
     }
 
+    /**
+     * Detects SQL constructs that cannot be safely split across workers.
+     */
     private void detectNonParallelizable(Select select) throws NonParallelizableException {
         PlainSelect plainSelect;
         if (select.getPlainSelect() != null) {
@@ -84,6 +98,9 @@ public class QueryValidatorService {
         }
     }
 
+    /**
+     * Checks SELECT expressions for window functions.
+     */
     private boolean containsWindowFunction(PlainSelect plainSelect) {
         for (SelectItem<?> item : plainSelect.getSelectItems()) {
             if (item instanceof SelectItem) {
@@ -94,6 +111,11 @@ public class QueryValidatorService {
         return false;
     }
 
+    /**
+     * Detects window functions in an expression.
+     * JSqlParser 4.9 represents some OVER clauses through function metadata, so
+     * the string check is kept as a fallback for parser shapes not covered here.
+     */
     private boolean containsWindowFunctionInExpression(Expression expr) {
         if (expr == null) return false;
         if (expr instanceof Function) {
@@ -103,6 +125,9 @@ public class QueryValidatorService {
         return expr.toString().toUpperCase().contains(" OVER ");
     }
 
+    /**
+     * Checks FROM, JOIN, WHERE, and SELECT clauses for subqueries.
+     */
     private boolean containsSubquery(PlainSelect plainSelect) {
         if (plainSelect.getFromItem() instanceof ParenthesedSelect) return true;
         if (plainSelect.getJoins() != null) {
@@ -119,6 +144,9 @@ public class QueryValidatorService {
         return false;
     }
 
+    /**
+     * Recursively checks an expression tree for subquery nodes.
+     */
     private boolean containsSubqueryInExpression(Expression expr) {
         if (expr == null) return false;
         if (expr instanceof ParenthesedSelect) return true;
@@ -143,6 +171,10 @@ public class QueryValidatorService {
         return detector.hasSubquery();
     }
 
+    /**
+     * Validates SQL syntax and type compatibility by asking DuckDB to explain the query
+     * against a temporary table matching the uploaded CSV schema.
+     */
     private void validateWithDuckDB(String sql, CsvSchema schema) throws InvalidSqlException {
         try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
             createSchemaView(conn, schema);
@@ -154,13 +186,16 @@ public class QueryValidatorService {
         }
     }
 
+    /**
+     * Creates a temporary DuckDB table named {@code data} with the CSV schema.
+     */
     private void createSchemaView(Connection conn, CsvSchema schema) throws SQLException {
         StringBuilder createTable = new StringBuilder("CREATE TEMP TABLE data (");
-        List<ColumnDefinition> columns = schema.getColumns();
+        List<ColumnDefinition> columns = schema.columns();
         for (int i = 0; i < columns.size(); i++) {
             ColumnDefinition col = columns.get(i);
             if (i > 0) createTable.append(", ");
-            createTable.append(escapeIdentifier(col.getName())).append(" ").append(col.getType());
+            createTable.append(escapeIdentifier(col.name())).append(" ").append(col.type());
         }
         createTable.append(")");
         try (java.sql.Statement stmt = conn.createStatement()) {
@@ -168,10 +203,13 @@ public class QueryValidatorService {
         }
     }
 
+    /**
+     * Validates that all referenced columns are present in the CSV schema.
+     */
     private void validateColumnReferences(Select select, CsvSchema schema) throws SchemaValidationException {
         Set<String> schemaColumns = new HashSet<>();
-        for (ColumnDefinition col : schema.getColumns()) {
-            schemaColumns.add(col.getName().toLowerCase());
+        for (ColumnDefinition col : schema.columns()) {
+            schemaColumns.add(col.name().toLowerCase());
         }
         Set<String> referencedColumns = extractColumnReferences(select);
         for (String col : referencedColumns) {
@@ -182,6 +220,9 @@ public class QueryValidatorService {
         }
     }
 
+    /**
+     * Extracts column references from SELECT, WHERE, GROUP BY, and ORDER BY clauses.
+     */
     private Set<String> extractColumnReferences(Select select) {
         Set<String> columns = new HashSet<>();
         PlainSelect plainSelect = select.getPlainSelect();
@@ -208,6 +249,9 @@ public class QueryValidatorService {
         return columns;
     }
 
+    /**
+     * Recursively extracts column names from expressions commonly used in query clauses.
+     */
     private void extractColumnsFromExpression(Expression expr, Set<String> columns) {
         if (expr == null) return;
         if (expr instanceof Column) {
@@ -225,6 +269,9 @@ public class QueryValidatorService {
         }
     }
 
+    /**
+     * Escapes identifiers that DuckDB would otherwise parse as reserved words or invalid names.
+     */
     private String escapeIdentifier(String identifier) {
         if (needsEscaping(identifier)) {
             return "\"" + identifier.replace("\"", "\"\"") + "\"";

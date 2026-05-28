@@ -44,11 +44,11 @@ public class JobService {
                 uploadedCsvFile.filePath(), chunkSizeBytes);
 
             List<Task> tasks = chunkingResult.chunks().stream()
-                .map(chunk -> new Task(UUID.randomUUID(), chunk, plan.getPerChunkSql()))
+                .map(chunk -> new Task(UUID.randomUUID(), chunk, plan.perChunkSql()))
                 .toList();
 
             Job job = new Job(UUID.randomUUID(), uploadedCsvFile.filePath(),
-                              plan.getCombineSql(), JobStatus.RUNNING, tasks);
+                              plan.combineSql(), JobStatus.RUNNING, tasks);
             jobQueue.add(job);
             return job;
 
