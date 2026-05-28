@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import SectionCard from "../SectionCard.jsx";
-import LeftSidebar from "../pipeline/LeftSidebar.jsx";
-import PipelineCanvas from "../pipeline/PipelineCanvas.jsx";
-import RightSidebar from "../pipeline/RightSidebar.jsx";
+import LeftSidebar from "./pipeline/LeftSidebar.jsx";
+import PipelineCanvas from "./pipeline/PipelineCanvas.jsx";
 import { createJob } from "../../api/jobsApi.js";
 import { serializePipeline, validatePipeline } from "../../utils/pipelineSerializer.js";
-import "./CreateJobForm.css";
+import "../../css/jobs/CreateJobForm.css";
 
 /**
  * @param {{ onJobCreated: (jobId: string) => void }} props
@@ -16,7 +15,6 @@ export default function CreateJobForm({ onJobCreated }) {
   const [file, setFile] = useState(null);
   const [operations, setOperations] = useState([]);
   const [selectedOperationId, setSelectedOperationId] = useState(null);
-  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
@@ -56,17 +54,6 @@ export default function CreateJobForm({ onJobCreated }) {
     const [movedOp] = newOperations.splice(fromIndex, 1);
     newOperations.splice(toIndex, 0, movedOp);
     setOperations(newOperations);
-  };
-
-  const toggleRightSidebar = () => {
-    setIsRightSidebarOpen(!isRightSidebarOpen);
-  };
-
-  // Serialize visual pipeline to backend format
-  // Note: This is now handled by the utility function
-  // Kept here for backwards compatibility if needed
-  const serializePipelineLocal = () => {
-    return serializePipeline(operations);
   };
 
   const handleSubmit = async (e) => {
@@ -110,37 +97,6 @@ export default function CreateJobForm({ onJobCreated }) {
     }
   };
 
-  // Check if an operation has complete configuration
-  // Note: This is now handled by the utility function
-  // Kept here for backwards compatibility if needed
-  function isOperationConfigured(operation) {
-    const { type, config } = operation;
-    
-    if (!config) return false;
-
-    switch (type) {
-      case 'select':
-        return config.columns && config.columns.length > 0;
-      
-      case 'filter':
-        return config.column && config.operator && config.value !== undefined && config.value !== '';
-      
-      case 'count':
-        return true; // Count is always valid (column is optional)
-      
-      case 'min':
-      case 'max':
-      case 'average':
-        return config.column && config.column.trim() !== '';
-      
-      case 'orderBy':
-        return config.column && config.column.trim() !== '' && config.direction;
-      
-      default:
-        return false;
-    }
-  }
-
   return (
     <SectionCard title="Create Job">
       <form onSubmit={handleSubmit} className="create-job-form">
@@ -164,11 +120,6 @@ export default function CreateJobForm({ onJobCreated }) {
             onSelectOperation={selectOperation}
             onUpdateOperationConfig={updateOperationConfig}
             onReorderOperation={reorderOperation}
-          />
-
-          <RightSidebar 
-            isOpen={isRightSidebarOpen}
-            onToggle={toggleRightSidebar}
           />
         </div>
 

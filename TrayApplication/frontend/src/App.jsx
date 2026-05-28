@@ -1,13 +1,14 @@
 import { useState } from "react";
-import "./App.css";
+import "./css/App.css";
 
 import CreateJobForm from "./components/jobs/CreateJobForm.jsx";
 import JobProgressPanel from "./components/jobs/JobProgressPanel.jsx";
-import ActiveNodesTable from "./components/nodes/ActiveNodesTable.jsx";
+import RightSidebar from "./components/sidebar/RightSidebar.jsx";
 
 export default function App() {
   // jobId is the only shared state — passed down to CreateJobForm and JobProgressPanel
   const [jobId, setJobId] = useState(null);
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(false);
 
   return (
     <>
@@ -24,6 +25,11 @@ export default function App() {
           <JobProgressPanel jobId={jobId} />
         </section>
       </main>
+
+      <RightSidebar
+        isOpen={isRightSidebarOpen}
+        onToggle={() => setIsRightSidebarOpen((isOpen) => !isOpen)}
+      />
     </>
   );
 }
