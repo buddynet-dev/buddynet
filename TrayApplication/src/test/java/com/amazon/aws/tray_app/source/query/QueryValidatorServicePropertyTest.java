@@ -1,10 +1,11 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;
@@ -17,7 +18,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for QueryValidator.
+ * Property-based tests for QueryValidatorService.
  * 
  * Tests universal correctness properties:
  * - Property 1: Invalid SQL rejection
@@ -27,9 +28,9 @@ import static org.assertj.core.api.Assertions.*;
  * - Property 5: DISTINCT without GROUP BY rejection
  * - Property 6: Subquery rejection
  */
-class QueryValidatorPropertyTest {
+class QueryValidatorServicePropertyTest {
     
-    private final QueryValidator validator = new QueryValidator();
+    private final QueryValidatorService validator = new QueryValidatorService();
     
     // ========== Property 1: Invalid SQL Rejection ==========
     

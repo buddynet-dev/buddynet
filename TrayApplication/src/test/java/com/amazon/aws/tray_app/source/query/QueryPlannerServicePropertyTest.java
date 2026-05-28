@@ -1,12 +1,14 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.query.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotEmpty;
@@ -26,7 +28,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for QueryPlanner.
+ * Property-based tests for QueryPlannerService.
  * 
  * Tests universal correctness properties for end-to-end query planning:
  * - Property 7: Simple SELECT preservation
@@ -48,9 +50,10 @@ import static org.assertj.core.api.Assertions.*;
  * - Property 29: Error message specificity
  * - Property 30: Invalid column error detail
  */
-class QueryPlannerPropertyTest {
+class QueryPlannerServicePropertyTest {
     
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
+    private final QueryPlannerService planner = new QueryPlannerService(
+            new QueryValidatorService(), new AggregationRewriter());
     
     // ========== Property 7: Simple SELECT Preservation ==========
     
@@ -726,8 +729,11 @@ class QueryPlannerPropertyTest {
             PlanningResult result = planner.plan(request);
             assertThat(result.perChunkSql()).isNotEmpty();
         } catch (Exception e) {
-            // Expected - quoted column names may not match schema validation
-            assertThat(e).isInstanceOf(SchemaValidationException.class);
+            // Expected - quoted column names may not match schema validation or DuckDB parsing
+            assertThat(e).satisfiesAnyOf(
+                ex -> assertThat(ex).isInstanceOf(SchemaValidationException.class),
+                ex -> assertThat(ex).isInstanceOf(InvalidSqlException.class)
+            );
         }
     }
     

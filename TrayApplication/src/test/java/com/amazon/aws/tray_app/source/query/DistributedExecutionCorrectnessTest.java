@@ -1,9 +1,11 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.query.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.BeforeProperty;
@@ -25,7 +27,8 @@ import static org.assertj.core.api.Assertions.*;
  */
 class DistributedExecutionCorrectnessTest {
     
-    private final QueryPlanner planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
+    private final QueryPlannerService planner = new QueryPlannerService(
+            new QueryValidatorService(), new AggregationRewriter());
     
     // ========== Property 31: Distributed Execution Correctness ==========
     

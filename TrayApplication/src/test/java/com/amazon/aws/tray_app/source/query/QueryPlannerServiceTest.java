@@ -1,12 +1,14 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.dto.CsvSchema;
-import com.amazon.aws.tray_app.source.query.dto.ColumnDefinition;
-import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.QueryValidatorService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.query.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
-import com.amazon.aws.tray_app.source.query.exception.SchemaValidationException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +17,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Unit tests for QueryPlanner.
+ * Unit tests for QueryPlannerService.
  * 
  * Tests specific examples and edge cases for:
  * - Simple SELECT transformation
@@ -24,14 +26,14 @@ import static org.assertj.core.api.Assertions.*;
  * - Alias handling
  * - Error cases
  */
-class QueryPlannerTest {
+class QueryPlannerServiceTest {
     
-    private QueryPlanner planner;
+    private QueryPlannerService planner;
     private CsvSchema schema;
     
     @BeforeEach
     void setUp() {
-        planner = new QueryPlanner(new QueryValidator(), new AggregationRewriter());
+        planner = new QueryPlannerService(new QueryValidatorService(), new AggregationRewriter());
         
         // Create a standard test schema
         schema = new CsvSchema(List.of(

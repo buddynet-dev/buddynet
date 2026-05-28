@@ -2,7 +2,7 @@ package com.amazon.aws.tray_app.source.chunking;
 
 import java.util.List;
 
-public record ChunkingResult(ChunkBoundary headerBoundary, List<ChunkBoundary> chunks) {
+public record ChunkingResult(Chunk headerBoundary, List<Chunk> chunks) {
     public ChunkingResult {
         if (headerBoundary == null) {
             throw new IllegalArgumentException("headerBoundary must not be null");

@@ -1,5 +1,8 @@
 package com.amazon.aws.tray_app.source.chunking;
 
+import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
@@ -21,26 +24,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChunkBoundarySeekerTest {
 
-    private final ChunkBoundarySeeker seeker = new ChunkBoundarySeeker();
+    private final CsvChunkerService seeker = new CsvChunkerService();
 
-    // ========== ChunkBoundary record contract tests ==========
+    // ========== Chunk record contract tests ==========
 
     @Test
-    void chunkBoundary_negativeStart_throwsIllegalArgument() {
-        assertThatThrownBy(() -> new ChunkBoundary(-1, 10))
+    void Chunk_negativeStart_throwsIllegalArgument() {
+        assertThatThrownBy(() -> new Chunk(-1, 10))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("startByte must be >= 0");
     }
 
     @Test
-    void chunkBoundary_endNotGreaterThanStart_throwsIllegalArgument() {
+    void Chunk_endNotGreaterThanStart_throwsIllegalArgument() {
         // endByte == startByte
-        assertThatThrownBy(() -> new ChunkBoundary(10, 10))
+        assertThatThrownBy(() -> new Chunk(10, 10))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("endByte must be > startByte");
 
         // endByte < startByte
-        assertThatThrownBy(() -> new ChunkBoundary(10, 5))
+        assertThatThrownBy(() -> new Chunk(10, 5))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("endByte must be > startByte");
     }
@@ -56,7 +59,7 @@ class ChunkBoundarySeekerTest {
 
     @Test
     void chunkingResult_nullChunks_throwsIllegalArgument() {
-        ChunkBoundary header = new ChunkBoundary(0, 10);
+        Chunk header = new Chunk(0, 10);
         assertThatThrownBy(() -> new ChunkingResult(header, null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("chunks must not be null");
@@ -64,11 +67,11 @@ class ChunkBoundarySeekerTest {
 
     @Test
     void chunkingResult_chunks_isUnmodifiable() {
-        ChunkBoundary header = new ChunkBoundary(0, 10);
-        ChunkBoundary chunk = new ChunkBoundary(10, 20);
+        Chunk header = new Chunk(0, 10);
+        Chunk chunk = new Chunk(10, 20);
         ChunkingResult result = new ChunkingResult(header, List.of(chunk));
 
-        assertThatThrownBy(() -> result.chunks().add(new ChunkBoundary(20, 30)))
+        assertThatThrownBy(() -> result.chunks().add(new Chunk(20, 30)))
             .isInstanceOf(UnsupportedOperationException.class);
     }
 
@@ -152,7 +155,7 @@ class ChunkBoundarySeekerTest {
 
         // Verify all chunk boundaries end on newlines or EOF
         byte[] fileBytes = Files.readAllBytes(csvFile);
-        for (ChunkBoundary chunk : result.chunks()) {
+        for (Chunk chunk : result.chunks()) {
             long endByte = chunk.endByte();
             if (endByte < fileBytes.length) {
                 // If not at EOF, the byte before endByte should be '\n'
@@ -187,7 +190,7 @@ class ChunkBoundarySeekerTest {
     @Property
     void property2_completeAndContiguousDataCoverage(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
-        List<ChunkBoundary> chunks = result.chunks();
+        List<Chunk> chunks = result.chunks();
 
         // If there are no chunks (header-only file), nothing to validate
         if (chunks.isEmpty()) {
@@ -198,8 +201,8 @@ class ChunkBoundarySeekerTest {
 
         // Requirement 2.2: Adjacent chunks are contiguous
         for (int i = 0; i < chunks.size() - 1; i++) {
-            ChunkBoundary current = chunks.get(i);
-            ChunkBoundary next = chunks.get(i + 1);
+            Chunk current = chunks.get(i);
+            Chunk next = chunks.get(i + 1);
             
             assertThat(current.endByte())
                 .as("Chunk %d endByte should equal chunk %d startByte (no gaps, no overlaps)", i, i + 1)
@@ -207,7 +210,7 @@ class ChunkBoundarySeekerTest {
         }
 
         // Requirement 2.3: Last chunk ends at file size
-        ChunkBoundary lastChunk = chunks.get(chunks.size() - 1);
+        Chunk lastChunk = chunks.get(chunks.size() - 1);
         assertThat(lastChunk.endByte())
             .as("Last chunk should end at file size")
             .isEqualTo(fileSize);
@@ -218,7 +221,7 @@ class ChunkBoundarySeekerTest {
     @Property
     void property3_chunkStartBytesFollowRowBoundary(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
-        List<ChunkBoundary> chunks = result.chunks();
+        List<Chunk> chunks = result.chunks();
 
         // If there are no chunks (header-only file), nothing to validate
         if (chunks.isEmpty()) {
@@ -228,7 +231,7 @@ class ChunkBoundarySeekerTest {
         byte[] fileBytes = Files.readAllBytes(testCase.filePath);
 
         for (int i = 0; i < chunks.size(); i++) {
-            ChunkBoundary chunk = chunks.get(i);
+            Chunk chunk = chunks.get(i);
             long startByte = chunk.startByte();
 
             if (i == 0) {
@@ -250,7 +253,7 @@ class ChunkBoundarySeekerTest {
     @Property
     void property4_chunkEndBytesLandOnNewlineOrEOF(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
-        List<ChunkBoundary> chunks = result.chunks();
+        List<Chunk> chunks = result.chunks();
 
         // If there are no chunks (header-only file), nothing to validate
         if (chunks.isEmpty()) {
@@ -261,7 +264,7 @@ class ChunkBoundarySeekerTest {
         long fileSize = fileBytes.length;
 
         for (int i = 0; i < chunks.size(); i++) {
-            ChunkBoundary chunk = chunks.get(i);
+            Chunk chunk = chunks.get(i);
             long endByte = chunk.endByte();
 
             // endByte must either be at EOF or the byte before it must be '\n'
@@ -284,7 +287,7 @@ class ChunkBoundarySeekerTest {
     @Property
     void property5_headerBoundaryCoversExactlyHeaderRow(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
-        ChunkBoundary headerBoundary = result.headerBoundary();
+        Chunk headerBoundary = result.headerBoundary();
         
         byte[] fileBytes = Files.readAllBytes(testCase.filePath);
 
@@ -311,12 +314,12 @@ class ChunkBoundarySeekerTest {
             .isEqualTo(firstNewlinePos + 1);
     }
 
-    // Feature: csv-chunk-boundary-seeker, Property 6: ChunkBoundary rejects invalid construction
+    // Feature: csv-chunk-boundary-seeker, Property 6: Chunk rejects invalid construction
     // **Validates: Requirements 6.2, 6.3**
     @Property
-    void property6_chunkBoundaryRejectsInvalidConstruction(@ForAll("invalidBoundaryPair") InvalidBoundaryPair pair) {
-        assertThatThrownBy(() -> new ChunkBoundary(pair.startByte, pair.endByte))
-            .as("ChunkBoundary construction with startByte=%d, endByte=%d should throw IllegalArgumentException", 
+    void property6_ChunkRejectsInvalidConstruction(@ForAll("invalidBoundaryPair") InvalidBoundaryPair pair) {
+        assertThatThrownBy(() -> new Chunk(pair.startByte, pair.endByte))
+            .as("Chunk construction with startByte=%d, endByte=%d should throw IllegalArgumentException", 
                 pair.startByte, pair.endByte)
             .isInstanceOf(IllegalArgumentException.class);
     }
@@ -339,7 +342,7 @@ class ChunkBoundarySeekerTest {
     @Property
     void property8_roundTripByteConcatenationEqualsOriginalData(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
-        List<ChunkBoundary> chunks = result.chunks();
+        List<Chunk> chunks = result.chunks();
 
         // If there are no chunks (header-only file), nothing to validate
         if (chunks.isEmpty()) {
@@ -361,7 +364,7 @@ class ChunkBoundarySeekerTest {
         byte[] reconstructedBytes = new byte[totalChunkBytes];
         int offset = 0;
         
-        for (ChunkBoundary chunk : chunks) {
+        for (Chunk chunk : chunks) {
             int chunkLength = (int) (chunk.endByte() - chunk.startByte());
             System.arraycopy(fileBytes, (int) chunk.startByte(), reconstructedBytes, offset, chunkLength);
             offset += chunkLength;

@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.query.dto;
+package com.amazon.aws.tray_app.source.query;
 
 /**
  * Output DTO containing the two generated SQL queries for distributed execution.

@@ -10,11 +10,11 @@ import java.util.List;
 
 @Component
 public class AggregationRewriter {
-    
+
     public List<SelectItem<?>> rewriteForPerChunk(Function function, String alias) {
         List<SelectItem<?>> result = new ArrayList<>();
         String funcName = function.getName().toUpperCase();
-        
+
         switch (funcName) {
             case "COUNT":
             case "SUM":
@@ -49,7 +49,7 @@ public class AggregationRewriter {
         }
         return result;
     }
-    
+
     public SelectItem<?> rewriteForCombine(Function function, String alias) {
         String funcName = function.getName().toUpperCase();
         switch (funcName) {

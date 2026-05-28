@@ -1,6 +1,5 @@
-package com.amazon.aws.tray_app.source.query.dto;
+package com.amazon.aws.tray_app.source.schema;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
