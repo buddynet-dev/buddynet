@@ -1,0 +1,14 @@
+:root {
+  font-family: "Geist", Arial, sans-serif;
+  color: #111827;
+  background: #f3f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}

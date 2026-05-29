@@ -1,5 +1,6 @@
 package com.amazon.aws.registry.node;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -14,32 +15,42 @@ public class NodeRegistry {
 
     private final ConcurrentHashMap<UUID, Node> table = new ConcurrentHashMap<>();
     static final long STALENESS_THRESHOLD_MS = 1500L;
+    private static final long EVICTION_THRESHOLD_MS = STALENESS_THRESHOLD_MS * 10;
+
+    public record UpsertResult(boolean wasKnown, Node node) {}
 
     /**
-     * Registers a new node or updates an existing one.
+     * Registers a new node or updates an existing one. Returns the stored node
+     * atomically so callers don't need a second lookup.
      */
-    public boolean upsert(UUID nodeId, String ip, int port){
+    public UpsertResult upsert(UUID nodeId, String ip, int port) {
         Instant now = Instant.now();
         AtomicBoolean wasKnown = new AtomicBoolean(false);
-        table.compute(nodeId, (id, existing) -> {
+        Node node = table.compute(nodeId, (id, existing) -> {
             if (existing != null) {
                 wasKnown.set(true);
                 return new Node(id, ip, port, existing.registeredAt(), now);
             }
             return new Node(id, ip, port, now, now);
         });
-        return wasKnown.get();
+        return new UpsertResult(wasKnown.get(), node);
     }
 
     /**
-     * Updates the heartbeat timestamp of a node.
+     * Updates the heartbeat timestamp of a node. Returns the updated node, or
+     * empty if the node is not in the map.
      */
-    public boolean touch(UUID nodeId, String ip, int port) {
+    public Optional<Node> touch(UUID nodeId, String ip, int port) {
         Instant now = Instant.now();
-        Node updatedNode = table.computeIfPresent(nodeId, (id, existing) ->
+        return Optional.ofNullable(table.computeIfPresent(nodeId, (id, existing) ->
             new Node(id, ip, port, existing.registeredAt(), now)
-        );
-        return updatedNode != null;
+        ));
+    }
+
+    @Scheduled(fixedRate = 30_000)
+    public void evictStaleNodes() {
+        Instant cutoff = Instant.now().minusMillis(EVICTION_THRESHOLD_MS);
+        table.entrySet().removeIf(e -> e.getValue().lastSeen().isBefore(cutoff));
     }
 
     /**
