@@ -3,22 +3,36 @@ import userEvent from "@testing-library/user-event";
 import CreateJobForm from "../../../components/jobs/CreateJobForm.jsx";
 
 vi.mock("../../../api/jobsApi");
+vi.mock("../../../api/localFilesApi");
 import { createJob } from "../../../api/jobsApi";
+import { selectLocalFile } from "../../../api/localFilesApi";
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-/** A minimal valid CSV File object. */
-function makeCsvFile(name = "data.csv") {
-  return new File(["col1,col2\n1,2"], name, { type: "text/csv" });
+function makeLocalFile(name = "data.csv") {
+  return {
+    fileId: "file-123",
+    fileName: name,
+    sizeBytes: 17,
+    schema: {
+      columns: [
+        { name: "col1", type: "VARCHAR" },
+        { name: "col2", type: "VARCHAR" }
+      ]
+    }
+  };
 }
 
-test("file input only accepts .csv files", () => {
+async function selectCsv(user, localFile = makeLocalFile()) {
+  selectLocalFile.mockResolvedValue(localFile);
+  await user.click(screen.getByRole("button", { name: /select csv/i }));
+}
+
+test("local CSV selection button is rendered", () => {
   render(<CreateJobForm onJobCreated={() => {}} />);
-  const input = screen.getByLabelText(/csv file/i);
-  expect(input).toBeTruthy();
-  expect(input.getAttribute("accept")).toBe(".csv");
+  expect(screen.getByRole("button", { name: /select csv/i })).toBeTruthy();
 });
 
 test("pipeline canvas is rendered", () => {
@@ -32,7 +46,7 @@ test("submit button is labelled Create Job", () => {
   expect(screen.getByRole("button", { name: /create job/i })).toBeTruthy();
 });
 
-test("submitting without a file shows a validation error and does not call the API", async () => {
+test("submitting without a selected CSV shows a validation error and does not call the API", async () => {
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
@@ -46,8 +60,7 @@ test("submitting with an empty pipeline shows a validation error and does not ca
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const fileInput = screen.getByLabelText(/csv file/i);
-  await user.upload(fileInput, makeCsvFile());
+  await selectCsv(user);
 
   await user.click(screen.getByRole("button", { name: /create job/i }));
 
@@ -67,8 +80,7 @@ test("button is disabled and shows Submitting while the request is in flight", a
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const fileInput = screen.getByLabelText(/csv file/i);
-  await user.upload(fileInput, makeCsvFile());
+  await selectCsv(user);
 
   // Note: With visual pipeline, we can't easily add operations in tests yet
   // This test would need to be updated once we have operation management working
@@ -93,8 +105,7 @@ test("button is re-enabled and shows Create Job after the request completes", as
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const fileInput = screen.getByLabelText(/csv file/i);
-  await user.upload(fileInput, makeCsvFile());
+  await selectCsv(user);
 
   // Note: With visual pipeline, we can't easily add operations in tests yet
   // This test would need to be updated once we have operation management working
@@ -114,8 +125,7 @@ test("a server error response shows a generic error message", async () => {
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const fileInput = screen.getByLabelText(/csv file/i);
-  await user.upload(fileInput, makeCsvFile());
+  await selectCsv(user);
 
   // Note: With visual pipeline, we can't easily add operations in tests yet
   // This test would need to be updated once we have operation management working
@@ -132,8 +142,7 @@ test("a network failure shows a connection error message", async () => {
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const fileInput = screen.getByLabelText(/csv file/i);
-  await user.upload(fileInput, makeCsvFile());
+  await selectCsv(user);
 
   // Note: With visual pipeline, we can't easily add operations in tests yet
   // This test would need to be updated once we have operation management working
