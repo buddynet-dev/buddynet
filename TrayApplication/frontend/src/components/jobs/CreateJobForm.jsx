@@ -118,21 +118,21 @@ export default function CreateJobForm({ onJobCreated }) {
     <SectionCard title="Create Job">
       <form onSubmit={handleSubmit} className="create-job-form">
         <div className="csv-source-panel">
-          <div className="csv-source-panel__header">
-            <div>
-              <h3>CSV File</h3>
-              {selectedLocalFile && (
-                <p>{selectedLocalFile.fileName} - {formatBytes(selectedLocalFile.sizeBytes)}</p>
-              )}
-            </div>
+          <label className="csv-source-label">CSV File</label>
+          <div className="csv-file-control">
             <button
               type="button"
-              className="secondary-button"
+              className="csv-file-control__button"
               onClick={handleSelectLocalFile}
               disabled={selectingLocalFile}
             >
               {selectingLocalFile ? "Selecting..." : "Select CSV"}
             </button>
+            <span className="csv-file-control__name">
+              {selectedLocalFile
+                ? `${selectedLocalFile.fileName} - ${formatBytes(selectedLocalFile.sizeBytes)}`
+                : "No file selected"}
+            </span>
           </div>
 
           {selectedLocalFile && (
