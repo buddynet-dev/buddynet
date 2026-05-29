@@ -21,6 +21,10 @@ public class CsvFilePreparerService {
         Path filePath = Files.createTempFile("job-", "-" + csvFile.getOriginalFilename());
         csvFile.transferTo(filePath);
 
+        return new UploadedCsvFile(filePath, deriveSchema(filePath));
+    }
+
+    public CsvSchema deriveSchema(Path filePath) throws IOException {
         String headerLine = Files.lines(filePath).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("CSV file has no header"));
 
@@ -29,6 +33,6 @@ public class CsvFilePreparerService {
                 .map(name -> new ColumnDefinition(name, "VARCHAR"))
                 .toList();
 
-        return new UploadedCsvFile(filePath, new CsvSchema(columns));
+        return new CsvSchema(columns);
     }
 }
