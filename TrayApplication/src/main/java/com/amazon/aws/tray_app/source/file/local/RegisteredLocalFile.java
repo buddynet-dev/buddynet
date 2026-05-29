@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.file;
+package com.amazon.aws.tray_app.source.file.local;
 
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 
