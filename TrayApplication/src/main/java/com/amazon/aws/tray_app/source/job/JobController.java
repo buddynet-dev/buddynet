@@ -3,7 +3,8 @@ package com.amazon.aws.tray_app.source.job;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/jobs")
@@ -18,10 +19,10 @@ public class JobController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public CreateJobResponse createJob(
-            @RequestPart("file") MultipartFile csvFile,
-            @RequestPart("pipeline") String pipeline,
+            @RequestParam("fileId") UUID fileId,
+            @RequestParam("pipeline") String pipeline,
             @RequestParam("chunkSizeBytes") long chunkSizeBytes) {
-        Job job = jobService.createJob(csvFile, pipeline, chunkSizeBytes);
+        Job job = jobService.createJob(fileId, pipeline, chunkSizeBytes);
         return new CreateJobResponse(job.jobId());
     }
 }

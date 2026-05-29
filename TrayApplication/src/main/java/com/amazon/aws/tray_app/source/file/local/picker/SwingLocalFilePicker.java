@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.swing.JFrame;
 import javax.swing.JFileChooser;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -20,18 +21,30 @@ public class SwingLocalFilePicker implements LocalFilePicker {
 
         try {
             SwingUtilities.invokeAndWait(() -> {
+                JFrame parent = new JFrame();
+                parent.setAlwaysOnTop(true);
+                parent.setUndecorated(true);
+                parent.setLocationRelativeTo(null);
+                parent.setVisible(true);
+                parent.toFront();
+                parent.requestFocus();
+
                 JFileChooser chooser = new JFileChooser();
                 chooser.setDialogTitle("Select local CSV file");
                 chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
                 chooser.setFileFilter(new FileNameExtensionFilter("CSV files", "csv"));
 
-                int result = chooser.showOpenDialog(null);
-                if (result != JFileChooser.APPROVE_OPTION) {
-                    failure[0] = new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file selected");
-                    return;
-                }
+                try {
+                    int result = chooser.showOpenDialog(parent);
+                    if (result != JFileChooser.APPROVE_OPTION) {
+                        failure[0] = new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file selected");
+                        return;
+                    }
 
-                selectedPath[0] = chooser.getSelectedFile().toPath();
+                    selectedPath[0] = chooser.getSelectedFile().toPath();
+                } finally {
+                    parent.dispose();
+                }
             });
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

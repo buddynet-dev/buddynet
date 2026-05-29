@@ -1,6 +1,8 @@
 package com.amazon.aws.tray_app.job;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
+import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskStatus;
 import com.amazon.aws.tray_app.source.job.JobService;
@@ -8,17 +10,20 @@ import com.amazon.aws.tray_app.tray.TrayManager;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -47,7 +52,13 @@ class JobControllerTest {
     @Autowired
     private JobService jobService;
 
+    @Autowired
+    private LocalFileRegistry localFileRegistry;
+
     private MockMvc mockMvc;
+
+    @TempDir
+    Path tempDir;
 
     private static final String CSV_CONTENT =
             "id,name,sales\n" +
@@ -63,15 +74,12 @@ class JobControllerTest {
     }
 
     @Test
-    void createJob_validCsvFile_returns201() throws Exception {
-        MockMultipartFile csvFile = new MockMultipartFile(
-                "file", "test.csv", "text/csv", CSV_CONTENT.getBytes());
-        MockMultipartFile pipeline = new MockMultipartFile(
-                "pipeline", "", "text/plain", PIPELINE.getBytes());
+    void createJob_validLocalFileId_returns201() throws Exception {
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
 
         mockMvc.perform(multipart("/jobs")
-                .file(csvFile)
-                .file(pipeline)
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.jobId").isNotEmpty());
@@ -79,14 +87,11 @@ class JobControllerTest {
 
     @Test
     void createJob_storesJobInQueue() throws Exception {
-        MockMultipartFile csvFile = new MockMultipartFile(
-                "file", "test.csv", "text/csv", CSV_CONTENT.getBytes());
-        MockMultipartFile pipeline = new MockMultipartFile(
-                "pipeline", "", "text/plain", PIPELINE.getBytes());
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
 
         mockMvc.perform(multipart("/jobs")
-                .file(csvFile)
-                .file(pipeline)
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated());
 
@@ -100,14 +105,11 @@ class JobControllerTest {
             sb.append(i).append(",name").append(i).append(",").append(i * 10.0).append("\n");
         }
 
-        MockMultipartFile csvFile = new MockMultipartFile(
-                "file", "large.csv", "text/csv", sb.toString().getBytes());
-        MockMultipartFile pipeline = new MockMultipartFile(
-                "pipeline", "", "text/plain", PIPELINE.getBytes());
+        RegisteredLocalFile file = registerCsv("large.csv", sb.toString());
 
         mockMvc.perform(multipart("/jobs")
-                .file(csvFile)
-                .file(pipeline)
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated());
 
@@ -123,24 +125,26 @@ class JobControllerTest {
     }
 
     @Test
-    void createJob_missingFile_returns400() throws Exception {
-        MockMultipartFile pipeline = new MockMultipartFile(
-                "pipeline", "", "text/plain", PIPELINE.getBytes());
-
+    void createJob_missingFileId_returns400() throws Exception {
         mockMvc.perform(multipart("/jobs")
-                .file(pipeline)
+                .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void createJob_missingPipeline_returns400() throws Exception {
-        MockMultipartFile csvFile = new MockMultipartFile(
-                "file", "test.csv", "text/csv", CSV_CONTENT.getBytes());
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
 
         mockMvc.perform(multipart("/jobs")
-                .file(csvFile)
+                .param("fileId", file.fileId().toString())
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isBadRequest());
+    }
+
+    private RegisteredLocalFile registerCsv(String fileName, String content) throws Exception {
+        Path csv = tempDir.resolve(fileName);
+        Files.writeString(csv, content);
+        return localFileRegistry.register(csv);
     }
 }

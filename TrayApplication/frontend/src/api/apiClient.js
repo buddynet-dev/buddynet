@@ -1,6 +1,6 @@
 // Base API client. All fetch calls go through here.
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
 /**
  * Handles the response from a fetch call, parsing JSON and throwing on error.
