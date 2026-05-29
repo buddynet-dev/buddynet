@@ -1,10 +1,11 @@
-// CSV file input + visual pipeline builder + submit.
+// Local CSV selection + visual pipeline builder + submit.
 
 import { useState } from "react";
 import SectionCard from "../SectionCard.jsx";
 import LeftSidebar from "./pipeline/LeftSidebar.jsx";
 import PipelineCanvas from "./pipeline/PipelineCanvas.jsx";
 import { createJob } from "../../api/jobsApi.js";
+import { useLocalFileSelection } from "../../hooks/useLocalFileSelection.js";
 import { validatePipeline } from "../../utils/pipelineSerializer.js";
 import { pipelineToSql } from "../../utils/pipelineToSql.js";
 import "../../css/jobs/CreateJobForm.css";
@@ -13,13 +14,20 @@ import "../../css/jobs/CreateJobForm.css";
  * @param {{ onJobCreated: (jobId: string) => void }} props
  */
 export default function CreateJobForm({ onJobCreated }) {
-  const [file, setFile] = useState(null);
   const [operations, setOperations] = useState([]);
   const [selectedOperationId, setSelectedOperationId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
-  const columnOptions = [];
+  const {
+    selectedLocalFile,
+    selectingLocalFile,
+    localFileError,
+    columnOptions,
+    selectFile,
+    clearSelectedFile,
+    clearLocalFileError
+  } = useLocalFileSelection();
 
   // Pipeline state management methods
   const addOperation = (type) => {
@@ -58,11 +66,18 @@ export default function CreateJobForm({ onJobCreated }) {
     setOperations(newOperations);
   };
 
+  const handleSelectLocalFile = async () => {
+    setError(null);
+    setSuccessMessage(null);
+    await selectFile();
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    clearLocalFileError();
 
     // Validate pipeline using utility function
-    const validation = validatePipeline(operations, file);
+    const validation = validatePipeline(operations, selectedLocalFile);
     if (!validation.isValid) {
       setError(validation.error);
       setSuccessMessage(null);
@@ -75,7 +90,7 @@ export default function CreateJobForm({ onJobCreated }) {
 
     try {
       const pipeline = pipelineToSql(operations);
-      const jobId = await createJob({ file, pipeline });
+      const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
       
       // Display success message
       setSuccessMessage(`Job created successfully! Job ID: ${jobId}`);
@@ -83,7 +98,7 @@ export default function CreateJobForm({ onJobCreated }) {
       // Clear canvas on success
       setOperations([]);
       setSelectedOperationId(null);
-      setFile(null);
+      clearSelectedFile();
       
       // Notify parent component
       onJobCreated(jobId);
@@ -102,14 +117,32 @@ export default function CreateJobForm({ onJobCreated }) {
   return (
     <SectionCard title="Create Job">
       <form onSubmit={handleSubmit} className="create-job-form">
-        <label>
-          CSV File
-          <input
-            type="file"
-            accept=".csv"
-            onChange={(e) => setFile(e.target.files[0] ?? null)}
-          />
-        </label>
+        <div className="csv-source-panel">
+          <div className="csv-source-panel__header">
+            <div>
+              <h3>CSV File</h3>
+              {selectedLocalFile && (
+                <p>{selectedLocalFile.fileName} - {formatBytes(selectedLocalFile.sizeBytes)}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={handleSelectLocalFile}
+              disabled={selectingLocalFile}
+            >
+              {selectingLocalFile ? "Selecting..." : "Select CSV"}
+            </button>
+          </div>
+
+          {selectedLocalFile && (
+            <div className="csv-source-panel__schema">
+              {columnOptions.map(column => (
+                <span key={column}>{column}</span>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="pipeline-builder-layout">
           <LeftSidebar />
@@ -126,7 +159,7 @@ export default function CreateJobForm({ onJobCreated }) {
           />
         </div>
 
-        {error && <p className="error">{error}</p>}
+        {(error || localFileError) && <p className="error">{error || localFileError}</p>}
         {successMessage && <p className="success">{successMessage}</p>}
 
         <button type="submit" disabled={loading}>
@@ -135,4 +168,21 @@ export default function CreateJobForm({ onJobCreated }) {
       </form>
     </SectionCard>
   );
+}
+
+function formatBytes(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes)) {
+    return '';
+  }
+
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  const kilobytes = bytes / 1024;
+  if (kilobytes < 1024) {
+    return `${kilobytes.toFixed(1)} KB`;
+  }
+
+  return `${(kilobytes / 1024).toFixed(1)} MB`;
 }

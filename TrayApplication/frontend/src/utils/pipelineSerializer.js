@@ -91,11 +91,11 @@ export function isOperationConfigured(operation) {
  * Validate a pipeline before submission
  * 
  * @param {Array} operations - Array of operation objects
- * @param {File|null} csvFile - Selected CSV file
+ * @param {object|null} csvSource - Selected CSV source
  * @returns {Object} Validation result with isValid flag and error message
  */
-export function validatePipeline(operations, csvFile) {
-  if (!csvFile) {
+export function validatePipeline(operations, csvSource) {
+  if (!csvSource) {
     return {
       isValid: false,
       error: "Please select a CSV file."

@@ -1,9 +1,9 @@
 // Jobs API — POST /jobs, GET /jobs/{id}
 import { apiGet, apiPost } from "./apiClient";
 
-export async function createJob({ file, pipeline }) {
+export async function createJob({ fileId, pipeline }) {
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("fileId", fileId);
   formData.append("pipeline", typeof pipeline === "string" ? pipeline : JSON.stringify(pipeline));
   const response = await apiPost("/jobs", formData);
   return response.jobId;
