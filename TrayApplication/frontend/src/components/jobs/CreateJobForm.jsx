@@ -19,6 +19,7 @@ export default function CreateJobForm({ onJobCreated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+  const columnOptions = [];
 
   // Pipeline state management methods
   const addOperation = (type) => {
@@ -121,6 +122,7 @@ export default function CreateJobForm({ onJobCreated }) {
             onSelectOperation={selectOperation}
             onUpdateOperationConfig={updateOperationConfig}
             onReorderOperation={reorderOperation}
+            columnOptions={columnOptions}
           />
         </div>
 

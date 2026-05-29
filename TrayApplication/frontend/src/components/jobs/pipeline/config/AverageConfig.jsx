@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
@@ -9,10 +10,11 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * 
  * @param {{
  *   config: { column?: string },
- *   onChange: (config: object) => void
+ *   onChange: (config: object) => void,
+ *   columnOptions?: string[]
  * }} props
  */
-export default function AverageConfig({ config, onChange }) {
+export default function AverageConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
 
   useEffect(() => {
@@ -28,17 +30,14 @@ export default function AverageConfig({ config, onChange }) {
 
   return (
     <div className="config-card">
-      <label>
-        Column <span className="required">*</span>
-        <input
-          type="text"
-          value={column}
-          onChange={handleColumnChange}
-          placeholder="e.g., salary"
-          className="config-input"
-          required
-        />
-      </label>
+      <ColumnSelect
+        label="Column"
+        value={column}
+        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        columnOptions={columnOptions}
+        placeholder="e.g., salary"
+        required
+      />
 
       <p className="config-hint">
         Calculate the average value in the specified column

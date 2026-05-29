@@ -10,8 +10,6 @@ import '../../../css/jobs/pipeline/PipelineCanvas.css';
  * Renders operation blocks in sequence with visual connectors.
  * Supports reordering operations via drag-and-drop.
  * 
- * Validates: Requirements 1.4, 2.1, 2.2, 2.6
- * 
  * @param {{
  *   operations: Array<{ id: string, type: string, config: object }>,
  *   selectedOperationId: string | null,
@@ -19,7 +17,8 @@ import '../../../css/jobs/pipeline/PipelineCanvas.css';
  *   onRemoveOperation: (id: string) => void,
  *   onSelectOperation: (id: string) => void,
  *   onUpdateOperationConfig: (id: string, config: object) => void,
- *   onReorderOperation: (fromIndex: number, toIndex: number) => void
+ *   onReorderOperation: (fromIndex: number, toIndex: number) => void,
+ *   columnOptions?: string[]
  * }} props
  */
 export default function PipelineCanvas({
@@ -29,7 +28,8 @@ export default function PipelineCanvas({
   onRemoveOperation,
   onSelectOperation,
   onUpdateOperationConfig,
-  onReorderOperation
+  onReorderOperation,
+  columnOptions = []
 }) {
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -94,6 +94,7 @@ export default function PipelineCanvas({
                 onDragStart={handleOperationDragStart}
                 onDrop={handleOperationDrop}
                 isDragging={draggedIndex === index}
+                columnOptions={columnOptions}
               />
               
               {/* Visual connector between consecutive blocks */}

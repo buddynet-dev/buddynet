@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
@@ -9,10 +10,11 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * 
  * @param {{
  *   config: { column?: string, direction?: string },
- *   onChange: (config: object) => void
+ *   onChange: (config: object) => void,
+ *   columnOptions?: string[]
  * }} props
  */
-export default function OrderByConfig({ config, onChange }) {
+export default function OrderByConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
   const [direction, setDirection] = useState(config.direction || 'asc');
 
@@ -36,17 +38,14 @@ export default function OrderByConfig({ config, onChange }) {
 
   return (
     <div className="config-card">
-      <label>
-        Column <span className="required">*</span>
-        <input
-          type="text"
-          value={column}
-          onChange={handleColumnChange}
-          placeholder="e.g., name"
-          className="config-input"
-          required
-        />
-      </label>
+      <ColumnSelect
+        label="Column"
+        value={column}
+        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        columnOptions={columnOptions}
+        placeholder="e.g., name"
+        required
+      />
 
       <label>
         Direction

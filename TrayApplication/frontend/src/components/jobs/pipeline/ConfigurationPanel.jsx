@@ -11,14 +11,13 @@ import '../../../css/jobs/pipeline/ConfigurationPanel.css';
  * ConfigurationPanel - Container that renders the appropriate configuration component
  * based on the selected operation type.
  * 
- * Validates: Requirement 3.1
- * 
  * @param {{
  *   operation: { id: string, type: string, config: object },
- *   onUpdateConfig: (config: object) => void
+ *   onUpdateConfig: (config: object) => void,
+ *   columnOptions?: string[]
  * }} props
  */
-export default function ConfigurationPanel({ operation, onUpdateConfig }) {
+export default function ConfigurationPanel({ operation, onUpdateConfig, columnOptions = [] }) {
   if (!operation) {
     return null;
   }
@@ -30,6 +29,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <SelectConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -38,6 +38,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <FilterConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -46,6 +47,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <CountConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -54,6 +56,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <MinConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -62,6 +65,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <MaxConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -70,6 +74,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <AverageConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       
@@ -78,6 +83,7 @@ export default function ConfigurationPanel({ operation, onUpdateConfig }) {
           <OrderByConfig
             config={operation.config}
             onChange={onUpdateConfig}
+            columnOptions={columnOptions}
           />
         );
       

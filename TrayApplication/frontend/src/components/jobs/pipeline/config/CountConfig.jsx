@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
@@ -9,10 +10,11 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * 
  * @param {{
  *   config: { column?: string },
- *   onChange: (config: object) => void
+ *   onChange: (config: object) => void,
+ *   columnOptions?: string[]
  * }} props
  */
-export default function CountConfig({ config, onChange }) {
+export default function CountConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
 
   useEffect(() => {
@@ -28,16 +30,14 @@ export default function CountConfig({ config, onChange }) {
 
   return (
     <div className="config-card">
-      <label>
-        Column (optional)
-        <input
-          type="text"
-          value={column}
-          onChange={handleColumnChange}
-          placeholder="Leave empty for COUNT(*)"
-          className="config-input"
-        />
-      </label>
+      <ColumnSelect
+        label="Column (optional)"
+        value={column}
+        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        columnOptions={columnOptions}
+        placeholder="Leave empty for COUNT(*)"
+        allowEmpty
+      />
 
       <p className="config-hint">
         {column ? `Count non-null values in ${column}` : 'Count all rows (COUNT(*))'}

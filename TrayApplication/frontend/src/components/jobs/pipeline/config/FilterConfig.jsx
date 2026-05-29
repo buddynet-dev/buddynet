@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ColumnSelect from './ColumnSelect.jsx';
 import { operatorLabel } from '../../../../utils/pipelineToSql.js';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
@@ -10,10 +11,11 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * 
  * @param {{
  *   config: { column?: string, operator?: string, value?: string },
- *   onChange: (config: object) => void
+ *   onChange: (config: object) => void,
+ *   columnOptions?: string[]
  * }} props
  */
-export default function FilterConfig({ config, onChange }) {
+export default function FilterConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
   const [operator, setOperator] = useState(config.operator || 'gt');
   const [value, setValue] = useState(config.value || '');
@@ -45,16 +47,13 @@ export default function FilterConfig({ config, onChange }) {
 
   return (
     <div className="config-card">
-      <label>
-        Column
-        <input
-          type="text"
-          value={column}
-          onChange={handleColumnChange}
-          placeholder="e.g., age"
-          className="config-input"
-        />
-      </label>
+      <ColumnSelect
+        label="Column"
+        value={column}
+        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        columnOptions={columnOptions}
+        placeholder="e.g., age"
+      />
 
       <label>
         Operator

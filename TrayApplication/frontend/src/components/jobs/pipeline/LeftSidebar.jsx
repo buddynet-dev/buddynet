@@ -3,7 +3,6 @@ import '../../../css/jobs/pipeline/LeftSidebar.css';
 
 /**
  * Operation metadata with icons and readable labels
- * Validates: Requirements 2.7, 2.8
  */
 const OPERATIONS = [
   {

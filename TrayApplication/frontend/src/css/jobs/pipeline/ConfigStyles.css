@@ -47,6 +47,10 @@
   cursor: pointer;
 }
 
+.config-select--multiple {
+  min-height: 112px;
+}
+
 .config-hint {
   margin: 12px 0 0;
   padding: 8px 12px;

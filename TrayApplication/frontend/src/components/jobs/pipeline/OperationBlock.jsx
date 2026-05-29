@@ -16,8 +16,6 @@ import '../../../css/jobs/pipeline/OperationBlock.css';
  * Supports click to select and drag to reorder.
  * When selected, displays inline configuration form.
  * 
- * Validates: Requirements 2.2, 2.3, 2.4, 2.5, 2.6, 4.5
- * 
  * @param {{
  *   operation: { id: string, type: string, config: object },
  *   isSelected: boolean,
@@ -26,7 +24,8 @@ import '../../../css/jobs/pipeline/OperationBlock.css';
  *   onUpdateConfig: (config: object) => void,
  *   index: number,
  *   onDragStart: (index: number) => void,
- *   onDrop: (index: number) => void
+ *   onDrop: (index: number) => void,
+ *   columnOptions?: string[]
  * }} props
  */
 export default function OperationBlock({
@@ -38,7 +37,8 @@ export default function OperationBlock({
   index,
   onDragStart,
   onDrop,
-  isDragging
+  isDragging,
+  columnOptions = []
 }) {
   const OPERATION_METADATA = {
     select: { label: 'Select', icon: '' },
@@ -93,19 +93,19 @@ export default function OperationBlock({
 
     switch (operation.type) {
       case 'select':
-        return <SelectConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <SelectConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'filter':
-        return <FilterConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <FilterConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'count':
-        return <CountConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <CountConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'min':
-        return <MinConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <MinConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'max':
-        return <MaxConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <MaxConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'average':
-        return <AverageConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <AverageConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       case 'orderBy':
-        return <OrderByConfig config={operation.config} onChange={onUpdateConfig} />;
+        return <OrderByConfig config={operation.config} onChange={onUpdateConfig} columnOptions={columnOptions} />;
       default:
         return null;
     }
