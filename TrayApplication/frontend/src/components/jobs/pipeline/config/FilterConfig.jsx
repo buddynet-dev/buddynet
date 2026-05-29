@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { operatorLabel } from '../../../../utils/pipelineToSql.js';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
@@ -14,13 +15,13 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  */
 export default function FilterConfig({ config, onChange }) {
   const [column, setColumn] = useState(config.column || '');
-  const [operator, setOperator] = useState(config.operator || '>');
+  const [operator, setOperator] = useState(config.operator || 'gt');
   const [value, setValue] = useState(config.value || '');
 
   useEffect(() => {
     // Update local state if config changes externally
     setColumn(config.column || '');
-    setOperator(config.operator || '>');
+    setOperator(config.operator || 'gt');
     setValue(config.value || '');
   }, [config]);
 
@@ -62,12 +63,12 @@ export default function FilterConfig({ config, onChange }) {
           onChange={handleOperatorChange}
           className="config-select"
         >
-          <option value=">">Greater than (&gt;)</option>
-          <option value="<">Less than (&lt;)</option>
-          <option value="=">Equal to (=)</option>
-          <option value="!=">Not equal to (!=)</option>
-          <option value=">=">Greater than or equal (&gt;=)</option>
-          <option value="<=">Less than or equal (&lt;=)</option>
+          <option value="gt">Greater than (&gt;)</option>
+          <option value="lt">Less than (&lt;)</option>
+          <option value="eq">Equal to (=)</option>
+          <option value="ne">Not equal to (!=)</option>
+          <option value="gte">Greater than or equal (&gt;=)</option>
+          <option value="lte">Less than or equal (&lt;=)</option>
         </select>
       </label>
 
@@ -83,7 +84,7 @@ export default function FilterConfig({ config, onChange }) {
       </label>
 
       <p className="config-hint">
-        Filter rows where {column || 'column'} {operator} {value || 'value'}
+        Filter rows where {column || 'column'} {operatorLabel(operator)} {value || 'value'}
       </p>
     </div>
   );

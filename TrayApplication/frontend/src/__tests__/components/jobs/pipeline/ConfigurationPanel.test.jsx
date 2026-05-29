@@ -98,7 +98,7 @@ describe('ConfigurationPanel', () => {
     const columnInput = screen.getByPlaceholderText('e.g., age');
     fireEvent.change(columnInput, { target: { value: 'age' } });
 
-    expect(onUpdateConfig).toHaveBeenCalledWith({ column: 'age', operator: '>', value: '' });
+    expect(onUpdateConfig).toHaveBeenCalledWith({ column: 'age', operator: 'gt', value: '' });
   });
 
   it('calls onUpdateConfig when OrderByConfig direction changes', () => {

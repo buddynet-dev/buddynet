@@ -5,7 +5,8 @@ import SectionCard from "../SectionCard.jsx";
 import LeftSidebar from "./pipeline/LeftSidebar.jsx";
 import PipelineCanvas from "./pipeline/PipelineCanvas.jsx";
 import { createJob } from "../../api/jobsApi.js";
-import { serializePipeline, validatePipeline } from "../../utils/pipelineSerializer.js";
+import { validatePipeline } from "../../utils/pipelineSerializer.js";
+import { pipelineToSql } from "../../utils/pipelineToSql.js";
 import "../../css/jobs/CreateJobForm.css";
 
 /**
@@ -72,7 +73,7 @@ export default function CreateJobForm({ onJobCreated }) {
     setSuccessMessage(null);
 
     try {
-      const pipeline = serializePipeline(operations);
+      const pipeline = pipelineToSql(operations);
       const jobId = await createJob({ file, pipeline });
       
       // Display success message

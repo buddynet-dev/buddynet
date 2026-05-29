@@ -77,12 +77,12 @@ describe('Configuration Validation', () => {
     type: fc.constant('filter'),
     config: fc.oneof(
       fc.constant({}),
-      fc.constant({ column: '', operator: '>', value: '10' }),
+      fc.constant({ column: '', operator: 'gt', value: '10' }),
       fc.constant({ column: 'age', operator: '', value: '10' }),
-      fc.constant({ column: 'age', operator: '>', value: '' }),
-      fc.constant({ column: null, operator: '>', value: '10' }),
-      fc.constant({ column: 'age', operator: '>', value: null }),
-      fc.constant({ column: 'age', operator: '>', value: undefined })
+      fc.constant({ column: 'age', operator: 'gt', value: '' }),
+      fc.constant({ column: null, operator: 'gt', value: '10' }),
+      fc.constant({ column: 'age', operator: 'gt', value: null }),
+      fc.constant({ column: 'age', operator: 'gt', value: undefined })
     )
   });
 
@@ -92,7 +92,7 @@ describe('Configuration Validation', () => {
     type: fc.constant('filter'),
     config: fc.record({
       column: fc.constantFrom('name', 'age', 'salary', 'email', 'id', 'date'),
-      operator: fc.constantFrom('>', '<', '=', '!=', '>=', '<='),
+      operator: fc.constantFrom('gt', 'lt', 'eq', 'ne', 'gte', 'lte'),
       value: fc.oneof(
         fc.string({ minLength: 1, maxLength: 20 }),
         fc.integer()

@@ -5,6 +5,7 @@ import {
   isOperationConfigured, 
   validatePipeline 
 } from '../../utils/pipelineSerializer';
+import { operatorToSql, pipelineToSql } from '../../utils/pipelineToSql';
 
 describe('pipelineSerializer', () => {
   describe('serializeOperation', () => {
@@ -42,7 +43,7 @@ describe('pipelineSerializer', () => {
       const operation = {
         id: 'op-9999',
         type: 'filter',
-        config: { column: 'age', operator: '>', value: 18 }
+        config: { column: 'age', operator: 'gt', value: 18 }
       };
 
       const result = serializeOperation(operation);
@@ -50,7 +51,7 @@ describe('pipelineSerializer', () => {
       expect(result).toEqual({
         type: 'filter',
         column: 'age',
-        operator: '>',
+        operator: 'gt',
         value: 18
       });
     });
@@ -60,7 +61,7 @@ describe('pipelineSerializer', () => {
     it('serializes array of operations to backend format', () => {
       const operations = [
         { id: 'op-1', type: 'select', config: { columns: ['name', 'age'] } },
-        { id: 'op-2', type: 'filter', config: { column: 'age', operator: '>', value: 18 } },
+        { id: 'op-2', type: 'filter', config: { column: 'age', operator: 'gt', value: 18 } },
         { id: 'op-3', type: 'count', config: {} }
       ];
 
@@ -69,7 +70,7 @@ describe('pipelineSerializer', () => {
       expect(result).toEqual({
         operations: [
           { type: 'select', columns: ['name', 'age'] },
-          { type: 'filter', column: 'age', operator: '>', value: 18 },
+          { type: 'filter', column: 'age', operator: 'gt', value: 18 },
           { type: 'count' }
         ]
       });
@@ -95,6 +96,72 @@ describe('pipelineSerializer', () => {
           { type: 'orderBy', column: 'name', direction: 'asc' }
         ]
       });
+    });
+  });
+
+  describe('pipelineToSql', () => {
+    it('compiles select, average, and min into a grouped SQL query', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['region'] } },
+        { id: 'op-2', type: 'average', config: { column: 'sales' } },
+        { id: 'op-3', type: 'min', config: { column: 'age' } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "region", AVG("sales") AS "avg_sales", MIN("age") AS "min_age" FROM data GROUP BY "region"'
+      );
+    });
+
+    it('compiles filters with semantic operator codes', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['name', 'age'] } },
+        { id: 'op-2', type: 'filter', config: { column: 'age', operator: 'gt', value: 18 } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "name", "age" FROM data WHERE "age" > 18'
+      );
+    });
+
+    it('escapes string values and quoted identifiers', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['person"name'] } },
+        { id: 'op-2', type: 'filter', config: { column: 'person"name', operator: 'eq', value: "O'Brien" } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "person""name" FROM data WHERE "person""name" = \'O\'\'Brien\''
+      );
+    });
+
+    it('compiles count star when no column is provided', () => {
+      const operations = [
+        { id: 'op-1', type: 'count', config: {} }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT COUNT(*) AS "count" FROM data'
+      );
+    });
+
+    it('compiles order by clauses', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['name'] } },
+        { id: 'op-2', type: 'orderBy', config: { column: 'name', direction: 'desc' } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "name" FROM data ORDER BY "name" DESC'
+      );
+    });
+
+    it('maps semantic operators to SQL operators', () => {
+      expect(operatorToSql('gt')).toBe('>');
+      expect(operatorToSql('gte')).toBe('>=');
+      expect(operatorToSql('lt')).toBe('<');
+      expect(operatorToSql('lte')).toBe('<=');
+      expect(operatorToSql('eq')).toBe('=');
+      expect(operatorToSql('ne')).toBe('!=');
     });
   });
 
@@ -129,7 +196,7 @@ describe('pipelineSerializer', () => {
       it('returns true when all fields are present', () => {
         const operation = {
           type: 'filter',
-          config: { column: 'age', operator: '>', value: 18 }
+          config: { column: 'age', operator: 'gt', value: 18 }
         };
         expect(isOperationConfigured(operation)).toBe(true);
       });
@@ -137,7 +204,7 @@ describe('pipelineSerializer', () => {
       it('returns false when value is empty string', () => {
         const operation = {
           type: 'filter',
-          config: { column: 'age', operator: '>', value: '' }
+          config: { column: 'age', operator: 'gt', value: '' }
         };
         expect(isOperationConfigured(operation)).toBe(false);
       });
@@ -145,7 +212,7 @@ describe('pipelineSerializer', () => {
       it('returns false when column is missing', () => {
         const operation = {
           type: 'filter',
-          config: { operator: '>', value: 18 }
+          config: { operator: 'gt', value: 18 }
         };
         expect(isOperationConfigured(operation)).toBe(false);
       });
@@ -266,7 +333,7 @@ describe('pipelineSerializer', () => {
     it('returns error when operations have incomplete configuration', () => {
       const operations = [
         { type: 'select', config: { columns: [] } }, // incomplete
-        { type: 'filter', config: { column: 'age', operator: '>', value: 18 } }
+        { type: 'filter', config: { column: 'age', operator: 'gt', value: 18 } }
       ];
       const result = validatePipeline(operations, mockFile);
 
@@ -277,7 +344,7 @@ describe('pipelineSerializer', () => {
     it('returns success when all validations pass', () => {
       const operations = [
         { type: 'select', config: { columns: ['name', 'age'] } },
-        { type: 'filter', config: { column: 'age', operator: '>', value: 18 } },
+        { type: 'filter', config: { column: 'age', operator: 'gt', value: 18 } },
         { type: 'count', config: {} }
       ];
       const result = validatePipeline(operations, mockFile);

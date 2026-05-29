@@ -5,6 +5,7 @@ import MinConfig from './config/MinConfig.jsx';
 import MaxConfig from './config/MaxConfig.jsx';
 import AverageConfig from './config/AverageConfig.jsx';
 import OrderByConfig from './config/OrderByConfig.jsx';
+import { isSupportedOperator, operatorLabel } from '../../../utils/pipelineToSql.js';
 import '../../../css/jobs/pipeline/OperationBlock.css';
 
 /**
@@ -173,7 +174,11 @@ function isOperationConfigured(operation) {
       return config.columns && config.columns.length > 0;
     
     case 'filter':
-      return config.column && config.operator && config.value !== undefined && config.value !== null && config.value !== '';
+      return config.column &&
+        isSupportedOperator(config.operator) &&
+        config.value !== undefined &&
+        config.value !== null &&
+        config.value !== '';
     
     case 'count':
       // Count is always valid (column is optional)
@@ -206,7 +211,7 @@ function getConfigSummary(operation) {
     
     case 'filter':
       return config.column && config.operator && config.value !== undefined
-        ? `${config.column} ${config.operator} ${config.value}`
+        ? `${config.column} ${operatorLabel(config.operator)} ${config.value}`
         : '';
     
     case 'count':

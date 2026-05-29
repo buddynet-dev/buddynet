@@ -27,7 +27,7 @@ describe('PipelineCanvas', () => {
       config: fc.record({
         column: fc.option(fc.string(), { nil: undefined }),
         columns: fc.option(fc.array(fc.string()), { nil: undefined }),
-        operator: fc.option(fc.constantFrom('>', '<', '=', '!=', '>=', '<='), { nil: undefined }),
+        operator: fc.option(fc.constantFrom('gt', 'lt', 'eq', 'ne', 'gte', 'lte'), { nil: undefined }),
         value: fc.option(fc.oneof(fc.string(), fc.integer()), { nil: undefined }),
         direction: fc.option(fc.constantFrom('asc', 'desc'), { nil: undefined })
       })

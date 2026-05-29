@@ -25,7 +25,7 @@ describe('CSV File Validation', () => {
     type: fc.constant('filter'),
     config: fc.record({
       column: fc.constantFrom('name', 'age', 'salary', 'email', 'id', 'date'),
-      operator: fc.constantFrom('>', '<', '=', '!=', '>=', '<='),
+      operator: fc.constantFrom('gt', 'lt', 'eq', 'ne', 'gte', 'lte'),
       value: fc.oneof(
         fc.string({ minLength: 1, maxLength: 20 }),
         fc.integer().map(n => n.toString())

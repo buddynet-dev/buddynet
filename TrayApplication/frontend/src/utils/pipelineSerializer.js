@@ -1,3 +1,5 @@
+import { isSupportedOperator } from './pipelineToSql.js';
+
 /**
  * Pipeline serialization utilities
  * 
@@ -14,7 +16,7 @@
  * {
  *   operations: [
  *     { type: "select", columns: ["name", "age"] },
- *     { type: "filter", column: "age", operator: ">", value: 18 }
+ *     { type: "filter", column: "age", operator: "gt", value: 18 }
  *   ]
  * }
  */
@@ -62,7 +64,12 @@ export function isOperationConfigured(operation) {
       return !!(config.columns && config.columns.length > 0);
     
     case 'filter':
-      return !!(config.column && config.operator && config.value !== undefined && config.value !== '');
+      return !!(
+        config.column &&
+        isSupportedOperator(config.operator) &&
+        config.value !== undefined &&
+        config.value !== ''
+      );
     
     case 'count':
       return true; // Count is always valid (column is optional)
