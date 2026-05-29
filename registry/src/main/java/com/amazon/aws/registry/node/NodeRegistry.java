@@ -1,5 +1,6 @@
 package com.amazon.aws.registry.node;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -14,8 +15,13 @@ import java.util.List;
 public class NodeRegistry {
 
     private final ConcurrentHashMap<UUID, Node> table = new ConcurrentHashMap<>();
-    static final long STALENESS_THRESHOLD_MS = 1500L;
-    private static final long EVICTION_THRESHOLD_MS = STALENESS_THRESHOLD_MS * 10;
+    private final long stalenessThresholdMs;
+    private final long evictionThresholdMs;
+
+    public NodeRegistry(@Value("${registry.staleness-threshold-ms:1500}") long stalenessThresholdMs) {
+        this.stalenessThresholdMs = stalenessThresholdMs;
+        this.evictionThresholdMs = stalenessThresholdMs * 10;
+    }
 
     public record UpsertResult(boolean wasKnown, Node node) {}
 
@@ -49,7 +55,7 @@ public class NodeRegistry {
 
     @Scheduled(fixedRate = 30_000)
     public void evictStaleNodes() {
-        Instant cutoff = Instant.now().minusMillis(EVICTION_THRESHOLD_MS);
+        Instant cutoff = Instant.now().minusMillis(evictionThresholdMs);
         table.entrySet().removeIf(e -> e.getValue().lastSeen().isBefore(cutoff));
     }
 
@@ -71,7 +77,7 @@ public class NodeRegistry {
      * Returns all currently active nodes.
      */
     public List<Node> getActiveNodes() {
-        Instant cutoff = Instant.now().minusMillis(STALENESS_THRESHOLD_MS);
+        Instant cutoff = Instant.now().minusMillis(stalenessThresholdMs);
 
         return table.values().stream()
                 .filter(node -> !node.lastSeen().isBefore(cutoff))
