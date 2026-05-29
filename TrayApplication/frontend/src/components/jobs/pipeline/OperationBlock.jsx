@@ -25,6 +25,7 @@ import '../../../css/jobs/pipeline/OperationBlock.css';
  *   index: number,
  *   onDragStart: (index: number) => void,
  *   onDrop: (index: number) => void,
+ *   onDragEnd: () => void,
  *   columnOptions?: string[]
  * }} props
  */
@@ -37,6 +38,7 @@ export default function OperationBlock({
   index,
   onDragStart,
   onDrop,
+  onDragEnd,
   isDragging,
   columnOptions = []
 }) {
@@ -119,6 +121,7 @@ export default function OperationBlock({
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
+      onDragEnd={onDragEnd}
     >
       <div className="operation-header">
         {metadata.icon && <span className="operation-icon">{metadata.icon}</span>}

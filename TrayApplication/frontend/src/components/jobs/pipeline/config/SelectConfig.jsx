@@ -17,6 +17,7 @@ export default function SelectConfig({ config, onChange, columnOptions = [] }) {
   const [columnsText, setColumnsText] = useState(
     config.columns ? config.columns.join(', ') : ''
   );
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const selectedColumns = config.columns || [];
   const hasColumnOptions = columnOptions.length > 0;
 
@@ -41,28 +42,60 @@ export default function SelectConfig({ config, onChange, columnOptions = [] }) {
   };
 
   const handleSelectedColumnsChange = (e) => {
-    const columns = Array.from(e.target.selectedOptions, option => option.value);
+    const { value, checked } = e.target;
+    const columns = checked
+      ? [...selectedColumns, value]
+      : selectedColumns.filter(column => column !== value);
+
     onChange({ columns });
   };
 
+  const handleDropdownBlur = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setDropdownOpen(false);
+    }
+  };
+
+  const selectedColumnsLabel = selectedColumns.length > 0
+    ? selectedColumns.join(', ')
+    : 'Select columns';
+
   return (
     <div className="config-card">
-      <label>
-        Columns to Select
-        {hasColumnOptions ? (
-          <select
-            multiple
-            value={selectedColumns}
-            onChange={handleSelectedColumnsChange}
-            className="config-select config-select--multiple"
-          >
-            {columnOptions.map((column) => (
-              <option key={column} value={column}>
-                {column}
-              </option>
-            ))}
-          </select>
-        ) : (
+      {hasColumnOptions ? (
+        <div className="config-field">
+          <span className="config-label">Columns to Select</span>
+          <div className="config-multi-select" onBlur={handleDropdownBlur}>
+            <button
+              type="button"
+              className="config-multi-select__trigger"
+              onClick={() => setDropdownOpen(open => !open)}
+              aria-expanded={dropdownOpen}
+            >
+              <span>{selectedColumnsLabel}</span>
+              <span className="config-multi-select__chevron">v</span>
+            </button>
+
+            {dropdownOpen && (
+              <div className="config-multi-select__menu">
+                {columnOptions.map((column) => (
+                  <label key={column} className="config-checkbox-option">
+                    <input
+                      type="checkbox"
+                      value={column}
+                      checked={selectedColumns.includes(column)}
+                      onChange={handleSelectedColumnsChange}
+                    />
+                    {column}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <label>
+          Columns to Select
           <input
             type="text"
             value={columnsText}
@@ -70,8 +103,8 @@ export default function SelectConfig({ config, onChange, columnOptions = [] }) {
             placeholder="e.g., name, age, email"
             className="config-input"
           />
-        )}
-      </label>
+        </label>
+      )}
     </div>
   );
 }

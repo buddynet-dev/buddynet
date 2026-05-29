@@ -71,6 +71,10 @@ export default function PipelineCanvas({
     setDraggedIndex(null);
   };
 
+  const handleOperationDragEnd = () => {
+    setDraggedIndex(null);
+  };
+
   return (
     <div 
       className={`pipeline-canvas ${isDragOver ? 'drag-over' : ''}`}
@@ -93,6 +97,7 @@ export default function PipelineCanvas({
                 index={index}
                 onDragStart={handleOperationDragStart}
                 onDrop={handleOperationDrop}
+                onDragEnd={handleOperationDragEnd}
                 isDragging={draggedIndex === index}
                 columnOptions={columnOptions}
               />
