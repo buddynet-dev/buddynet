@@ -1,0 +1,206 @@
+package com.amazon.aws.tray_app.source.task;
+
+import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+class TaskAssignmentServiceTest {
+
+    private TaskAssignmentService taskAssignmentService;
+    private ApplicationEventPublisher eventPublisher;
+    private Job job;
+
+    @BeforeEach
+    void setUp() {
+        eventPublisher = mock(ApplicationEventPublisher.class);
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher);
+        job = new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM partial_results",
+                JobStatus.RUNNING, List.of(
+                new Task(UUID.randomUUID(), new Chunk(1, 10), "SELECT * FROM data"),
+                new Task(UUID.randomUUID(), new Chunk(10, 20), "SELECT * FROM data")
+        ));
+        taskAssignmentService.start(job);
+    }
+
+    @Test
+    void assignNextTask_assignsTaskFromActiveJob() {
+        UUID workerId = UUID.randomUUID();
+
+        Optional<TaskAssignmentResponse> assignment = taskAssignmentService.assignNextTask(workerId);
+
+        assertThat(assignment).isPresent();
+        Task task = taskById(assignment.get().taskId());
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+        assertThat(task.assignedWorkerId()).isEqualTo(workerId);
+        assertThat(assignment.get().filePath()).isEqualTo("data.csv");
+        assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.ASSIGNED, TaskStatus.PENDING);
+    }
+
+    @Test
+    void hasPendingTask_returnsTrueWhenQueueHasUnassignedTasks() {
+        assertThat(taskAssignmentService.hasPendingTask()).isTrue();
+    }
+
+    @Test
+    void completeTask_completesAssignedTask() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        boolean completed = taskAssignmentService.recordTaskResult(task.taskId(), workerId, queryResult(1));
+
+        assertThat(completed).isTrue();
+        assertThat(task.status()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.COMPLETED, TaskStatus.PENDING);
+    }
+
+    @Test
+    void completeTask_allowsTasksToCompleteOutOfAssignmentOrder() {
+        UUID firstWorker = UUID.randomUUID();
+        UUID secondWorker = UUID.randomUUID();
+        Task firstTask = assignTask(firstWorker);
+        Task secondTask = assignTask(secondWorker);
+
+        assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
+        assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
+
+        assertThat(firstTask.status()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(secondTask.status()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(job.status()).isEqualTo(JobStatus.COMPLETED);
+    }
+
+    @Test
+    void releaseAssignedTask_removesAssignedTask() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        Optional<Task> released = taskAssignmentService.releaseAssignedTask(task.taskId(), workerId);
+
+        assertThat(released).contains(task);
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    @Test
+    void requeueTasksAssignedBefore_requeuesExpiredAssignedTasks() {
+        Task task = assignTask(UUID.randomUUID());
+
+        int requeuedTasks = taskAssignmentService.requeueTasksAssignedBefore(Instant.now().plusSeconds(1));
+
+        assertThat(requeuedTasks).isEqualTo(1);
+        assertThat(task.status()).isEqualTo(TaskStatus.PENDING);
+        assertThat(taskStatuses()).containsExactly(TaskStatus.PENDING, TaskStatus.PENDING);
+    }
+
+    @Test
+    void requeueTasksAssignedBefore_movesExpiredTaskBehindWaitingTasks() {
+        Task timedOutTask = assignTask(UUID.randomUUID());
+        taskAssignmentService.requeueTasksAssignedBefore(Instant.now().plusSeconds(1));
+
+        Task nextTask = assignTask(UUID.randomUUID());
+        Task retriedTask = assignTask(UUID.randomUUID());
+
+        assertThat(nextTask.taskId()).isNotEqualTo(timedOutTask.taskId());
+        assertThat(retriedTask.taskId()).isEqualTo(timedOutTask.taskId());
+    }
+
+    @Test
+    void requeueTasksAssignedBefore_stopsWhenOldestAssignedTaskIsStillFresh() {
+        Task task = assignTask(UUID.randomUUID());
+
+        int requeuedTasks = taskAssignmentService.requeueTasksAssignedBefore(Instant.now().minusSeconds(1));
+
+        assertThat(requeuedTasks).isZero();
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+        assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.ASSIGNED, TaskStatus.PENDING);
+    }
+
+    @Test
+    void taskOperations_whenNoActiveJob_returnEmptyValues() {
+        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher);
+
+        assertThat(emptyService.assignNextTask(UUID.randomUUID())).isEmpty();
+        assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
+        assertThat(emptyService.recordTaskResult(UUID.randomUUID(), UUID.randomUUID(), queryResult(1))).isFalse();
+        assertThat(emptyService.hasPendingTask()).isFalse();
+        assertThat(emptyService.requeueTasksAssignedBefore(Instant.now())).isZero();
+    }
+
+    @Test
+    void resetTimedOutTasks_publishesEventWhenTaskIsRequeued() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+        task.markAssigned(workerId, Instant.now().minusSeconds(20));
+
+        taskAssignmentService.resetTimedOutTasks();
+
+        verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
+    }
+
+    @Test
+    void resetTimedOutTasks_doesNotPublishEventWhenNoTaskIsRequeued() {
+        taskAssignmentService.resetTimedOutTasks();
+
+        verify(eventPublisher, never()).publishEvent(any(LocalWorkAvailableEvent.class));
+    }
+
+    @Test
+    void releaseAssignedTask_whenWorkerDoesNotOwnTask_returnsEmpty() {
+        Task task = assignTask(UUID.randomUUID());
+
+        Optional<Task> released = taskAssignmentService.releaseAssignedTask(task.taskId(), UUID.randomUUID());
+
+        assertThat(released).isEmpty();
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    @Test
+    void completeTask_whenWorkerDoesNotOwnTask_returnsFalse() {
+        Task task = assignTask(UUID.randomUUID());
+
+        boolean completed = taskAssignmentService.recordTaskResult(task.taskId(), UUID.randomUUID(), queryResult(1));
+
+        assertThat(completed).isFalse();
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    private List<TaskStatus> taskStatuses() {
+        return job.tasks().stream()
+                .map(Task::status)
+                .toList();
+    }
+
+    private Task assignTask(UUID workerId) {
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+        return taskById(assignment.taskId());
+    }
+
+    private Task taskById(UUID taskId) {
+        return job.tasks().stream()
+                .filter(task -> task.taskId().equals(taskId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static QueryResult queryResult(int value) {
+        return new QueryResult(
+                List.of("value"),
+                List.of("INTEGER"),
+                List.of(List.of(value)));
+    }
+}

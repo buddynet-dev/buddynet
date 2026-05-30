@@ -1,0 +1,42 @@
+package com.amazon.aws.tray_app.source.job;
+
+import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.task.Task;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class JobTest {
+
+    @Test
+    void tasks_returnsUnmodifiableTaskList() {
+        Job job = jobWithTasks(task(0, 10), task(10, 20));
+
+        assertThat(job.tasks()).hasSize(2);
+        assertThatThrownBy(() -> job.tasks().add(task(20, 30)))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void setStatus_updatesJobStatus() {
+        Job job = jobWithTasks(task(0, 10));
+
+        job.setStatus(JobStatus.COMPLETED);
+
+        assertThat(job.status()).isEqualTo(JobStatus.COMPLETED);
+    }
+
+    private static Job jobWithTasks(Task... tasks) {
+        return new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM data",
+                JobStatus.RUNNING, List.of(tasks));
+    }
+
+    private static Task task(long startByte, long endByte) {
+        return new Task(UUID.randomUUID(), new Chunk(startByte, endByte), "SELECT * FROM data");
+    }
+}

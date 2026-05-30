@@ -101,7 +101,7 @@ public class QueryPlannerService {
                 SelectItem<?> item = new SelectItem<>(expr);
                 if (expr instanceof Column) {
                     Column col = (Column) expr;
-                    item.setAlias(new Alias(col.getColumnName(), false));
+                    item.setAlias(new Alias(col.getColumnName(), true));
                 }
                 items.add(item);
             }

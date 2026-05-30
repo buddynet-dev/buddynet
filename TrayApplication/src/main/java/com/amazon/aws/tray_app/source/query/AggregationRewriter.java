@@ -25,7 +25,7 @@ public class AggregationRewriter {
                 perChunkFunc.setParameters(function.getParameters());
                 perChunkFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> item = new SelectItem<>(perChunkFunc);
-                item.setAlias(new Alias(alias, false));
+                item.setAlias(new Alias(alias, true));
                 result.add(item);
                 break;
             case "AVG":
@@ -34,14 +34,14 @@ public class AggregationRewriter {
                 sumFunc.setParameters(function.getParameters());
                 sumFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> sumItem = new SelectItem<>(sumFunc);
-                sumItem.setAlias(new Alias(alias + "_sum", false));
+                sumItem.setAlias(new Alias(alias + "_sum", true));
                 result.add(sumItem);
                 Function countFunc = new Function();
                 countFunc.setName("COUNT");
                 countFunc.setParameters(function.getParameters());
                 countFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> countItem = new SelectItem<>(countFunc);
-                countItem.setAlias(new Alias(alias + "_count", false));
+                countItem.setAlias(new Alias(alias + "_count", true));
                 result.add(countItem);
                 break;
             default:
@@ -59,7 +59,7 @@ public class AggregationRewriter {
                 sumFunc.setName("SUM");
                 sumFunc.withParameters(new Column(alias));
                 SelectItem<?> item = new SelectItem<>(sumFunc);
-                item.setAlias(new Alias(alias, false));
+                item.setAlias(new Alias(alias, true));
                 return item;
             case "MIN":
             case "MAX":
@@ -67,7 +67,7 @@ public class AggregationRewriter {
                 minMaxFunc.setName(funcName);
                 minMaxFunc.withParameters(new Column(alias));
                 SelectItem<?> minMaxItem = new SelectItem<>(minMaxFunc);
-                minMaxItem.setAlias(new Alias(alias, false));
+                minMaxItem.setAlias(new Alias(alias, true));
                 return minMaxItem;
             case "AVG":
                 Function sumOfSum = new Function();
@@ -80,7 +80,7 @@ public class AggregationRewriter {
                 division.setLeftExpression(sumOfSum);
                 division.setRightExpression(sumOfCount);
                 SelectItem<?> avgItem = new SelectItem<>(division);
-                avgItem.setAlias(new Alias(alias, false));
+                avgItem.setAlias(new Alias(alias, true));
                 return avgItem;
             default:
                 throw new IllegalArgumentException("Unsupported: " + funcName);
