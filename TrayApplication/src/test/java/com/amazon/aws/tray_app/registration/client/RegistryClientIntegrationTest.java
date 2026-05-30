@@ -5,7 +5,9 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.tray.TrayManager;
+import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +24,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -45,6 +51,12 @@ class RegistryClientIntegrationTest {
     @MockitoBean
     TrayManager trayManager;
 
+    @MockitoBean
+    JobService jobService;
+
+    @MockitoBean
+    WorkerService workerService;
+
     static WireMockServer wireMock;
 
     @BeforeAll
@@ -60,10 +72,18 @@ class RegistryClientIntegrationTest {
                         .withBody("{\"registered\":true,\"alreadyKnown\":false,\"nodeId\":\"00000000-0000-0000-0000-000000000001\"}")));
 
         wireMock.stubFor(put(urlEqualTo("/nodes/heartbeat"))
+                .atPriority(10)
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
-                        .withBody("{\"acknowledged\":true}")));
+                        .withBody("""
+                                {
+                                  "acknowledged": true,
+                                  "nodeId": "00000000-0000-0000-0000-000000000001",
+                                  "lastSeen": "2026-05-29T00:00:00Z",
+                                  "jobNodeUrls": []
+                                }
+                                """)));
     }
 
     @AfterAll
@@ -98,7 +118,8 @@ class RegistryClientIntegrationTest {
                 putRequestedFor(urlEqualTo("/nodes/register"))
                         .withRequestBody(matchingJsonPath("$.nodeId"))
                         .withRequestBody(matchingJsonPath("$.ip"))
-                        .withRequestBody(matchingJsonPath("$.port")));
+                        .withRequestBody(matchingJsonPath("$.port"))
+                        .withRequestBody(WireMock.not(matchingJsonPath("$.hasJob"))));
     }
 
     @Test
@@ -110,6 +131,23 @@ class RegistryClientIntegrationTest {
     }
 
     @Test
+    void heartbeatRequest_containsCurrentJobAvailability() throws Exception {
+        when(jobService.hasRunningJob()).thenReturn(true);
+
+        Thread.sleep(500);
+
+        wireMock.verify(moreThanOrExactly(1),
+                putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath("$.hasJob", equalTo("true"))));
+    }
+
+    @Test
+    void heartbeatResponse_isPassedToWorkerService() {
+        verify(workerService, timeout(1500).atLeastOnce()).handleHeartbeat(any());
+    }
+
+
+    @Test
     void afterSuccessfulRegistration_lifecycleStateIsRegistered() throws Exception {
         Thread.sleep(500);
 
@@ -118,6 +156,7 @@ class RegistryClientIntegrationTest {
     }
 
     @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void onShutdown_heartbeatLoopStops() throws Exception {
         Thread.sleep(500);
 

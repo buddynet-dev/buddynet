@@ -5,7 +5,9 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.tray.TrayManager;
+import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,6 +47,12 @@ class RegistryClientRetryTest {
     @MockitoBean
     TrayManager trayManager;
 
+    @MockitoBean
+    JobService jobService;
+
+    @MockitoBean
+    WorkerService workerService;
+
     static WireMockServer wireMock;
 
     @BeforeAll
@@ -71,7 +79,14 @@ class RegistryClientRetryTest {
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
-                        .withBody("{\"acknowledged\":true}")));
+                        .withBody("""
+                                {
+                                  "acknowledged": true,
+                                  "nodeId": "00000000-0000-0000-0000-000000000002",
+                                  "lastSeen": "2026-05-29T00:00:00Z",
+                                  "jobNodeUrls": []
+                                }
+                                """)));
     }
 
     @AfterAll
