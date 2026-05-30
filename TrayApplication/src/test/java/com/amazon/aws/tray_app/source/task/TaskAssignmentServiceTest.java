@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +31,7 @@ class TaskAssignmentServiceTest {
     @BeforeEach
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher);
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
         job = new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM partial_results",
                 JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new Chunk(1, 10), "SELECT * FROM data"),
@@ -132,7 +133,7 @@ class TaskAssignmentServiceTest {
 
     @Test
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
-        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher);
+        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
 
         assertThat(emptyService.assignNextTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();

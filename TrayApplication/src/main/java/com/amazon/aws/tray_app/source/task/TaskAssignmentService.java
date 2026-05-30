@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,6 @@ import java.util.UUID;
 @Service
 public class TaskAssignmentService {
 
-    private static final Duration TASK_TIMEOUT = Duration.ofSeconds(10);
-
     private Job activeJob;
     private final Queue<Task> unassignedTasks = new ArrayDeque<>();
     private final Queue<Task> assignedTasks = new PriorityQueue<>(
@@ -34,11 +33,14 @@ public class TaskAssignmentService {
 
     private final ResultMergeService resultMergeService;
     private final ApplicationEventPublisher eventPublisher;
+    private final Duration taskTimeout;
 
     public TaskAssignmentService(ResultMergeService resultMergeService,
-                                 ApplicationEventPublisher eventPublisher) {
+                                 ApplicationEventPublisher eventPublisher,
+                                 @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
         this.resultMergeService = resultMergeService;
         this.eventPublisher = eventPublisher;
+        this.taskTimeout = taskTimeout;
     }
 
     public synchronized void start(Job job) {
@@ -98,9 +100,9 @@ public class TaskAssignmentService {
                 .orElse(false);
     }
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelayString = "${source.task.assignment.retry-delay-ms}")
     public void resetTimedOutTasks() {
-        int requeuedTasks = requeueTasksAssignedBefore(Instant.now().minus(TASK_TIMEOUT));
+        int requeuedTasks = requeueTasksAssignedBefore(Instant.now().minus(taskTimeout));
         if (requeuedTasks > 0) {
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
         }

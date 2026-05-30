@@ -19,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,7 +47,7 @@ class JobServiceTest {
         csvChunkerService = mock(CsvChunkerService.class);
         queryPlannerService = mock(QueryPlannerService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher);
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
         jobService = new JobService(csvFilePreparerService, csvChunkerService,
                 queryPlannerService, taskAssignmentService, eventPublisher);
 
