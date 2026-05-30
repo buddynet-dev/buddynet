@@ -96,7 +96,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         workSignal.release();
     }
 
-    public void clearSources() {
+    public void clearPendingHeartbeatSources() {
         nextSourceUrls.set(List.of());
     }
 
@@ -140,8 +140,12 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             }
 
             String sourceUrl = currentSourceUrls.poll();
-            var task = claimTaskService.claimTask(sourceUrl);
-            if (task.isPresent()) {
+            while (!jobService.hasRunningJob()) {
+                var task = claimTaskService.claimTask(sourceUrl);
+                if (task.isEmpty()) {
+                    break;
+                }
+
                 executeAndReport(sourceUrl, task.get());
             }
         }

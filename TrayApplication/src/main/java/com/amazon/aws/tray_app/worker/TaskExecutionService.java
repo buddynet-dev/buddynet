@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.source.file.CsvHeaderScanner;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
 import org.springframework.stereotype.Service;
 
@@ -71,23 +72,10 @@ public class TaskExecutionService {
 
     private long findHeaderEnd(Path sourceFile) throws IOException {
         try (FileChannel channel = FileChannel.open(sourceFile, StandardOpenOption.READ)) {
-            ByteBuffer buffer = ByteBuffer.allocate(1);
-            long position = 0;
-            while (position < channel.size()) {
-                buffer.clear();
-                channel.position(position);
-                if (channel.read(buffer) == -1) {
-                    break;
-                }
-                buffer.flip();
-                if (buffer.get() == '\n') {
-                    return position + 1;
-                }
-                position++;
-            }
+            return CsvHeaderScanner.findHeaderEnd(channel);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("CSV header line is missing: " + sourceFile, e);
         }
-
-        throw new IllegalArgumentException("CSV header line is missing: " + sourceFile);
     }
 
     private void copyRange(Path sourceFile, OutputStream output, long start, long end) throws IOException {

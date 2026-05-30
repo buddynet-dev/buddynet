@@ -155,7 +155,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
             registryStatus.set(new RegistryStatus(true, baseUrl));
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
-            workerService.clearSources();
+            workerService.clearPendingHeartbeatSources();
             nodeStatus.set(snapshot(LifecycleState.HEARTBEAT_FAILED, nodeStatus.get().registeredAt()));
             registryStatus.set(new RegistryStatus(false, baseUrl));
         }
