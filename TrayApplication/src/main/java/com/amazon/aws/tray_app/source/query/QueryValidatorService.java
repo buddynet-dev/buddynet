@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
 import java.sql.*;
 import java.util.HashSet;
 import java.util.List;
@@ -72,6 +73,8 @@ public class QueryValidatorService {
 
     /**
      * Detects SQL constructs that cannot be safely split across workers.
+     * In anticipation of a possible future local-only workflow extension, the error messages
+     * contain 'in distributed mode' explicitly.
      */
     private void detectNonParallelizable(Select select) throws NonParallelizableException {
         PlainSelect plainSelect;
@@ -95,6 +98,17 @@ public class QueryValidatorService {
         }
         if (containsSubquery(plainSelect)) {
             throw new NonParallelizableException("Subqueries are not supported in distributed mode");
+        }
+        if (plainSelect.getHaving() != null) {
+           throw new NonParallelizableException("HAVING clause is not supported.");
+        }
+        if (plainSelect.getGroupBy() != null
+                && plainSelect.getGroupBy().getGroupByExpressionList() != null) {
+            for (Object expr : plainSelect.getGroupBy().getGroupByExpressionList()) {
+                if (!(expr instanceof Column)) {
+                    throw new NonParallelizableException("GROUP BY is only supported on column references, not expressions.");
+                }
+            }
         }
     }
 

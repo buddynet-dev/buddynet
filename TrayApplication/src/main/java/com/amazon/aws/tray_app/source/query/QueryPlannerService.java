@@ -115,12 +115,18 @@ public class QueryPlannerService {
         perChunk.setSelectItems(new ArrayList<>(original.getSelectItems()));
         perChunk.setFromItem(new Table("input_table"));
         perChunk.setWhere(original.getWhere());
+        if (original.getGroupBy() != null) perChunk.setGroupByElement(original.getGroupBy());
         return perChunk;
     }
 
     private PlainSelect transformSimpleSelectForCombine(PlainSelect original) {
         PlainSelect combine = new PlainSelect();
-        combine.addSelectItem(new AllColumns());
+        if (original.getGroupBy() != null) {
+            combine.setSelectItems(new ArrayList<>(original.getSelectItems()));
+            combine.setGroupByElement(original.getGroupBy());
+        } else {
+            combine.addSelectItem(new AllColumns());
+        }
         combine.setFromItem(new Table("partial_results"));
         if (original.getOrderByElements() != null) {
             combine.setOrderByElements(new ArrayList<>(original.getOrderByElements()));
