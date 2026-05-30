@@ -26,6 +26,12 @@ class NodeControllerTest {
         static final String NODE_BODY = """
                         {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080}
                         """.formatted(NODE_ID);
+        static final String HEARTBEAT_WITH_JOB_BODY = """
+                        {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080, "hasJob": true}
+                        """.formatted(NODE_ID);
+        static final String HEARTBEAT_WITHOUT_JOB_BODY = """
+                        {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080, "hasJob": false}
+                        """.formatted(NODE_ID);
 
         @Autowired
         WebApplicationContext context;
@@ -142,16 +148,95 @@ class NodeControllerTest {
 
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.acknowledged").value(true))
+                                .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                                .andExpect(jsonPath("$.jobNodeUrls").isArray())
+                                .andExpect(jsonPath("$.jobNodeUrls").isEmpty());
+        }
+
+        @Test
+        void heartbeat_withJob_returnsJobNodeUrl() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITH_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                                .andExpect(jsonPath("$.jobNodeUrls[0]").value("http://192.168.1.5:8080"));
+        }
+
+        @Test
+        void heartbeat_withoutJob_removesNodeFromJobUrls() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITH_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                                .andExpect(jsonPath("$.jobNodeUrls").isEmpty());
+        }
+
+        @Test
+        void register_existingJobNode_clearsJobNodeUrl() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITH_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(NODE_BODY))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.acknowledged").value(true));
+                                .andExpect(jsonPath("$.alreadyKnown").value(true));
+
+                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
+        }
+
+        @Test
+        void heartbeat_withJob_staleNodeExcludedFromJobUrls() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITH_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+
+                Thread.sleep(1600);
+
+                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
         }
 
         @Test
         void heartbeat_unknownNode_returns404() throws Exception {
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(NODE_BODY))
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
                                 .andExpect(status().isNotFound());
         }
 
@@ -167,7 +252,7 @@ class NodeControllerTest {
 
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(NODE_BODY))
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
                                 .andExpect(status().isOk());
 
                 Node after = nodeRegistry.findById(UUID.fromString(NODE_ID)).orElseThrow();
@@ -238,7 +323,7 @@ class NodeControllerTest {
 
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(NODE_BODY))
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
                                 .andExpect(status().isOk());
 
                 mockMvc.perform(get("/nodes"))

@@ -41,10 +41,16 @@ public class NodeController {
 
     @PutMapping("/heartbeat")
     public ResponseEntity<HeartbeatResponse> heartbeat(@Valid @RequestBody HeartbeatRequest dto) {
-        return nodeRegistry.touch(dto.nodeId(), dto.ip(), dto.port())
+        return nodeRegistry.touch(dto.nodeId(), dto.ip(), dto.port(), dto.hasJob())
                 .map(node -> {
-                    log.debug("Heartbeat: {} ({}:{})", dto.nodeId(), dto.ip(), dto.port());
-                    return ResponseEntity.ok(new HeartbeatResponse(true, dto.nodeId(), node.lastSeen()));
+                    log.debug("Heartbeat: {} ({}:{}) hasJob={}", dto.nodeId(), dto.ip(), dto.port(), dto.hasJob());
+                    List<String> jobNodeUrls = nodeRegistry.getJobNodeUrls();
+                    return ResponseEntity.ok(new HeartbeatResponse(
+                            true,
+                            dto.nodeId(),
+                            node.lastSeen(),
+                            jobNodeUrls
+                    ));
                 })
                 .orElseGet(() -> {
                     log.warn("Heartbeat from unknown node: {} ({}:{})", dto.nodeId(), dto.ip(), dto.port());
