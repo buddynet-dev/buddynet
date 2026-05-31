@@ -1,5 +1,5 @@
 // Jobs API — POST /jobs, GET /jobs/{id}
-import { apiGet, apiPost } from "./apiClient";
+import { apiGet, apiPost, BASE_URL } from "./apiClient";
 
 export async function createJob({ fileId, pipeline, chunkSizeBytes = 1048576 }) {
   const formData = new FormData();
@@ -15,6 +15,5 @@ export async function getJobProgress(jobId) {
 }
 
 export function getJobResultUrl(jobId) {
-  // TODO: return download URL for /jobs/{jobId}/result
-  return `/jobs/${jobId}/result`;
+  return `${BASE_URL}/jobs/${jobId}/result`;
 }

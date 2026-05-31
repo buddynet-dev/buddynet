@@ -81,4 +81,5 @@ export async function apiPut(path, body) {
   return handleResponse(response);
 }
 
-export default { apiGet, apiPost, apiPut, BASE_URL };
+export default { apiGet, apiPost, apiPut };
+export { BASE_URL };
