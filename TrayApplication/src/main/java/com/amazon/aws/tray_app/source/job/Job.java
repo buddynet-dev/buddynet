@@ -33,10 +33,6 @@ public class Job {
     public List<Task> tasks() { return tasks; }
     public JobStatus status() { return status; }
 
-    void setStatus(JobStatus status) {
-        this.status = status;
-    }
-
     public void markCompleted() {
         this.status = JobStatus.COMPLETED;
     }

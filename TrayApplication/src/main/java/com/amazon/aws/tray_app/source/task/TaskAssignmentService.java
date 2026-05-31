@@ -70,10 +70,6 @@ public class TaskAssignmentService {
         return Optional.of(toAssignmentResponse(activeJob, task));
     }
 
-    public synchronized boolean hasPendingTask() {
-        return !unassignedTasks.isEmpty();
-    }
-
     synchronized Optional<Task> releaseAssignedTask(UUID taskId, UUID workerId) {
         Iterator<Task> iterator = assignedTasks.iterator();
         while (iterator.hasNext()) {

@@ -7,6 +7,9 @@ import com.amazon.aws.tray_app.source.file.UploadedCsvFile;
 import com.amazon.aws.tray_app.source.query.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
+import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
 import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
@@ -72,8 +75,10 @@ public class JobService {
             return job;
 
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        } catch (IllegalArgumentException e) {
+            throw new UncheckedIOException("Failed to prepare CSV file", e);
+        } catch (InvalidSqlException | NonParallelizableException | SchemaValidationException e) {
+            throw new IllegalArgumentException("Invalid job query: " + e.getMessage(), e);
+        } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("Failed to create job: " + e.getMessage(), e);

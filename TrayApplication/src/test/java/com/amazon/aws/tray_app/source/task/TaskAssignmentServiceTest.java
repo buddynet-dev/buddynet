@@ -55,11 +55,6 @@ class TaskAssignmentServiceTest {
     }
 
     @Test
-    void hasPendingTask_returnsTrueWhenQueueHasUnassignedTasks() {
-        assertThat(taskAssignmentService.hasPendingTask()).isTrue();
-    }
-
-    @Test
     void completeTask_completesAssignedTask() {
         UUID workerId = UUID.randomUUID();
         Task task = assignTask(workerId);
@@ -138,7 +133,6 @@ class TaskAssignmentServiceTest {
         assertThat(emptyService.assignNextTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
         assertThat(emptyService.recordTaskResult(UUID.randomUUID(), UUID.randomUUID(), queryResult(1))).isFalse();
-        assertThat(emptyService.hasPendingTask()).isFalse();
         assertThat(emptyService.requeueTasksAssignedBefore(Instant.now())).isZero();
     }
 

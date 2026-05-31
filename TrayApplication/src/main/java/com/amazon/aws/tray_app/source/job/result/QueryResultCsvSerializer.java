@@ -1,7 +1,9 @@
 package com.amazon.aws.tray_app.source.job.result;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import org.springframework.stereotype.Component;
 
+@Component
 final class QueryResultCsvSerializer {
 
     String serialize(QueryResult result) {

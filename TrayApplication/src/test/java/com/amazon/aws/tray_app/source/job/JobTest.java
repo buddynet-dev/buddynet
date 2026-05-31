@@ -23,10 +23,10 @@ class JobTest {
     }
 
     @Test
-    void setStatus_updatesJobStatus() {
+    void markCompleted_updatesJobStatus() {
         Job job = jobWithTasks(task(0, 10));
 
-        job.setStatus(JobStatus.COMPLETED);
+        job.markCompleted();
 
         assertThat(job.status()).isEqualTo(JobStatus.COMPLETED);
     }

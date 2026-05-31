@@ -17,10 +17,12 @@ public class JobResultDownloadService {
     private final ResultMergeService resultMergeService;
     private final QueryResultCsvSerializer csvSerializer;
 
-    public JobResultDownloadService(JobService jobService, ResultMergeService resultMergeService) {
+    public JobResultDownloadService(JobService jobService,
+                                    ResultMergeService resultMergeService,
+                                    QueryResultCsvSerializer csvSerializer) {
         this.jobService = jobService;
         this.resultMergeService = resultMergeService;
-        this.csvSerializer = new QueryResultCsvSerializer();
+        this.csvSerializer = csvSerializer;
     }
 
     public Optional<JobResultDownload> prepareDownload(UUID jobId) {
