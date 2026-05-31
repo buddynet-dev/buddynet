@@ -4,23 +4,17 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
 /**
  * Handles the response from a fetch call, parsing JSON and throwing on error.
- * - 4xx: throws Error with body.message ?? response.statusText
+ * - 4xx: throws Error with body.message/detail/error ?? response.statusText
  * - 5xx: throws Error("Server error. Please try again.")
  * - Network errors (TypeError) propagate naturally to callers.
  */
 async function handleResponse(response) {
   if (response.ok) {
-    return response.json();
+    return parseResponseBody(response);
   }
 
   if (response.status >= 400 && response.status < 500) {
-    let body;
-    try {
-      body = await response.json();
-    } catch {
-      body = {};
-    }
-    throw new Error(body.message ?? response.statusText);
+    throw new Error(await errorMessage(response));
   }
 
   if (response.status >= 500) {
@@ -28,7 +22,49 @@ async function handleResponse(response) {
   }
 
   // Unexpected status — surface it
-  throw new Error(response.statusText);
+  throw new Error(await errorMessage(response));
+}
+
+async function parseResponseBody(response) {
+  if (response.status === 204) {
+    return null;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+
+  if (isJsonResponse(response)) {
+    return JSON.parse(text);
+  }
+
+  return text;
+}
+
+async function errorMessage(response) {
+  const text = await response.text();
+  if (text) {
+    const body = parseJson(text);
+    const message = body?.message ?? body?.detail ?? body?.error ?? text;
+    if (message) {
+      return message;
+    }
+  }
+
+  return response.statusText || `Request failed with status ${response.status}`;
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function isJsonResponse(response) {
+  return response.headers.get("content-type")?.includes("application/json");
 }
 
 /**

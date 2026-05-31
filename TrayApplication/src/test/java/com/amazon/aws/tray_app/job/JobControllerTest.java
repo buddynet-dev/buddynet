@@ -84,7 +84,7 @@ class JobControllerTest {
             "2,Bob,200.0\n";
 
     private static final String PIPELINE = "SELECT name, COUNT(*) AS cnt FROM data GROUP BY name";
-    private static final long CHUNK_SIZE = 1048576L;
+    private static final long CHUNK_SIZE = 67108864L;
 
     @BeforeEach
     void setUp() {
@@ -131,7 +131,8 @@ class JobControllerTest {
                 .param("fileId", secondFile.fileId().toString())
                 .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This node already has an active job"));
     }
 
     @Test
@@ -142,7 +143,8 @@ class JobControllerTest {
                 .param("fileId", file.fileId().toString())
                 .param("pipeline", PIPELINE)
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("CSV file has no data rows"));
 
         assertThat(jobService.hasRunningJob()).isFalse();
     }
@@ -196,7 +198,8 @@ class JobControllerTest {
         createJob();
 
         mockMvc.perform(get("/jobs/{jobId}/result", jobService.activeJob().jobId()))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Job result is not ready"));
     }
 
     @Test

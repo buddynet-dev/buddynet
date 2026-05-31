@@ -2,6 +2,15 @@
 import SectionCard from '../../SectionCard.jsx';
 import { useActiveNodes } from '../../../hooks/useActiveNodes.js';
 import { formatDate } from '../../../utils/formatDate.js';
+import '../../../css/sidebar/nodes/ActiveNodesTable.css';
+
+/**
+ * Shortens a UUID to its first 8 characters for display
+ */
+function shortId(uuid) {
+  if (!uuid) return '—';
+  return uuid.toString().substring(0, 8);
+}
 
 export default function ActiveNodesTable() {
   const { nodes, loading, error } = useActiveNodes();
@@ -30,8 +39,8 @@ export default function ActiveNodesTable() {
             </thead>
             <tbody>
               {nodes.map((node) => (
-                <tr key={node.nodeId}>
-                  <td>{node.nodeId}</td>
+                <tr key={node.nodeId} title={node.nodeId}>
+                  <td>{shortId(node.nodeId)}</td>
                   <td>{node.ip}</td>
                   <td>{node.port}</td>
                   <td>{formatDate(node.lastSeen)}</td>

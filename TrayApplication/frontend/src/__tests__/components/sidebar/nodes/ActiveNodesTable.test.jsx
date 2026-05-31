@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import ActiveNodesTable from '../../../../components/sidebar/nodes/ActiveNodesTable.jsx';
+import { formatDate } from '../../../../utils/formatDate.js';
 
 // Mocks must be hoisted before imports
 vi.mock('../../../../hooks/useActiveNodes.js');
@@ -159,10 +160,7 @@ describe('ActiveNodesTable - lastSeen Formatting', () => {
     mockHook({ nodes });
     render(<ActiveNodesTable />);
     
-    // formatDate utility is called with the timestamp
-    // Since formatDate is not fully implemented yet, it returns the raw timestamp
-    // The test verifies that the lastSeen value is passed through
-    expect(screen.getByText('2026-05-12T10:23:45.123Z')).toBeTruthy();
+    expect(screen.getByText(formatDate('2026-05-12T10:23:45.123Z'))).toBeTruthy();
   });
 
   test('displays "—" when lastSeen is null', () => {

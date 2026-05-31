@@ -51,12 +51,17 @@ public class JobController {
     }
 
     @ExceptionHandler(IllegalStateException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public void handleActiveJobConflict() {
+    public ResponseEntity<ErrorResponse> handleActiveJobConflict(IllegalStateException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(exception.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public void handleInvalidJobRequest() {
+    public ResponseEntity<ErrorResponse> handleInvalidJobRequest(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse(exception.getMessage()));
+    }
+
+    private record ErrorResponse(String message) {
     }
 }
