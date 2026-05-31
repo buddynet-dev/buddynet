@@ -200,6 +200,28 @@ class JobControllerTest {
     }
 
     @Test
+    void getJobProgress_whenJobExists_returnsTaskCounts() throws Exception {
+        createJob();
+        Job job = jobService.activeJob();
+
+        mockMvc.perform(get("/jobs/{jobId}", job.jobId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobId").value(job.jobId().toString()))
+                .andExpect(jsonPath("$.status").value("RUNNING"))
+                .andExpect(jsonPath("$.totalTasks").value(job.tasks().size()))
+                .andExpect(jsonPath("$.pending").value(job.tasks().size()))
+                .andExpect(jsonPath("$.assigned").value(0))
+                .andExpect(jsonPath("$.completed").value(0))
+                .andExpect(jsonPath("$.failed").value(0));
+    }
+
+    @Test
+    void getJobProgress_whenJobDoesNotExist_returns404() throws Exception {
+        mockMvc.perform(get("/jobs/{jobId}", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void downloadResult_whenJobIsCompleted_returnsCsvAttachment() throws Exception {
         createJob();
         completeOnlyTask();

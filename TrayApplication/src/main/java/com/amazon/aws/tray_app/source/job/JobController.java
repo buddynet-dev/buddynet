@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
-import java.util.UUID;
-
 @RestController
 @RequestMapping("/jobs")
 public class JobController {
@@ -32,6 +30,13 @@ public class JobController {
             @RequestParam("chunkSizeBytes") long chunkSizeBytes) {
         Job job = jobService.createJob(fileId, pipeline, chunkSizeBytes);
         return new CreateJobResponse(job.jobId());
+    }
+
+    @GetMapping("/{jobId}")
+    public ResponseEntity<JobProgressResponse> getJobProgress(@PathVariable UUID jobId) {
+        return jobService.progress(jobId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping(value = "/{jobId}/result", produces = "text/csv")

@@ -61,7 +61,7 @@ public class NodeController {
     @GetMapping
     public ResponseEntity<List<NodeResponse>> getActiveNodes() {
         List<NodeResponse> response = nodeRegistry.getActiveNodes().stream()
-                .map(node -> new NodeResponse(node.nodeId(), node.ip(), node.port()))
+                .map(node -> new NodeResponse(node.nodeId(), node.ip(), node.port(), node.lastSeen()))
                 .toList();
         return ResponseEntity.ok(response);
     }

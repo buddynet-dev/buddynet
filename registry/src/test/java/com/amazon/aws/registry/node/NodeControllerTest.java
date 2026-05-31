@@ -282,7 +282,7 @@ class NodeControllerTest {
         }
 
         @Test
-        void getActiveNodes_responseExcludesInternalFields() throws Exception {
+        void getActiveNodes_responseExcludesRegisteredAtAndIncludesLastSeen() throws Exception {
                 mockMvc.perform(put("/nodes/register")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(NODE_BODY))
@@ -291,7 +291,7 @@ class NodeControllerTest {
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$[0].registeredAt").doesNotExist())
-                                .andExpect(jsonPath("$[0].lastSeen").doesNotExist());
+                                .andExpect(jsonPath("$[0].lastSeen").exists());
         }
 
         @Test

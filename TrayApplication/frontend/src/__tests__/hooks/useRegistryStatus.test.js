@@ -23,8 +23,7 @@ test('initial state has status null, loading true, and error null', () => {
 test('successful fetch updates status and sets loading false', async () => {
   const mockStatus = {
     reachable: true,
-    url: 'http://registry-host:8761',
-    lastChecked: '2026-05-12T10:23:45.000Z',
+    registryUrl: 'http://registry-host:8761',
   };
 
   mockedGetRegistryStatus.mockResolvedValue(mockStatus);
@@ -56,14 +55,12 @@ test('failed fetch sets error and loading false', async () => {
 test('refetch updates status', async () => {
   const firstStatus = {
     reachable: false,
-    url: 'http://registry-host:8761',
-    lastChecked: '2026-05-12T10:00:00.000Z',
+    registryUrl: 'http://registry-host:8761',
   };
 
   const secondStatus = {
     reachable: true,
-    url: 'http://registry-host:8761',
-    lastChecked: '2026-05-12T10:01:00.000Z',
+    registryUrl: 'http://registry-host:8761',
   };
 
   mockedGetRegistryStatus.mockResolvedValueOnce(firstStatus);

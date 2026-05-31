@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.registration.client;
 
 import com.amazon.aws.tray_app.config.RegistryProperties;
+import com.amazon.aws.tray_app.registration.dto.ActiveNodeResponse;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatRequest;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.registration.dto.RegisterNodeRequest;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.Environment;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -21,6 +23,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -67,6 +70,14 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     public RegistryStatus getRegistryStatus() {
         return registryStatus.get();
+    }
+
+    public List<ActiveNodeResponse> getActiveNodes() {
+        List<ActiveNodeResponse> activeNodes = restClient.get()
+                .uri(baseUrl + "/nodes")
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        return activeNodes != null ? activeNodes : List.of();
     }
 
     @Override

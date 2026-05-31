@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.atLeastOnce;
@@ -104,6 +105,30 @@ class WorkerServiceTest {
 
         verify(taskAssignmentService, atLeastOnce()).assignNextTask(workerId);
         verify(claimTaskService, never()).claimTask(sourceUrl);
+    }
+
+    @Test
+    void status_initiallyReportsEnabledIdleWorker() {
+        WorkerStatus status = workerService.status();
+
+        assertThat(status.enabled()).isTrue();
+        assertThat(status.state()).isEqualTo("IDLE");
+        assertThat(status.currentTaskId()).isNull();
+        assertThat(status.currentSourceNode()).isNull();
+        assertThat(status.lastCompletedTaskId()).isNull();
+        assertThat(status.lastError()).isNull();
+    }
+
+    @Test
+    void drainAvailableWork_whenWorkerDisabled_doesNotClaimWork() {
+        workerService.setEnabled(false);
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+
+        workerService.drainAvailableWork();
+
+        assertThat(workerService.status().enabled()).isFalse();
+        verifyNoInteractions(claimTaskService);
+        verifyNoInteractions(taskAssignmentService);
     }
 
     private static TaskAssignmentResponse taskAssignment() {

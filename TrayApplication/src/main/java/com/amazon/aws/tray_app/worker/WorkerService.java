@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -35,6 +36,12 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     private final Queue<String> currentSourceUrls = new ArrayDeque<>();
     private final AtomicReference<List<String>> nextSourceUrls = new AtomicReference<>(List.of());
     private final Semaphore workSignal = new Semaphore(0);
+    private final AtomicBoolean enabled = new AtomicBoolean(true);
+    private final AtomicReference<String> state = new AtomicReference<>("IDLE");
+    private final AtomicReference<UUID> currentTaskId = new AtomicReference<>();
+    private final AtomicReference<String> currentSourceNode = new AtomicReference<>();
+    private final AtomicReference<UUID> lastCompletedTaskId = new AtomicReference<>();
+    private final AtomicReference<String> lastError = new AtomicReference<>();
     private final ClaimTaskService claimTaskService;
     private final TaskExecutionService taskExecutionService;
     private final TaskAssignmentService taskAssignmentService;
@@ -100,8 +107,32 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         nextSourceUrls.set(List.of());
     }
 
+    public WorkerStatus status() {
+        return new WorkerStatus(
+                enabled.get(),
+                state.get(),
+                currentTaskId.get(),
+                currentSourceNode.get(),
+                lastCompletedTaskId.get(),
+                lastError.get()
+        );
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled.set(enabled);
+        if (enabled) {
+            workSignal.release();
+        } else if (!isRunningTask()) {
+            state.set("IDLE");
+        }
+    }
+
     void drainAvailableWork() {
         while (!Thread.currentThread().isInterrupted()) {
+            if (!enabled.get()) {
+                return;
+            }
+
             if (jobService.hasRunningJob()) {
                 if (executeLocalTasksIfAvailable()) {
                     continue;
@@ -155,10 +186,15 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             try {
                 workSignal.acquire();
                 workSignal.drainPermits();
+                if (!enabled.get()) {
+                    continue;
+                }
                 drainAvailableWork();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (Exception e) {
+                state.set("ERROR");
+                lastError.set(e.getMessage());
                 log.error("Worker loop failed while processing available work", e);
             }
         }
@@ -181,13 +217,42 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     }
 
     private void executeAndReport(String sourceUrl, TaskAssignmentResponse task) {
-        QueryResult result = taskExecutionService.execute(task);
-        claimTaskService.reportTaskCompleted(sourceUrl, task, result);
+        startTask(task, sourceUrl);
+        try {
+            QueryResult result = taskExecutionService.execute(task);
+            claimTaskService.reportTaskCompleted(sourceUrl, task, result);
+            lastCompletedTaskId.set(task.taskId());
+        } finally {
+            finishTask();
+        }
     }
 
     private void executeAndCompleteLocalTask(TaskAssignmentResponse task) {
-        QueryResult result = taskExecutionService.execute(task);
-        taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);
+        startTask(task, "local");
+        try {
+            QueryResult result = taskExecutionService.execute(task);
+            taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);
+            lastCompletedTaskId.set(task.taskId());
+        } finally {
+            finishTask();
+        }
+    }
+
+    private void startTask(TaskAssignmentResponse task, String sourceNode) {
+        state.set("RUNNING");
+        currentTaskId.set(task.taskId());
+        currentSourceNode.set(sourceNode);
+        lastError.set(null);
+    }
+
+    private void finishTask() {
+        currentTaskId.set(null);
+        currentSourceNode.set(null);
+        state.set("IDLE");
+    }
+
+    private boolean isRunningTask() {
+        return currentTaskId.get() != null;
     }
 
 }

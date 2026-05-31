@@ -17,6 +17,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -86,5 +87,28 @@ public class JobService {
 
     public Job activeJob() {
         return activeJob;
+    }
+
+    public Optional<JobProgressResponse> progress(UUID jobId) {
+        Job job = activeJob;
+        if (job == null || !job.jobId().equals(jobId)) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new JobProgressResponse(
+                job.jobId(),
+                job.status(),
+                job.tasks().size(),
+                countTasks(job, "PENDING"),
+                countTasks(job, "ASSIGNED"),
+                countTasks(job, "COMPLETED"),
+                countTasks(job, "FAILED")
+        ));
+    }
+
+    private long countTasks(Job job, String status) {
+        return job.tasks().stream()
+                .filter(task -> task.status().name().equals(status))
+                .count();
     }
 }

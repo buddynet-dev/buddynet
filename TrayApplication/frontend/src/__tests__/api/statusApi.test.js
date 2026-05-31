@@ -14,6 +14,7 @@ test('getNodeStatus calls apiGet with /node/status and returns the resolved valu
     nodeId: 'node-abc123',
     ip: '192.168.1.42',
     port: 8080,
+    lifecycleState: 'REGISTERED',
     registeredAt: '2026-05-12T09:00:00.000Z',
   };
 
@@ -29,8 +30,7 @@ test('getNodeStatus calls apiGet with /node/status and returns the resolved valu
 test('getRegistryStatus calls apiGet with /registry/status and returns the resolved value', async () => {
   const mockResponse = {
     reachable: true,
-    url: 'http://registry-host:8761',
-    lastChecked: '2026-05-12T10:23:45.000Z',
+    registryUrl: 'http://registry-host:8761',
   };
 
   mockedApiGet.mockResolvedValue(mockResponse);
