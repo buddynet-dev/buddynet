@@ -8,24 +8,15 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Represents a distributed processing job. Mutable so that status can be
- * updated in place when all tasks complete or the job fails.
- *
- * Immutable fields (set at creation, never change):
- *   jobId, filePath, combineSql, tasks
- *
- * Mutable volatile field:
- *   status — transitions RUNNING → COMPLETED or FAILED
+ * Represents a distributed processing job and its lifecycle status.
  */
 public class Job {
 
-    // Immutable
     private final UUID jobId;
     private final Path filePath;
     private final String combineSql;
     private final List<Task> tasks;
 
-    // Mutable
     private volatile JobStatus status;
 
     public Job(UUID jobId, Path filePath, String combineSql, JobStatus status, List<Task> tasks) {
@@ -36,27 +27,17 @@ public class Job {
         this.tasks = Collections.unmodifiableList(tasks);
     }
 
-    // ── Getters ──────────────────────────────────────────────────────────────
-
     public UUID jobId() { return jobId; }
     public Path filePath() { return filePath; }
     public String combineSql() { return combineSql; }
     public List<Task> tasks() { return tasks; }
     public JobStatus status() { return status; }
 
-    // ── State transitions ─────────────────────────────────────────────────────
-
-    /**
-     * Called when all tasks have completed successfully.
-     */
-    public void complete() {
+    public void markCompleted() {
         this.status = JobStatus.COMPLETED;
     }
 
-    /**
-     * Called when the job cannot be completed (e.g. unrecoverable task failure).
-     */
-    public void fail() {
+    public void markFailed() {
         this.status = JobStatus.FAILED;
     }
 

@@ -6,23 +6,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents a unit of work within a Job. Mutable so that assignment state
- * can be updated in place by the timeout checker and HTTP request threads.
- *
- * Immutable fields (set at creation, never change):
- *   taskId, chunk, perChunkSql
- *
- * Mutable volatile fields (updated on claim, heartbeat, timeout, completion):
- *   status, assignedWorkerId, assignedAt
+ * Represents a unit of work within a Job.
  */
 public class Task {
 
-    // Immutable
     private final UUID taskId;
     private final Chunk chunk;
     private final String perChunkSql;
 
-    // Mutable — volatile for safe concurrent access across HTTP and timeout threads
     private volatile TaskStatus status;
     private volatile UUID assignedWorkerId;
     private volatile Instant assignedAt;
@@ -36,8 +27,6 @@ public class Task {
         this.assignedAt = null;
     }
 
-    // ── Getters ──────────────────────────────────────────────────────────────
-
     public UUID taskId() { return taskId; }
     public Chunk chunk() { return chunk; }
     public String perChunkSql() { return perChunkSql; }
@@ -45,48 +34,20 @@ public class Task {
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
 
-    // ── State transitions ─────────────────────────────────────────────────────
-
-    /**
-     * Called when a worker claims this task.
-     * Sets status=ASSIGNED, records the worker and the claim timestamp.
-     */
-    public synchronized void assign(UUID workerId) {
+    void markAssigned(UUID workerId, Instant assignedAt) {
         this.status = TaskStatus.ASSIGNED;
         this.assignedWorkerId = workerId;
-        this.assignedAt = Instant.now();
+        this.assignedAt = assignedAt;
     }
 
-    /**
-     * Called on each worker heartbeat to refresh the lease timestamp.
-     * Prevents the timeout checker from reclaiming an in-progress task.
-     */
-    public void refreshHeartbeat() {
-        this.assignedAt = Instant.now();
-    }
-
-    /**
-     * Called when a task times out (no heartbeat within the lease window).
-     * Resets the task back to PENDING so another worker can claim it.
-     */
-    public synchronized void reset() {
+    void markPending() {
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
     }
 
-    /**
-     * Called when the worker successfully completes the task.
-     */
-    public void complete() {
+    void markCompleted() {
         this.status = TaskStatus.COMPLETED;
-    }
-
-    /**
-     * Called when the worker reports failure or cannot complete the task.
-     */
-    public void fail() {
-        this.status = TaskStatus.FAILED;
     }
 
     @Override

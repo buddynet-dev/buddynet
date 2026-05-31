@@ -1,10 +1,14 @@
 package com.amazon.aws.tray_app.registration.client;
 
 import com.amazon.aws.tray_app.config.RegistryProperties;
-import com.amazon.aws.tray_app.registration.dto.NodeRequest;
+import com.amazon.aws.tray_app.registration.dto.HeartbeatRequest;
+import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
+import com.amazon.aws.tray_app.registration.dto.RegisterNodeRequest;
 import com.amazon.aws.tray_app.registration.dto.RegistryStatus;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.worker.WorkerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -30,6 +34,8 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
     private final UUID nodeId;
     private final String ip;
     private final String baseUrl;
+    private final JobService jobService;
+    private final WorkerService workerService;
 
     // Resolved at ApplicationReadyEvent time to handle server.port=0
     private volatile int port;
@@ -41,11 +47,15 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     public RegistryClient(RegistryProperties registryProperties,
                           NodeIdentityService nodeIdentityService,
-                          LocalIpResolver localIpResolver) {
+                          LocalIpResolver localIpResolver,
+                          JobService jobService,
+                          WorkerService workerService) {
         this.registryProperties = registryProperties;
         this.nodeId = nodeIdentityService.getNodeId();
         this.ip = localIpResolver.resolve();
         this.baseUrl = registryProperties.url().stripTrailing().replaceAll("/+$", "");
+        this.jobService = jobService;
+        this.workerService = workerService;
         this.restClient = buildRestClient();
         this.nodeStatus = new AtomicReference<>(new NodeStatus(nodeId, ip, 0, LifecycleState.IDLE, null));
         this.registryStatus = new AtomicReference<>(new RegistryStatus(false, baseUrl));
@@ -113,7 +123,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
         try {
             restClient.put()
                     .uri(baseUrl + "/nodes/register")
-                    .body(new NodeRequest(nodeId, ip, port))
+                    .body(new RegisterNodeRequest(nodeId, ip, port))
                     .retrieve()
                     .toBodilessEntity();
             Instant now = Instant.now();
@@ -128,16 +138,24 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     private void sendHeartbeat() {
         try {
-            restClient.put()
+            boolean hasRunningJob = jobService.hasRunningJob();
+
+            HeartbeatResponse response = restClient.put()
                     .uri(baseUrl + "/nodes/heartbeat")
-                    .body(new NodeRequest(nodeId, ip, port))
+                    .body(new HeartbeatRequest(nodeId, ip, port, hasRunningJob))
                     .retrieve()
-                    .toBodilessEntity();
-            Instant now = Instant.now();
+                    .body(HeartbeatResponse.class);
+            if (response != null) {
+                workerService.handleHeartbeat(response);
+                if (response.jobNodeUrls() != null && !response.jobNodeUrls().isEmpty()) {
+                    log.debug("Registry reports jobs available at {}", response.jobNodeUrls());
+                }
+            }
             nodeStatus.set(snapshot(LifecycleState.REGISTERED, nodeStatus.get().registeredAt()));
             registryStatus.set(new RegistryStatus(true, baseUrl));
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
+            workerService.clearPendingHeartbeatSources();
             nodeStatus.set(snapshot(LifecycleState.HEARTBEAT_FAILED, nodeStatus.get().registeredAt()));
             registryStatus.set(new RegistryStatus(false, baseUrl));
         }

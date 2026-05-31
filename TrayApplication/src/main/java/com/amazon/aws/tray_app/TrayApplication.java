@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.config.TrayProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -14,6 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.Scanner;
 
 @SpringBootApplication
+@EnableScheduling
 @EnableConfigurationProperties({TrayProperties.class, RegistryProperties.class})
 public class TrayApplication {
 

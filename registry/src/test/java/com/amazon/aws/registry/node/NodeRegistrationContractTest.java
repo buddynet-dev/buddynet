@@ -77,9 +77,11 @@ class NodeRegistrationContractTest {
 
         mockMvc.perform(put("/nodes/heartbeat")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(NODE_A_BODY))
+                        .content(heartbeatBody(NODE_A_ID, NODE_A_IP, NODE_A_PORT, false)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nodeId").value(NODE_A_ID));
+                .andExpect(jsonPath("$.nodeId").value(NODE_A_ID))
+                .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                .andExpect(jsonPath("$.jobNodeUrls").isArray());
     }
 
     // ── multi-node ───────────────────────────────────────────────────────────
@@ -118,5 +120,11 @@ class NodeRegistrationContractTest {
         return """
                 {"nodeId": "%s", "ip": "%s", "port": %d}
                 """.formatted(nodeId, ip, port);
+    }
+
+    private static String heartbeatBody(String nodeId, String ip, int port, boolean hasJob) {
+        return """
+                {"nodeId": "%s", "ip": "%s", "port": %d, "hasJob": %s}
+                """.formatted(nodeId, ip, port, hasJob);
     }
 }

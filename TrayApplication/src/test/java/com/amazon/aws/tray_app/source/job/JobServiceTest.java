@@ -1,0 +1,125 @@
+package com.amazon.aws.tray_app.source.job;
+
+import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
+import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
+import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
+import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
+import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.ResultMergeService;
+import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
+import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class JobServiceTest {
+
+    private UUID fileId;
+    private CsvChunkerService csvChunkerService;
+    private QueryPlannerService queryPlannerService;
+    private TaskAssignmentService taskAssignmentService;
+    private ApplicationEventPublisher eventPublisher;
+    private JobService jobService;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        LocalFileRegistry localFileRegistry = mock(LocalFileRegistry.class);
+        csvChunkerService = mock(CsvChunkerService.class);
+        queryPlannerService = mock(QueryPlannerService.class);
+        eventPublisher = mock(ApplicationEventPublisher.class);
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
+        jobService = new JobService(localFileRegistry, csvChunkerService,
+                queryPlannerService, taskAssignmentService, eventPublisher);
+
+        fileId = UUID.randomUUID();
+        Path filePath = Path.of("data.csv");
+        CsvSchema schema = new CsvSchema(List.of());
+        when(localFileRegistry.require(fileId))
+                .thenReturn(new RegisteredLocalFile(fileId, filePath, "data.csv", 20L, schema));
+        when(queryPlannerService.plan(any()))
+                .thenReturn(new PlanningResult("SELECT * FROM data", "SELECT * FROM partial_results"));
+        when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
+                .thenReturn(new ChunkingResult(new Chunk(0, 1), List.of(
+                        new Chunk(1, 10),
+                        new Chunk(10, 20)
+                )));
+    }
+
+    @Test
+    void createJob_createsActiveRunningJobAndStartsTaskAssignment() {
+        Job job = createJob();
+
+        assertThat(jobService.activeJob()).isSameAs(job);
+        assertThat(jobService.hasRunningJob()).isTrue();
+        assertThat(taskAssignmentService.assignNextTask(UUID.randomUUID())).isPresent();
+        verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
+    }
+
+    @Test
+    void createJob_whenActiveJobExists_rejectsSecondJob() {
+        createJob();
+
+        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data", 10L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("active job");
+    }
+
+    @Test
+    void createJob_whenCsvHasNoDataRows_rejectsJob() {
+        Path filePath = Path.of("data.csv");
+        when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
+                .thenReturn(new ChunkingResult(new Chunk(0, 1), List.of()));
+
+        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data", 10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no data rows");
+        assertThat(jobService.activeJob()).isNull();
+        assertThat(jobService.hasRunningJob()).isFalse();
+        assertThat(taskAssignmentService.assignNextTask(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void hasRunningJob_returnsFalseAfterAllAssignedTasksComplete() {
+        createJob();
+        UUID firstWorker = UUID.randomUUID();
+        UUID secondWorker = UUID.randomUUID();
+        TaskAssignmentResponse firstTask = taskAssignmentService.assignNextTask(firstWorker).orElseThrow();
+        TaskAssignmentResponse secondTask = taskAssignmentService.assignNextTask(secondWorker).orElseThrow();
+
+        assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
+        assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
+
+        assertThat(jobService.activeJob().status()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(jobService.hasRunningJob()).isFalse();
+        assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
+    }
+
+    private Job createJob() {
+        return jobService.createJob(fileId, "SELECT * FROM data", 10L);
+    }
+
+    private static QueryResult queryResult(int id) {
+        return new QueryResult(
+                List.of("id"),
+                List.of("INTEGER"),
+                List.of(List.of(id)));
+    }
+}

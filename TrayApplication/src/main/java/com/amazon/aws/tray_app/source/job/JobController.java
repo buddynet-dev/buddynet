@@ -1,8 +1,14 @@
 package com.amazon.aws.tray_app.source.job;
 
+import com.amazon.aws.tray_app.source.job.result.JobResultDownloadService;
+
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 import java.util.UUID;
 
@@ -11,9 +17,11 @@ import java.util.UUID;
 public class JobController {
 
     private final JobService jobService;
+    private final JobResultDownloadService jobResultDownloadService;
 
-    public JobController(JobService jobService) {
+    public JobController(JobService jobService, JobResultDownloadService jobResultDownloadService) {
         this.jobService = jobService;
+        this.jobResultDownloadService = jobResultDownloadService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -24,5 +32,26 @@ public class JobController {
             @RequestParam("chunkSizeBytes") long chunkSizeBytes) {
         Job job = jobService.createJob(fileId, pipeline, chunkSizeBytes);
         return new CreateJobResponse(job.jobId());
+    }
+
+    @GetMapping(value = "/{jobId}/result", produces = "text/csv")
+    public ResponseEntity<byte[]> downloadResult(@PathVariable UUID jobId) {
+        return jobResultDownloadService.prepareDownload(jobId)
+                .map(download -> ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType("text/csv"))
+                        .header(HttpHeaders.CONTENT_DISPOSITION,
+                                "attachment; filename=\"" + download.filename() + "\"")
+                        .body(download.content()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public void handleActiveJobConflict() {
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public void handleInvalidJobRequest() {
     }
 }

@@ -1,0 +1,129 @@
+package com.amazon.aws.tray_app.worker;
+
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
+import java.util.Optional;
+import java.util.List;
+import java.util.UUID;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+
+class ClaimTaskServiceTest {
+
+    private final UUID workerId = UUID.randomUUID();
+    private WireMockServer source;
+    private ClaimTaskService claimTaskService;
+
+    @BeforeEach
+    void setUp() {
+        source = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
+        source.start();
+        claimTaskService = new ClaimTaskService(workerId, RestClient.builder()
+                .requestFactory(new SimpleClientHttpRequestFactory())
+                .build());
+    }
+
+    @AfterEach
+    void tearDown() {
+        source.stop();
+    }
+
+    @Test
+    void claimTask_whenSourceReturnsTask_returnsTaskAssignment() {
+        TaskAssignmentResponse task = taskAssignment();
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(taskJson(task))));
+
+        Optional<TaskAssignmentResponse> assignment = claimTaskService.claimTask(source.baseUrl());
+
+        assertThat(assignment).isPresent();
+        assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
+    }
+
+    @Test
+    void claimTask_whenSourceHasNoTask_returnsEmpty() {
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
+                .willReturn(aResponse().withStatus(204)));
+
+        assertThat(claimTaskService.claimTask(source.baseUrl())).isEmpty();
+    }
+
+    @Test
+    void reportTaskCompleted_sendsWorkerIdToSource() {
+        TaskAssignmentResponse task = taskAssignment();
+        source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse().withStatus(200)));
+
+        claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult());
+
+        source.verify(postRequestedFor(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
+                .withQueryParam("workerId", equalTo(workerId.toString())));
+    }
+
+    @Test
+    void reportTaskCompleted_whenSourceRejects_doesNotThrow() {
+        TaskAssignmentResponse task = taskAssignment();
+        source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
+                .willReturn(aResponse().withStatus(404)));
+
+        assertThatNoException()
+                .isThrownBy(() -> claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult()));
+    }
+
+    private static TaskAssignmentResponse taskAssignment() {
+        return new TaskAssignmentResponse(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0,
+                10,
+                "SELECT * FROM input_table",
+                "data.csv");
+    }
+
+    private static QueryResult queryResult() {
+        return new QueryResult(
+                List.of("total_sales"),
+                List.of("BIGINT"),
+                List.of(List.of(30)));
+    }
+
+    private static String taskJson(TaskAssignmentResponse task) {
+        return """
+                {
+                  "taskId": "%s",
+                  "jobId": "%s",
+                  "startByte": %d,
+                  "endByte": %d,
+                  "perChunkSql": "%s",
+                  "filePath": "%s"
+                }
+                """.formatted(
+                task.taskId(),
+                task.jobId(),
+                task.startByte(),
+                task.endByte(),
+                task.perChunkSql(),
+                task.filePath());
+    }
+}

@@ -1,12 +1,17 @@
 package com.amazon.aws.tray_app.job;
 
-import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
-import com.amazon.aws.tray_app.source.task.Task;
-import com.amazon.aws.tray_app.source.task.TaskStatus;
+import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.task.Task;
+import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.TaskStatus;
 import com.amazon.aws.tray_app.tray.TrayManager;
+import com.amazon.aws.tray_app.worker.WorkerService;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,11 +30,17 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
@@ -46,6 +58,9 @@ class JobControllerTest {
     @MockitoBean
     private TrayManager trayManager;
 
+    @MockitoBean
+    private WorkerService workerService;
+
     @Autowired
     private WebApplicationContext wac;
 
@@ -54,6 +69,9 @@ class JobControllerTest {
 
     @Autowired
     private LocalFileRegistry localFileRegistry;
+
+    @Autowired
+    private TaskAssignmentService taskAssignmentService;
 
     private MockMvc mockMvc;
 
@@ -86,7 +104,7 @@ class JobControllerTest {
     }
 
     @Test
-    void createJob_storesJobInQueue() throws Exception {
+    void createJob_storesActiveJob() throws Exception {
         RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
 
         mockMvc.perform(multipart("/jobs")
@@ -95,7 +113,38 @@ class JobControllerTest {
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated());
 
-        assertThat(jobService.size()).isEqualTo(1);
+        assertThat(jobService.hasRunningJob()).isTrue();
+    }
+
+    @Test
+    void createJob_whenActiveJobExists_returns409() throws Exception {
+        RegisteredLocalFile firstFile = registerCsv("first.csv", CSV_CONTENT);
+        RegisteredLocalFile secondFile = registerCsv("second.csv", CSV_CONTENT);
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", firstFile.fileId().toString())
+                .param("pipeline", PIPELINE)
+                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", secondFile.fileId().toString())
+                .param("pipeline", PIPELINE)
+                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void createJob_whenCsvHasNoDataRows_returns400() throws Exception {
+        RegisteredLocalFile file = registerCsv("header-only.csv", "id,name,sales\n");
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE)
+                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .andExpect(status().isBadRequest());
+
+        assertThat(jobService.hasRunningJob()).isFalse();
     }
 
     @Test
@@ -113,7 +162,7 @@ class JobControllerTest {
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated());
 
-        Job job = jobService.peek();
+        Job job = jobService.activeJob();
         assertThat(job).isNotNull();
         assertThat(job.tasks()).isNotEmpty();
 
@@ -140,6 +189,72 @@ class JobControllerTest {
                 .param("fileId", file.fileId().toString())
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void downloadResult_whenJobIsRunning_returns409() throws Exception {
+        createJob();
+
+        mockMvc.perform(get("/jobs/{jobId}/result", jobService.activeJob().jobId()))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void downloadResult_whenJobIsCompleted_returnsCsvAttachment() throws Exception {
+        createJob();
+        completeOnlyTask();
+
+        Job job = jobService.activeJob();
+        assertThat(job.status()).isEqualTo(JobStatus.COMPLETED);
+
+        String csv = mockMvc.perform(get("/jobs/{jobId}/result", job.jobId()))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"job-" + job.jobId() + "-result.csv\""))
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(csv).contains("name,cnt");
+        assertThat(csv).contains("Alice,1");
+        assertThat(csv).contains("Bob,1");
+    }
+
+    @Test
+    void downloadResult_whenJobDoesNotExist_returns404() throws Exception {
+        mockMvc.perform(get("/jobs/{jobId}/result", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    private void createJob() throws Exception {
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE)
+                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .andExpect(status().isCreated());
+    }
+
+    private void completeOnlyTask() {
+        UUID workerId = UUID.randomUUID();
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+
+        boolean recorded = taskAssignmentService.recordTaskResult(
+                assignment.taskId(),
+                workerId,
+                new QueryResult(
+                        List.of("name", "cnt"),
+                        List.of("VARCHAR", "BIGINT"),
+                        List.of(
+                                List.<Object>of("Alice", 1L),
+                                List.<Object>of("Bob", 1L)
+                        )
+                )
+        );
+
+        assertThat(recorded).isTrue();
     }
 
     private RegisteredLocalFile registerCsv(String fileName, String content) throws Exception {

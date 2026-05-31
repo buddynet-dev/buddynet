@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.chunking;
 
+import com.amazon.aws.tray_app.source.file.CsvHeaderScanner;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -54,17 +55,7 @@ public class CsvChunkerService {
     }
 
     private long findHeaderEnd(FileChannel channel) throws IOException {
-        ByteBuffer buffer = ByteBuffer.allocate(1);
-        long position = 0;
-        while (true) {
-            buffer.clear();
-            channel.position(position);
-            int bytesRead = channel.read(buffer);
-            if (bytesRead == -1) throw new IllegalArgumentException("No newline found in file (invalid CSV header)");
-            buffer.flip();
-            if (buffer.get() == '\n') return position + 1;
-            position++;
-        }
+        return CsvHeaderScanner.findHeaderEnd(channel);
     }
 
     private long findNextNewline(FileChannel channel, long startPosition, long fileSize) throws IOException {
