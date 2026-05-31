@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -174,6 +175,28 @@ class TaskAssignmentServiceTest {
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
     }
 
+    @Test
+    void completeTask_whenMergeFails_marksJobFailed() {
+        Job failingJob = new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT missing_column FROM partial_results",
+                JobStatus.RUNNING, List.of(
+                new Task(UUID.randomUUID(), new Chunk(1, 10), "SELECT * FROM data"),
+                new Task(UUID.randomUUID(), new Chunk(10, 20), "SELECT * FROM data")
+        ));
+        taskAssignmentService.start(failingJob);
+
+        UUID firstWorker = UUID.randomUUID();
+        UUID secondWorker = UUID.randomUUID();
+        Task firstTask = assignTask(failingJob, firstWorker);
+        Task secondTask = assignTask(failingJob, secondWorker);
+
+        assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
+        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(
+                secondTask.taskId(), secondWorker, queryResult(2)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Failed to merge task results");
+        assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED);
+    }
+
     private List<TaskStatus> taskStatuses() {
         return job.tasks().stream()
                 .map(Task::status)
@@ -183,6 +206,14 @@ class TaskAssignmentServiceTest {
     private Task assignTask(UUID workerId) {
         TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
         return taskById(assignment.taskId());
+    }
+
+    private Task assignTask(Job sourceJob, UUID workerId) {
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+        return sourceJob.tasks().stream()
+                .filter(task -> task.taskId().equals(assignment.taskId()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private Task taskById(UUID taskId) {

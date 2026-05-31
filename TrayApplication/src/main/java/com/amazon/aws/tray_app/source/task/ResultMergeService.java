@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Stores completed task results and merges them with the job's combine SQL.
@@ -22,15 +23,21 @@ import java.util.UUID;
 @Service
 public class ResultMergeService implements DisposableBean {
 
+    private static final Pattern SAFE_COLUMN_TYPE = Pattern.compile(
+            "[A-Za-z][A-Za-z0-9_]*(?:\\s*\\(\\s*\\d+\\s*(?:,\\s*\\d+\\s*)?\\))?"
+    );
+
     private final Set<UUID> completedTaskIds = new HashSet<>();
     private Connection partialResultsConnection;
     private boolean partialResultsTableCreated;
+    private boolean mergeAttempted;
     private QueryResult mergedResult;
 
     public synchronized void start() {
         completedTaskIds.clear();
         closePartialResultsConnection();
         partialResultsTableCreated = false;
+        mergeAttempted = false;
         mergedResult = null;
     }
 
@@ -53,6 +60,11 @@ public class ResultMergeService implements DisposableBean {
     }
 
     public synchronized QueryResult merge(String combineSql) {
+        if (mergeAttempted) {
+            throw new IllegalStateException("Task results have already been merged");
+        }
+        mergeAttempted = true;
+
         if (!partialResultsTableCreated) {
             mergedResult = new QueryResult(List.of(), List.of(), List.of());
             return mergedResult;
@@ -101,10 +113,18 @@ public class ResultMergeService implements DisposableBean {
             }
             sql.append(quoteIdentifier(result.columns().get(i)))
                     .append(" ")
-                    .append(result.columnTypes().get(i));
+                    .append(columnTypeDdl(result.columnTypes().get(i)));
         }
         sql.append(")");
         return sql.toString();
+    }
+
+    private String columnTypeDdl(String columnType) {
+        if (columnType == null || !SAFE_COLUMN_TYPE.matcher(columnType).matches()) {
+            throw new IllegalArgumentException("Unsupported partial result column type: " + columnType);
+        }
+
+        return columnType;
     }
 
     private void insertPartialResult(QueryResult result) throws SQLException {

@@ -37,6 +37,10 @@ public class Job {
         this.status = JobStatus.COMPLETED;
     }
 
+    public void markFailed() {
+        this.status = JobStatus.FAILED;
+    }
+
     @Override
     public String toString() {
         return "Job{jobId=" + jobId +

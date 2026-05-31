@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ResultMergeServiceTest {
 
@@ -53,6 +54,31 @@ class ResultMergeServiceTest {
                 "SELECT SUM(total_sales) AS total_sales FROM partial_results");
         Number totalSales = (Number) merged.rows().getFirst().getFirst();
         assertThat(totalSales.intValue()).isEqualTo(20);
+    }
+
+    @Test
+    void merge_whenCalledTwiceWithoutStart_throws() {
+        resultMergeService.start();
+        resultMergeService.addPartialResult(UUID.randomUUID(), result(10));
+        resultMergeService.merge("SELECT SUM(total_sales) AS total_sales FROM partial_results");
+
+        assertThatThrownBy(() -> resultMergeService.merge(
+                "SELECT SUM(total_sales) AS total_sales FROM partial_results"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("already been merged");
+    }
+
+    @Test
+    void addPartialResult_whenColumnTypeIsUnsafe_throwsClearException() {
+        resultMergeService.start();
+        QueryResult result = new QueryResult(
+                List.of("total_sales"),
+                List.of("BIGINT); DROP TABLE partial_results; --"),
+                List.of(List.of(10)));
+
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unsupported partial result column type");
     }
 
     private QueryResult result(int totalSales) {

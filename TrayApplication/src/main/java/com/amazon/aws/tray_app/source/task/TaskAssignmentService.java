@@ -149,8 +149,13 @@ public class TaskAssignmentService {
         if (activeJob != null
                 && !activeJob.tasks().isEmpty()
                 && resultMergeService.partialResultCount() == activeJob.tasks().size()) {
-            resultMergeService.merge(activeJob.combineSql());
-            activeJob.markCompleted();
+            try {
+                resultMergeService.merge(activeJob.combineSql());
+                activeJob.markCompleted();
+            } catch (RuntimeException e) {
+                activeJob.markFailed();
+                throw e;
+            }
         }
     }
 

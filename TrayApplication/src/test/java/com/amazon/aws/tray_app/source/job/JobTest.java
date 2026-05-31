@@ -31,6 +31,15 @@ class JobTest {
         assertThat(job.status()).isEqualTo(JobStatus.COMPLETED);
     }
 
+    @Test
+    void markFailed_updatesJobStatus() {
+        Job job = jobWithTasks(task(0, 10));
+
+        job.markFailed();
+
+        assertThat(job.status()).isEqualTo(JobStatus.FAILED);
+    }
+
     private static Job jobWithTasks(Task... tasks) {
         return new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM data",
                 JobStatus.RUNNING, List.of(tasks));
