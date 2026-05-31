@@ -12,6 +12,7 @@ import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.TaskStatus;
 import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -99,16 +100,16 @@ public class JobService {
                 job.jobId(),
                 job.status(),
                 job.tasks().size(),
-                countTasks(job, "PENDING"),
-                countTasks(job, "ASSIGNED"),
-                countTasks(job, "COMPLETED"),
-                countTasks(job, "FAILED")
+                countTasks(job, TaskStatus.PENDING),
+                countTasks(job, TaskStatus.ASSIGNED),
+                countTasks(job, TaskStatus.COMPLETED),
+                countTasks(job, TaskStatus.FAILED)
         ));
     }
 
-    private long countTasks(Job job, String status) {
+    private long countTasks(Job job, TaskStatus status) {
         return job.tasks().stream()
-                .filter(task -> task.status().name().equals(status))
+                .filter(task -> task.status() == status)
                 .count();
     }
 }

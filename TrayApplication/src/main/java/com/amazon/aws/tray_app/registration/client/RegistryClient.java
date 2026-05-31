@@ -61,7 +61,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
         this.workerService = workerService;
         this.restClient = buildRestClient();
         this.nodeStatus = new AtomicReference<>(new NodeStatus(nodeId, ip, 0, LifecycleState.IDLE, null));
-        this.registryStatus = new AtomicReference<>(new RegistryStatus(false, baseUrl));
+        this.registryStatus = new AtomicReference<>(new RegistryStatus(false, baseUrl, null));
     }
 
     public NodeStatus getNodeStatus() {
@@ -139,11 +139,11 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
                     .toBodilessEntity();
             Instant now = Instant.now();
             nodeStatus.set(snapshot(LifecycleState.REGISTERED, now));
-            registryStatus.set(new RegistryStatus(true, baseUrl));
+            registryStatus.set(new RegistryStatus(true, baseUrl, now));
             log.info("Registered — {}:{} — id: {}", ip, port, shortId(nodeId));
         } catch (RestClientException e) {
             log.warn("Registration failed: {}", e.getMessage());
-            registryStatus.set(new RegistryStatus(false, baseUrl));
+            registryStatus.set(new RegistryStatus(false, baseUrl, Instant.now()));
         }
     }
 
@@ -162,13 +162,14 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
                     log.debug("Registry reports jobs available at {}", response.jobNodeUrls());
                 }
             }
+            Instant now = Instant.now();
             nodeStatus.set(snapshot(LifecycleState.REGISTERED, nodeStatus.get().registeredAt()));
-            registryStatus.set(new RegistryStatus(true, baseUrl));
+            registryStatus.set(new RegistryStatus(true, baseUrl, now));
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
             workerService.clearPendingHeartbeatSources();
             nodeStatus.set(snapshot(LifecycleState.HEARTBEAT_FAILED, nodeStatus.get().registeredAt()));
-            registryStatus.set(new RegistryStatus(false, baseUrl));
+            registryStatus.set(new RegistryStatus(false, baseUrl, Instant.now()));
         }
     }
 

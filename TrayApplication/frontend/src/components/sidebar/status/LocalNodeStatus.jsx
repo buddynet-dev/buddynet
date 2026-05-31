@@ -30,6 +30,6 @@ function formatLifecycleState(state) {
   if (!state) {
     return "-";
   }
-
-  return state.replaceAll("_", " ").toLowerCase();
+  var replaced = state.replaceAll("_", " ");
+  return replaced.charAt(0) + replaced.slice(1).toLowerCase();
 }

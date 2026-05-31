@@ -2,6 +2,7 @@
 
 import SectionCard from "../../SectionCard.jsx";
 import { useRegistryStatus } from "../../../hooks/useRegistryStatus.js";
+import { formatDate } from "../../../utils/formatDate.js";
 
 export default function RegistryStatus() {
   const { status, loading, error } = useRegistryStatus();
@@ -17,6 +18,9 @@ export default function RegistryStatus() {
             <strong>{status.reachable ? "Reachable" : "Unreachable"}</strong>
           </p>
           <p>URL: <strong>{status.registryUrl ?? "-"}</strong></p>
+          {status.lastChecked && (
+            <p>Last Checked: <strong>{formatDate(status.lastChecked)}</strong></p>
+          )}
         </>
       )}
 
@@ -24,3 +28,4 @@ export default function RegistryStatus() {
     </SectionCard>
   );
 }
+
