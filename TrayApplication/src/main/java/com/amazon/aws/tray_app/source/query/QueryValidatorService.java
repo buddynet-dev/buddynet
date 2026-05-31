@@ -255,7 +255,12 @@ public class QueryValidatorService {
     private void extractColumnsFromExpression(Expression expr, Set<String> columns) {
         if (expr == null) return;
         if (expr instanceof Column) {
-            columns.add(((Column) expr).getColumnName());
+            String columnName = ((Column) expr).getColumnName();
+            // Remove quotes if present to normalize column names
+            if (columnName.startsWith("\"") && columnName.endsWith("\"")) {
+                columnName = columnName.substring(1, columnName.length() - 1);
+            }
+            columns.add(columnName);
         } else if (expr instanceof Function) {
             Function func = (Function) expr;
             if (func.getParameters() != null) {
