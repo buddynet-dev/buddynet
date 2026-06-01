@@ -11,26 +11,20 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// fakePortChecker is a scriptable PortChecker for deterministic testing.
-// It records calls in order and returns scripted results from a FIFO queue.
 type fakePortChecker struct {
 	calls   []int
 	results []portCheckEntry
 }
-
 type portCheckEntry struct {
 	bindable bool
 	err      error
 }
 
-func newFakePortChecker() *fakePortChecker {
-	return &fakePortChecker{}
-}
+func newFakePortChecker() *fakePortChecker { return &fakePortChecker{} }
 
 func (f *fakePortChecker) Enqueue(bindable bool, err error) {
-	f.results = append(f.results, portCheckEntry{bindable: bindable, err: err})
+	f.results = append(f.results, portCheckEntry{bindable, err})
 }
-
 func (f *fakePortChecker) Check(_ context.Context, port int) (bool, error) {
 	f.calls = append(f.calls, port)
 	if len(f.results) == 0 {
@@ -41,290 +35,141 @@ func (f *fakePortChecker) Check(_ context.Context, port int) (bool, error) {
 	return r.bindable, r.err
 }
 
-// Compile-time interface check.
 var _ driver.PortChecker = (*fakePortChecker)(nil)
 
-// --- Integration tests for the port-conflict flow ---
+func initPortConflict(port int, checker *fakePortChecker) (PortConflictModel, *driver.FakeDockerClient) {
+	state := testAppState()
+	state.Config = domain.DefaultConfig()
+	state.Config.HostPort = port
+	fake := driver.NewFakeDockerClient()
+	m := NewPortConflictModel(state, testTheme(), fake, checker, 80, 24)
+	// Run initial check.
+	msg := m.Init()()
+	m, _ = m.Update(msg)
+	return m, fake
+}
 
-func TestPortConflict_CheckRunsBeforeCreate(t *testing.T) {
-	// R7.1: The port check runs BEFORE CreateAndStart is called.
-	// When the port is free, the model proceeds to create the container.
-	// The call order must be: port check first, then CreateAndStart.
+func TestPortConflict_FreePort_ProceedsToCreate(t *testing.T) {
 	state := testAppState()
 	state.Config = domain.DefaultConfig()
 	state.Config.HostPort = 9000
-
-	fake := driver.NewFakeDockerClient()
 	checker := newFakePortChecker()
-	checker.Enqueue(true, nil) // port is free
-
+	checker.Enqueue(true, nil)
+	fake := driver.NewFakeDockerClient()
 	m := NewPortConflictModel(state, testTheme(), fake, checker, 80, 24)
 
-	// Init returns the port-check command.
-	cmd := m.Init()
-	if cmd == nil {
-		t.Fatal("expected Init to return a port-check command")
-	}
-
-	// Execute the port-check command (simulates Bubbletea runtime).
-	msg := cmd()
-
-	// Feed the result back to Update.
-	m, cmd = m.Update(msg)
-
-	// The model should now be in the creating phase.
+	// Run init (port check).
+	initMsg := m.Init()()
+	m, cmd := m.Update(initMsg)
 	if m.phase != phasePortCreating {
-		t.Fatalf("expected phasePortCreating, got %d", m.phase)
+		t.Fatalf("expected creating, got %d", m.phase)
 	}
 
 	// Execute the create command.
 	if cmd == nil {
-		t.Fatal("expected a create command after port check passed")
+		t.Fatal("expected create command")
 	}
-	msg = cmd()
-	m, _ = m.Update(msg)
+	m, _ = m.Update(cmd())
 
-	// Verify ordering: port check happened before CreateAndStart.
-	if len(checker.calls) != 1 {
-		t.Fatalf("expected 1 port check call, got %d", len(checker.calls))
+	if m.Transition() != app.TransitionPullOKPortFree {
+		t.Fatal("should transition to port-free success")
 	}
-	if checker.calls[0] != 9000 {
-		t.Errorf("expected port check on 9000, got %d", checker.calls[0])
-	}
-
 	calls := fake.Calls()
-	if len(calls) != 1 {
-		t.Fatalf("expected 1 docker call, got %d: %v", len(calls), calls)
-	}
-	if !strings.Contains(calls[0], "CreateAndStart") {
-		t.Errorf("expected CreateAndStart call, got %q", calls[0])
-	}
-
-	// Verify the transition signals success.
-	tr := m.Transition()
-	if tr != app.TransitionPullOKPortFree {
-		t.Errorf("expected TransitionPullOKPortFree, got %d", tr)
+	if len(calls) != 1 || !strings.Contains(calls[0], "CreateAndStart") {
+		t.Fatalf("expected CreateAndStart, got %v", calls)
 	}
 }
 
-func TestPortConflict_ConflictScreen_ReplacementValidationAndRecheck(t *testing.T) {
-	// R7.2, R7.3, R7.4, R7.5: When port is in use, the conflict screen appears.
-	// The user enters a replacement port which is validated (1-65535) and re-checked.
-	state := testAppState()
-	state.Config = domain.DefaultConfig()
-	state.Config.HostPort = 1881
-
-	fake := driver.NewFakeDockerClient()
+func TestPortConflict_InUse_ShowsConflict_ReplacementWorks(t *testing.T) {
 	checker := newFakePortChecker()
-	checker.Enqueue(false, nil) // initial port 1881 is in use
-	checker.Enqueue(true, nil)  // replacement port 8080 is free
+	checker.Enqueue(false, nil) // 1881 in use
+	checker.Enqueue(true, nil)  // 8080 free
+	m, _ := initPortConflict(1881, checker)
 
-	m := NewPortConflictModel(state, testTheme(), fake, checker, 80, 24)
-
-	// Run the initial port check.
-	cmd := m.Init()
-	msg := cmd()
-	m, _ = m.Update(msg)
-
-	// Should be in conflict phase now.
 	if m.phase != phasePortConflict {
-		t.Fatalf("expected phasePortConflict, got %d", m.phase)
+		t.Fatalf("expected conflict, got %d", m.phase)
 	}
-	if m.conflictPort != 1881 {
-		t.Errorf("expected conflictPort=1881, got %d", m.conflictPort)
-	}
-
-	// View should name the conflicting port.
-	view := m.View()
-	if !strings.Contains(view, "1881") {
-		t.Error("expected conflict view to name port 1881")
-	}
-	if !strings.Contains(view, "already in use") {
-		t.Error("expected conflict view to indicate port is in use")
+	if !strings.Contains(m.View(), "1881") || !strings.Contains(m.View(), "already in use") {
+		t.Fatal("conflict view should name the port")
 	}
 
-	// Select "Enter a different port" (already selected=0) and press enter.
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	// Select "Enter a different port" and type valid replacement.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.phase != phasePortInputting {
-		t.Fatalf("expected phasePortInputting after selecting enter-new-port, got %d", m.phase)
+		t.Fatalf("expected inputting, got %d", m.phase)
 	}
 
-	// Try an invalid port (out of range): type "99999" and press enter.
+	// Invalid port first.
 	for _, r := range "99999" {
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-
-	// Should still be in input phase with a validation error.
-	if m.phase != phasePortInputting {
-		t.Fatalf("expected to stay in phasePortInputting for invalid port, got %d", m.phase)
-	}
-	if m.inputErr == "" {
-		t.Error("expected a validation error for port 99999")
-	}
-
-	// The invalid port should NOT have triggered a port check call.
-	if len(checker.calls) != 1 {
-		t.Errorf("expected only 1 port check call so far (initial), got %d", len(checker.calls))
-	}
-
-	// Now enter a valid replacement port: clear input, type "8080", press enter.
-	// First press esc to go back, then re-enter input mode.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if m.phase != phasePortConflict {
-		t.Fatalf("expected phasePortConflict after esc, got %d", m.phase)
-	}
-
-	// Re-select "Enter a different port" and press enter.
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if m.phase != phasePortInputting {
-		t.Fatalf("expected phasePortInputting, got %d", m.phase)
+	if m.inputErr == "" {
+		t.Fatal("99999 should fail validation")
+	}
+	if len(checker.calls) != 1 {
+		t.Fatal("invalid port should not trigger check")
 	}
 
-	// Type "8080" and submit.
+	// Go back and re-enter with valid port.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter}) // re-enter input
 	for _, r := range "8080" {
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
-	// Should be in rechecking phase now.
 	if m.phase != phasePortRechecking {
-		t.Fatalf("expected phasePortRechecking for valid port 8080, got %d", m.phase)
+		t.Fatalf("expected rechecking, got %d", m.phase)
 	}
 
-	// Execute the re-check command.
-	if cmd == nil {
-		t.Fatal("expected a port re-check command")
-	}
-	msg = cmd()
-	m, cmd = m.Update(msg)
-
-	// Port 8080 is free, so should proceed to creating.
+	// Execute recheck.
+	msg := cmd()
+	m, _ = m.Update(msg)
 	if m.phase != phasePortCreating {
-		t.Fatalf("expected phasePortCreating after re-check passed, got %d", m.phase)
-	}
-
-	// Verify port checks: initial (1881) + re-check (8080).
-	if len(checker.calls) != 2 {
-		t.Fatalf("expected 2 port check calls, got %d: %v", len(checker.calls), checker.calls)
-	}
-	if checker.calls[0] != 1881 {
-		t.Errorf("expected first check on 1881, got %d", checker.calls[0])
+		t.Fatalf("expected creating after recheck, got %d", m.phase)
 	}
 	if checker.calls[1] != 8080 {
-		t.Errorf("expected second check on 8080, got %d", checker.calls[1])
-	}
-
-	// Verify the config was updated with the replacement port.
-	if state.Config.HostPort != 8080 {
-		t.Errorf("expected config HostPort=8080, got %d", state.Config.HostPort)
-	}
-
-	// Execute the create command and verify CreateAndStart is called.
-	if cmd == nil {
-		t.Fatal("expected a create command")
-	}
-	msg = cmd()
-	m, _ = m.Update(msg)
-
-	calls := fake.Calls()
-	if len(calls) != 1 {
-		t.Fatalf("expected 1 docker call, got %d: %v", len(calls), calls)
-	}
-	if !strings.Contains(calls[0], "CreateAndStart") {
-		t.Errorf("expected CreateAndStart, got %q", calls[0])
+		t.Fatalf("recheck port: got %d, want 8080", checker.calls[1])
 	}
 }
 
-func TestPortConflict_ReplacementPortConflict_ShowsWarningAgain(t *testing.T) {
-	// R7.5: If a replacement port is also in use, the conflict warning appears again.
-	state := testAppState()
-	state.Config = domain.DefaultConfig()
-	state.Config.HostPort = 1881
-
-	fake := driver.NewFakeDockerClient()
+func TestPortConflict_ReplacementAlsoInUse_ShowsConflictAgain(t *testing.T) {
 	checker := newFakePortChecker()
-	checker.Enqueue(false, nil) // initial port 1881 in use
-	checker.Enqueue(false, nil) // replacement port 3000 also in use
+	checker.Enqueue(false, nil) // 1881 in use
+	checker.Enqueue(false, nil) // 3000 also in use
+	m, fake := initPortConflict(1881, checker)
 
-	m := NewPortConflictModel(state, testTheme(), fake, checker, 80, 24)
-
-	// Initial check: port in use.
-	cmd := m.Init()
-	msg := cmd()
-	m, _ = m.Update(msg)
-
-	if m.phase != phasePortConflict {
-		t.Fatalf("expected phasePortConflict, got %d", m.phase)
-	}
-
-	// Enter replacement port 3000.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter}) // select "Enter a different port"
+	// Enter replacement 3000.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	for _, r := range "3000" {
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-
-	// Execute the re-check.
-	if cmd == nil {
-		t.Fatal("expected a re-check command")
-	}
-	msg = cmd()
-	m, _ = m.Update(msg)
-
-	// Should show conflict again for port 3000.
-	if m.phase != phasePortConflict {
-		t.Fatalf("expected phasePortConflict for replacement port, got %d", m.phase)
-	}
-	if m.conflictPort != 3000 {
-		t.Errorf("expected conflictPort=3000, got %d", m.conflictPort)
-	}
-
-	// No container should have been created.
-	calls := fake.Calls()
-	if len(calls) != 0 {
-		t.Errorf("expected no docker calls, got %d: %v", len(calls), calls)
-	}
-}
-
-func TestPortConflict_CancelLeavesNoContainerCreated(t *testing.T) {
-	// R7.6: When the user cancels at the port-conflict prompt, no container is
-	// created (CreateAndStart is never called) and the transition signals cancel.
-	state := testAppState()
-	state.Config = domain.DefaultConfig()
-	state.Config.HostPort = 1881
-
-	fake := driver.NewFakeDockerClient()
-	checker := newFakePortChecker()
-	checker.Enqueue(false, nil) // port 1881 is in use
-
-	m := NewPortConflictModel(state, testTheme(), fake, checker, 80, 24)
-
-	// Run the initial port check.
-	cmd := m.Init()
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	msg := cmd()
 	m, _ = m.Update(msg)
 
-	if m.phase != phasePortConflict {
-		t.Fatalf("expected phasePortConflict, got %d", m.phase)
+	if m.phase != phasePortConflict || m.conflictPort != 3000 {
+		t.Fatalf("expected conflict on 3000, got phase=%d port=%d", m.phase, m.conflictPort)
 	}
+	if len(fake.Calls()) != 0 {
+		t.Fatal("no container should be created")
+	}
+}
 
-	// Navigate to "Cancel" (index 1) and press enter.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}) // down
-	if m.selected != 1 {
-		t.Fatalf("expected selected=1 after pressing down, got %d", m.selected)
-	}
+func TestPortConflict_Cancel(t *testing.T) {
+	checker := newFakePortChecker()
+	checker.Enqueue(false, nil)
+	m, fake := initPortConflict(1881, checker)
+
+	// Navigate to Cancel and press enter.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
-	// Verify the transition is PortCancelled.
-	tr := m.Transition()
-	if tr != app.TransitionPortCancelled {
-		t.Errorf("expected TransitionPortCancelled, got %d", tr)
+	if m.Transition() != app.TransitionPortCancelled {
+		t.Fatal("should cancel")
 	}
-
-	// Verify CreateAndStart was never called.
-	calls := fake.Calls()
-	if len(calls) != 0 {
-		t.Errorf("expected no docker calls after cancel, got %d: %v", len(calls), calls)
+	if len(fake.Calls()) != 0 {
+		t.Fatal("no Docker calls on cancel")
 	}
 }

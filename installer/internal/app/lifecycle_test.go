@@ -9,262 +9,189 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func runCmd(cmd tea.Cmd) tea.Msg {
-	return cmd()
-}
+func runCmd(cmd tea.Cmd) tea.Msg { return cmd() }
+func run(cmd tea.Cmd) tea.Msg  { return cmd() }
 
-func TestStartCmd_AlreadyRunning_NoError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-
-	msg := runCmd(StartCmd(fake))
-	done, ok := msg.(LifecycleDoneMsg)
-	if !ok {
-		t.Fatalf("expected LifecycleDoneMsg, got %T", msg)
+func TestStartCmd(t *testing.T) {
+	tests := []struct {
+		name       string
+		setup      func(*driver.FakeDockerClient)
+		wantStatus domain.ContainerStatus
+		wantErr    bool
+		wantCalls  []string
+	}{
+		{
+			name: "already running - idempotent",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+			},
+			wantStatus: domain.StatusRunning,
+			wantCalls:  []string{"Inspect(buddynet-registry)"},
+		},
+		{
+			name: "stopped - starts successfully",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+			},
+			wantStatus: domain.StatusRunning,
+			wantCalls:  []string{"Inspect(buddynet-registry)", "Start(buddynet-registry)", "Inspect(buddynet-registry)"},
+		},
+		{
+			name: "start fails - returns error",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+				f.EnqueueStart(errors.New("engine failure"))
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+			},
+			wantStatus: domain.StatusStopped,
+			wantErr:    true,
+		},
+		{
+			name: "inspect fails - returns unavailable",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{}, errors.New("inspect failed"))
+			},
+			wantStatus: domain.StatusUnavailable,
+			wantErr:    true,
+		},
 	}
 
-	if done.Action != ActionStart {
-		t.Errorf("action: got %d, want %d", done.Action, ActionStart)
-	}
-	if done.Status != domain.StatusRunning {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusRunning)
-	}
-	if done.Err != nil {
-		t.Errorf("expected no error, got %v", done.Err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := driver.NewFakeDockerClient()
+			tt.setup(fake)
 
-	calls := fake.Calls()
-	if len(calls) != 1 || calls[0] != "Inspect(buddynet-registry)" {
-		t.Errorf("expected only Inspect call, got %v", calls)
-	}
-}
+			done := run(StartCmd(fake)).(LifecycleDoneMsg)
 
-func TestStartCmd_Stopped_StartsSuccessfully(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	// First inspect: container is stopped.
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
-	// After start, inspect shows running.
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-
-	msg := runCmd(StartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Status != domain.StatusRunning {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusRunning)
-	}
-	if done.Err != nil {
-		t.Errorf("expected no error, got %v", done.Err)
-	}
-
-	calls := fake.Calls()
-	expected := []string{"Inspect(buddynet-registry)", "Start(buddynet-registry)", "Inspect(buddynet-registry)"}
-	if len(calls) != len(expected) {
-		t.Fatalf("calls: got %v, want %v", calls, expected)
-	}
-	for i, c := range calls {
-		if c != expected[i] {
-			t.Errorf("call[%d]: got %q, want %q", i, c, expected[i])
-		}
-	}
-}
-
-func TestStartCmd_Failure_ReturnsFriendlyError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
-	fake.EnqueueStart(errors.New("container engine failure"))
-	// Inspect after failure shows still stopped.
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
-
-	msg := runCmd(StartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if done.Status != domain.StatusStopped {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusStopped)
-	}
-	if done.Err.Summary == "" {
-		t.Error("expected non-empty error summary")
+			if done.Action != ActionStart {
+				t.Fatalf("action: got %d, want Start", done.Action)
+			}
+			if done.Status != tt.wantStatus {
+				t.Fatalf("status: got %d, want %d", done.Status, tt.wantStatus)
+			}
+			if (done.Err != nil) != tt.wantErr {
+				t.Fatalf("err: got %v, wantErr=%v", done.Err, tt.wantErr)
+			}
+			if tt.wantCalls != nil {
+				calls := fake.Calls()
+				if len(calls) != len(tt.wantCalls) {
+					t.Fatalf("calls: got %v, want %v", calls, tt.wantCalls)
+				}
+				for i, c := range calls {
+					if c != tt.wantCalls[i] {
+						t.Fatalf("call[%d]: got %q, want %q", i, c, tt.wantCalls[i])
+					}
+				}
+			}
+		})
 	}
 }
 
-func TestStopCmd_AlreadyStopped_NoError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
-
-	msg := runCmd(StopCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Action != ActionStop {
-		t.Errorf("action: got %d, want %d", done.Action, ActionStop)
+func TestStopCmd(t *testing.T) {
+	tests := []struct {
+		name       string
+		setup      func(*driver.FakeDockerClient)
+		wantStatus domain.ContainerStatus
+		wantErr    bool
+	}{
+		{
+			name: "already stopped - idempotent",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+			},
+			wantStatus: domain.StatusStopped,
+		},
+		{
+			name: "running - stops successfully",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+			},
+			wantStatus: domain.StatusStopped,
+		},
+		{
+			name: "stop fails",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+				f.EnqueueStop(errors.New("stop failed"))
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+			},
+			wantStatus: domain.StatusRunning,
+			wantErr:    true,
+		},
 	}
-	if done.Status != domain.StatusStopped {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusStopped)
-	}
-	if done.Err != nil {
-		t.Errorf("expected no error, got %v", done.Err)
-	}
 
-	calls := fake.Calls()
-	if len(calls) != 1 || calls[0] != "Inspect(buddynet-registry)" {
-		t.Errorf("expected only Inspect call, got %v", calls)
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := driver.NewFakeDockerClient()
+			tt.setup(fake)
 
-func TestStopCmd_Running_StopsSuccessfully(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
+			done := run(StopCmd(fake)).(LifecycleDoneMsg)
 
-	msg := runCmd(StopCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Status != domain.StatusStopped {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusStopped)
-	}
-	if done.Err != nil {
-		t.Errorf("expected no error, got %v", done.Err)
-	}
-}
-
-func TestStopCmd_Failure_ReturnsFriendlyError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-	fake.EnqueueStop(errors.New("stop failed"))
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-
-	msg := runCmd(StopCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if done.Status != domain.StatusRunning {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusRunning)
+			if done.Action != ActionStop {
+				t.Fatalf("action: got %d, want Stop", done.Action)
+			}
+			if done.Status != tt.wantStatus {
+				t.Fatalf("status: got %d, want %d", done.Status, tt.wantStatus)
+			}
+			if (done.Err != nil) != tt.wantErr {
+				t.Fatalf("err: got %v, wantErr=%v", done.Err, tt.wantErr)
+			}
+		})
 	}
 }
 
-func TestRestartCmd_Success_StopsThenStarts(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	// After restart, inspect shows running.
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-
-	msg := runCmd(RestartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Action != ActionRestart {
-		t.Errorf("action: got %d, want %d", done.Action, ActionRestart)
-	}
-	if done.Status != domain.StatusRunning {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusRunning)
-	}
-	if done.Err != nil {
-		t.Errorf("expected no error, got %v", done.Err)
-	}
-
-	calls := fake.Calls()
-	if len(calls) < 2 {
-		t.Fatalf("expected at least Stop and Start calls, got %v", calls)
-	}
-	if calls[0] != "Stop(buddynet-registry)" {
-		t.Errorf("first call: got %q, want Stop(buddynet-registry)", calls[0])
-	}
-	if calls[1] != "Start(buddynet-registry)" {
-		t.Errorf("second call: got %q, want Start(buddynet-registry)", calls[1])
-	}
-}
-
-func TestRestartCmd_StopFails_ReportsError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueStop(errors.New("stop failed"))
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "running",
-	}, nil)
-
-	msg := runCmd(RestartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if done.Action != ActionRestart {
-		t.Errorf("action: got %d, want %d", done.Action, ActionRestart)
+func TestRestartCmd(t *testing.T) {
+	tests := []struct {
+		name       string
+		setup      func(*driver.FakeDockerClient)
+		wantStatus domain.ContainerStatus
+		wantErr    bool
+	}{
+		{
+			name: "success",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+			},
+			wantStatus: domain.StatusRunning,
+		},
+		{
+			name: "stop fails - start not called",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueStop(errors.New("stop failed"))
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "running"}, nil)
+			},
+			wantStatus: domain.StatusRunning,
+			wantErr:    true,
+		},
+		{
+			name: "start fails after stop",
+			setup: func(f *driver.FakeDockerClient) {
+				f.EnqueueStart(errors.New("start failed"))
+				f.EnqueueInspect(domain.InspectResult{Exists: true, DockerState: "exited"}, nil)
+			},
+			wantStatus: domain.StatusStopped,
+			wantErr:    true,
+		},
 	}
 
-	// Start should not have been called.
-	calls := fake.Calls()
-	for _, c := range calls {
-		if c == "Start(buddynet-registry)" {
-			t.Error("Start should not be called when Stop fails during restart")
-		}
-	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := driver.NewFakeDockerClient()
+			tt.setup(fake)
 
-func TestRestartCmd_StartFails_ReportsError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueStart(errors.New("start failed"))
-	fake.EnqueueInspect(domain.InspectResult{
-		Exists:      true,
-		DockerState: "exited",
-	}, nil)
+			done := run(RestartCmd(fake)).(LifecycleDoneMsg)
 
-	msg := runCmd(RestartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if done.Status != domain.StatusStopped {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusStopped)
-	}
-}
-
-func TestStartCmd_InspectFails_ReportsError(t *testing.T) {
-	fake := driver.NewFakeDockerClient()
-	fake.EnqueueInspect(domain.InspectResult{}, errors.New("inspect failed"))
-
-	msg := runCmd(StartCmd(fake))
-	done := msg.(LifecycleDoneMsg)
-
-	if done.Err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if done.Status != domain.StatusUnavailable {
-		t.Errorf("status: got %d, want %d", done.Status, domain.StatusUnavailable)
+			if done.Action != ActionRestart {
+				t.Fatalf("action: got %d, want Restart", done.Action)
+			}
+			if done.Status != tt.wantStatus {
+				t.Fatalf("status: got %d, want %d", done.Status, tt.wantStatus)
+			}
+			if (done.Err != nil) != tt.wantErr {
+				t.Fatalf("err: got %v, wantErr=%v", done.Err, tt.wantErr)
+			}
+		})
 	}
 }

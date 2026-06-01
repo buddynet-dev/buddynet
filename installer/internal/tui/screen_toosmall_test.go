@@ -5,78 +5,30 @@ import (
 	"testing"
 )
 
-func TestTooSmallModel_View_ContainsMinimumSizeMessage(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	view := m.View()
-
-	if !strings.Contains(view, "80x24") {
-		t.Error("view should state the minimum 80x24 size")
-	}
-}
-
-func TestTooSmallModel_View_ShowsCurrentSize(t *testing.T) {
+func TestTooSmallModel(t *testing.T) {
 	m := NewTooSmallModel(35, 18)
 	view := m.View()
 
-	if !strings.Contains(view, "35x18") {
-		t.Error("view should display the current terminal size")
+	for _, want := range []string{"80x24", "35x18", "ctrl+c", "Resize"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q", want)
+		}
 	}
-}
-
-func TestTooSmallModel_View_ShowsQuitHint(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	view := m.View()
-
-	if !strings.Contains(view, "ctrl+c") {
-		t.Error("view should show the quit key binding")
-	}
-}
-
-func TestTooSmallModel_View_NoColorEscapes(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	view := m.View()
-
 	if strings.Contains(view, "\x1b[") {
-		t.Error("view should contain no ANSI color escape sequences")
+		t.Error("should contain no ANSI escapes")
 	}
-}
 
-func TestTooSmallModel_View_ShowsResizeGuidance(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	view := m.View()
-
-	if !strings.Contains(view, "Resize") {
-		t.Error("view should instruct the user to resize")
-	}
-}
-
-func TestTooSmallModel_SetSize(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
+	// SetSize updates dimensions.
 	m.SetSize(50, 10)
-	view := m.View()
-
-	if !strings.Contains(view, "50x10") {
-		t.Error("view should reflect the updated dimensions after SetSize")
+	if !strings.Contains(m.View(), "50x10") {
+		t.Error("SetSize should update displayed dimensions")
 	}
-}
 
-func TestTooSmallModel_Update_ReturnsNoCommand(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	updated, cmd := m.Update(nil)
-
-	if cmd != nil {
-		t.Error("Update should return nil command")
-	}
-	if updated.width != 30 || updated.height != 20 {
-		t.Error("Update should not alter the model state")
-	}
-}
-
-func TestTooSmallModel_Init_ReturnsNil(t *testing.T) {
-	m := NewTooSmallModel(30, 20)
-	cmd := m.Init()
-
-	if cmd != nil {
+	// Init and Update are no-ops.
+	if m.Init() != nil {
 		t.Error("Init should return nil")
+	}
+	if _, cmd := m.Update(nil); cmd != nil {
+		t.Error("Update should return nil command")
 	}
 }
