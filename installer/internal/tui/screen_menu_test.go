@@ -22,9 +22,10 @@ func newTestMenuModel() (MenuModel, *app.AppState, *driver.FakeDockerClient) {
 }
 
 func TestMenu_ShowsAllRequiredItems(t *testing.T) {
-	// R8.1: management menu with Start, Stop, Restart, Connected Nodes,
+	// R8.1: management menu with Start, Stop, Restart,
 	// View Logs, Update, Change Settings, Uninstall, Quit.
-	expected := []string{"Start", "Stop", "Restart", "Connected Nodes", "View Logs", "Update", "Change Settings", "Uninstall", "Quit"}
+	// Connected Nodes is now embedded in the menu view, not a separate item.
+	expected := []string{"Start", "Stop", "Restart", "View Logs", "Update", "Change Settings", "Uninstall", "Quit"}
 	for i, label := range expected {
 		if menuItems[i].label != label {
 			t.Errorf("menuItems[%d].label = %q, want %q", i, menuItems[i].label, label)
@@ -185,25 +186,10 @@ func TestMenu_EnterOnRestart_EmitsLifecycleRequest(t *testing.T) {
 	}
 }
 
-func TestMenu_EnterOnNodes_EmitsTransition(t *testing.T) {
-	m, _, _ := newTestMenuModel()
-	m.loading = false
-	m.cursor = 3 // Connected Nodes
-
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	transition, ok := extractTransition(cmd)
-	if !ok {
-		t.Fatal("expected a screen transition command for Connected Nodes")
-	}
-	if transition != app.TransitionOpenNodes {
-		t.Errorf("expected TransitionOpenNodes, got %d", transition)
-	}
-}
-
 func TestMenu_EnterOnLogs_EmitsTransition(t *testing.T) {
 	m, _, _ := newTestMenuModel()
 	m.loading = false
-	m.cursor = 4 // View Logs
+	m.cursor = 3 // View Logs
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	transition, ok := extractTransition(cmd)
@@ -218,7 +204,7 @@ func TestMenu_EnterOnLogs_EmitsTransition(t *testing.T) {
 func TestMenu_EnterOnUpdate_EmitsTransition(t *testing.T) {
 	m, _, _ := newTestMenuModel()
 	m.loading = false
-	m.cursor = 5 // Update
+	m.cursor = 4 // Update
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	transition, ok := extractTransition(cmd)
@@ -233,7 +219,7 @@ func TestMenu_EnterOnUpdate_EmitsTransition(t *testing.T) {
 func TestMenu_EnterOnChangeSettings_EmitsTransition(t *testing.T) {
 	m, _, _ := newTestMenuModel()
 	m.loading = false
-	m.cursor = 6 // Change Settings
+	m.cursor = 5 // Change Settings
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	transition, ok := extractTransition(cmd)
@@ -248,7 +234,7 @@ func TestMenu_EnterOnChangeSettings_EmitsTransition(t *testing.T) {
 func TestMenu_EnterOnUninstall_EmitsTransition(t *testing.T) {
 	m, _, _ := newTestMenuModel()
 	m.loading = false
-	m.cursor = 7 // Uninstall
+	m.cursor = 6 // Uninstall
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	transition, ok := extractTransition(cmd)
@@ -263,7 +249,7 @@ func TestMenu_EnterOnUninstall_EmitsTransition(t *testing.T) {
 func TestMenu_EnterOnQuit_Quits(t *testing.T) {
 	m, _, _ := newTestMenuModel()
 	m.loading = false
-	m.cursor = 8 // Quit
+	m.cursor = 7 // Quit
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {

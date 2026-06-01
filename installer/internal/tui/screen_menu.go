@@ -13,6 +13,8 @@ import (
 	"buddynet.dev/installer/internal/driver"
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 const (
@@ -23,6 +25,12 @@ const (
 	// lifecycleResultDisplayDuration is how long the lifecycle result message
 	// stays visible before the menu returns to normal.
 	lifecycleResultDisplayDuration = 3 * time.Second
+
+	// Node dashboard constants (embedded in menu).
+	menuNodeRefreshInterval = 2 * time.Second
+	menuNodeFetchTimeout    = 3 * time.Second
+	menuNodeHeartbeatFrames = 4 // ticks the heart stays coral after refresh
+	menuNodeDimFrames       = 3 // ticks a disappeared node stays dimmed
 )
 
 // menuAction identifies a management menu action.
@@ -32,7 +40,6 @@ const (
 	menuActionStart menuAction = iota
 	menuActionStop
 	menuActionRestart
-	menuActionNodes
 	menuActionLogs
 	menuActionUpdate
 	menuActionChangeSettings
@@ -52,12 +59,19 @@ var menuItems = []menuEntry{
 	{menuActionStart, "Start", "Start the registry container"},
 	{menuActionStop, "Stop", "Stop the running container"},
 	{menuActionRestart, "Restart", "Stop and restart the container"},
-	{menuActionNodes, "Connected Nodes", "Live dashboard of connected nodes"},
 	{menuActionLogs, "View Logs", "Show recent container output"},
 	{menuActionUpdate, "Update", "Pull a newer image and recreate"},
 	{menuActionChangeSettings, "Change Settings", "Edit port, image tag, and other options"},
 	{menuActionUninstall, "Uninstall", "Remove the container and optionally the image"},
 	{menuActionQuit, "Quit", "Exit the installer"},
+}
+
+// menuDisplayNode holds a node plus its visual state for the embedded dashboard.
+type menuDisplayNode struct {
+	info          nodeInfo
+	heartbeatTick int
+	dimming       bool
+	dimTick       int
 }
 
 // Messages for the menu screen.
@@ -69,14 +83,17 @@ type menuInspectResultMsg struct {
 
 type menuRefreshTickMsg struct{}
 
-// menuNodeCountMsg carries the result of a background node count fetch.
-type menuNodeCountMsg struct {
-	count int
+// menuNodeFetchResultMsg carries the full node list from the registry.
+type menuNodeFetchResultMsg struct {
+	nodes []nodeInfo
 	err   error
 }
 
-// menuNodeCountTickMsg triggers the next node count refresh.
-type menuNodeCountTickMsg struct{}
+// menuNodeRefreshTickMsg triggers the next node list fetch.
+type menuNodeRefreshTickMsg struct{}
+
+// menuNodeAnimTickMsg drives heartbeat and wave animations.
+type menuNodeAnimTickMsg struct{}
 
 // menuLifecycleRequestMsg signals that a lifecycle action was selected.
 type menuLifecycleRequestMsg struct {
@@ -109,9 +126,12 @@ type MenuModel struct {
 	imageRef string
 	errMsg   string
 
-	// Node count from background refresh.
-	nodeCount    int
-	nodeCountErr bool
+	// Embedded node dashboard state.
+	liveNodes     []menuDisplayNode
+	nodeCount     int
+	nodeErrMsg    string
+	nodeWaveFrame int
+	nodeLoading   bool
 
 	// Lifecycle action state.
 	lifecycleActive  bool   // true while a lifecycle action is in progress
@@ -130,15 +150,16 @@ func NewMenuModel(state *app.AppState, theme Theme, docker driver.DockerClient, 
 	}
 
 	return MenuModel{
-		state:   state,
-		theme:   theme,
-		docker:  docker,
-		spin:    s,
-		width:   width,
-		height:  height,
-		cursor:  0,
-		loading: true,
-		status:  state.Status,
+		state:       state,
+		theme:       theme,
+		docker:      docker,
+		spin:        s,
+		width:       width,
+		height:      height,
+		cursor:      0,
+		loading:     true,
+		nodeLoading: true,
+		status:      state.Status,
 	}
 }
 
@@ -149,7 +170,7 @@ func (m *MenuModel) SetSize(w, h int) {
 }
 
 func (m MenuModel) Init() tea.Cmd {
-	return tea.Batch(m.spin.Tick, m.inspectCmd(), m.fetchNodeCountCmd())
+	return tea.Batch(m.spin.Tick, m.inspectCmd(), m.fetchNodesCmd(), m.nodeAnimTickCmd())
 }
 
 func (m MenuModel) Update(msg tea.Msg) (MenuModel, tea.Cmd) {
@@ -196,23 +217,31 @@ func (m MenuModel) Update(msg tea.Msg) (MenuModel, tea.Cmd) {
 		m.refreshing = true
 		return m, m.inspectCmd()
 
-	case menuNodeCountMsg:
+	case menuNodeFetchResultMsg:
+		m.nodeLoading = false
 		if msg.err != nil {
-			m.nodeCountErr = true
-		} else {
-			m.nodeCount = msg.count
-			m.nodeCountErr = false
+			m.nodeErrMsg = friendlyNodesError(msg.err)
+			m.nodeCount = 0
+			return m, m.scheduleNodeRefresh()
 		}
-		return m, m.scheduleNodeCountRefresh()
+		m.nodeErrMsg = ""
+		m.reconcileMenuNodes(msg.nodes)
+		m.nodeCount = len(msg.nodes)
+		return m, m.scheduleNodeRefresh()
 
-	case menuNodeCountTickMsg:
+	case menuNodeRefreshTickMsg:
 		if m.status == domain.StatusRunning {
-			return m, m.fetchNodeCountCmd()
+			return m, m.fetchNodesCmd()
 		}
-		// Not running: reset count and schedule next check.
+		// Not running: clear nodes.
+		m.liveNodes = nil
 		m.nodeCount = 0
-		m.nodeCountErr = false
-		return m, m.scheduleNodeCountRefresh()
+		m.nodeErrMsg = ""
+		return m, m.scheduleNodeRefresh()
+
+	case menuNodeAnimTickMsg:
+		m.tickMenuNodeAnimations()
+		return m, m.nodeAnimTickCmd()
 
 	case menuLifecycleRequestMsg:
 		return m.handleLifecycleRequest(msg)
@@ -285,7 +314,11 @@ func (m MenuModel) View() string {
 		return b.String()
 	}
 
-	// Wave separator between status and menu.
+	// Live node dashboard — front and center.
+	b.WriteString(m.renderNodeDashboard())
+	b.WriteByte('\n')
+
+	// Wave separator between dashboard and menu.
 	sepWidth := m.menuWidth() - 4
 	if sepWidth < 20 {
 		sepWidth = 20
@@ -346,11 +379,6 @@ func (m MenuModel) renderStatus() string {
 		}
 		if imgRef != "" {
 			b.WriteString(fmt.Sprintf("  Image:   %s\n", imgRef))
-		}
-
-		// Node count (only shown when container is running).
-		if m.status == domain.StatusRunning && !m.nodeCountErr {
-			b.WriteString(fmt.Sprintf("  Nodes:   %d connected\n", m.nodeCount))
 		}
 	}
 
@@ -495,52 +523,244 @@ func (m MenuModel) scheduleRefresh() tea.Cmd {
 	})
 }
 
-// fetchNodeCountCmd performs an HTTP GET to the registry's /nodes endpoint
-// and returns the count of connected nodes.
-func (m MenuModel) fetchNodeCountCmd() tea.Cmd {
-	addr := m.state.Config.RegistryAddress
-	if addr == "" {
-		addr = "localhost"
-	}
+// fetchNodesCmd performs an HTTP GET to the registry's /nodes endpoint
+// and returns the full node list for the embedded dashboard.
+func (m MenuModel) fetchNodesCmd() tea.Cmd {
 	port := m.state.Config.HostPort
 	if port == 0 {
 		port = 1881
 	}
-	url := fmt.Sprintf("http://%s:%d/nodes", addr, port)
+	url := fmt.Sprintf("http://localhost:%d/nodes", port)
 
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), menuNodeFetchTimeout)
 		defer cancel()
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
-			return menuNodeCountMsg{err: err}
+			return menuNodeFetchResultMsg{err: err}
 		}
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			return menuNodeCountMsg{err: err}
+			return menuNodeFetchResultMsg{err: err}
 		}
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
-			return menuNodeCountMsg{err: fmt.Errorf("status %d", resp.StatusCode)}
+			return menuNodeFetchResultMsg{err: fmt.Errorf("registry returned status %d", resp.StatusCode)}
 		}
 
-		var nodes []struct{}
+		var nodes []nodeInfo
 		if err := json.NewDecoder(resp.Body).Decode(&nodes); err != nil {
-			return menuNodeCountMsg{err: err}
+			return menuNodeFetchResultMsg{err: fmt.Errorf("failed to parse node list: %w", err)}
 		}
 
-		return menuNodeCountMsg{count: len(nodes)}
+		return menuNodeFetchResultMsg{nodes: nodes}
 	}
 }
 
-// scheduleNodeCountRefresh schedules the next node count fetch.
-func (m MenuModel) scheduleNodeCountRefresh() tea.Cmd {
-	return tea.Tick(nodesRefreshInterval, func(_ time.Time) tea.Msg {
-		return menuNodeCountTickMsg{}
+// scheduleNodeRefresh schedules the next node list fetch.
+func (m MenuModel) scheduleNodeRefresh() tea.Cmd {
+	return tea.Tick(menuNodeRefreshInterval, func(_ time.Time) tea.Msg {
+		return menuNodeRefreshTickMsg{}
 	})
+}
+
+// nodeAnimTickCmd schedules the next animation tick for heartbeat/wave.
+func (m MenuModel) nodeAnimTickCmd() tea.Cmd {
+	return tea.Tick(500*time.Millisecond, func(_ time.Time) tea.Msg {
+		return menuNodeAnimTickMsg{}
+	})
+}
+
+// reconcileMenuNodes updates the embedded node list based on the latest fetch.
+func (m *MenuModel) reconcileMenuNodes(fetched []nodeInfo) {
+	fetchedMap := make(map[string]nodeInfo, len(fetched))
+	for _, n := range fetched {
+		fetchedMap[n.NodeID] = n
+	}
+
+	var updated []menuDisplayNode
+	for i := range m.liveNodes {
+		dn := m.liveNodes[i]
+		if _, exists := fetchedMap[dn.info.NodeID]; exists {
+			dn.info = fetchedMap[dn.info.NodeID]
+			dn.heartbeatTick = menuNodeHeartbeatFrames
+			dn.dimming = false
+			dn.dimTick = 0
+			updated = append(updated, dn)
+			delete(fetchedMap, dn.info.NodeID)
+		} else if !dn.dimming {
+			dn.dimming = true
+			dn.dimTick = menuNodeDimFrames
+			dn.heartbeatTick = 0
+			updated = append(updated, dn)
+		} else {
+			updated = append(updated, dn)
+		}
+	}
+
+	for _, n := range fetched {
+		if _, stillNew := fetchedMap[n.NodeID]; stillNew {
+			updated = append(updated, menuDisplayNode{
+				info:          n,
+				heartbeatTick: menuNodeHeartbeatFrames,
+			})
+		}
+	}
+
+	m.liveNodes = updated
+}
+
+// tickMenuNodeAnimations decrements animation counters and advances the wave frame.
+func (m *MenuModel) tickMenuNodeAnimations() {
+	m.nodeWaveFrame++
+
+	for i := range m.liveNodes {
+		if m.liveNodes[i].heartbeatTick > 0 {
+			m.liveNodes[i].heartbeatTick--
+		}
+		if m.liveNodes[i].dimming && m.liveNodes[i].dimTick > 0 {
+			m.liveNodes[i].dimTick--
+		}
+	}
+}
+
+// visibleMenuNodes returns nodes that are active or still dimming.
+func (m MenuModel) visibleMenuNodes() []menuDisplayNode {
+	var visible []menuDisplayNode
+	for _, dn := range m.liveNodes {
+		if dn.dimming && dn.dimTick <= 0 {
+			continue
+		}
+		visible = append(visible, dn)
+	}
+	return visible
+}
+
+// renderNodeDashboard renders the live node table embedded in the menu.
+func (m MenuModel) renderNodeDashboard() string {
+	var b strings.Builder
+
+	// Section header with node count and refresh indicator.
+	header := fmt.Sprintf("  Connected Nodes (%d)", m.nodeCount)
+	if m.status == domain.StatusRunning {
+		b.WriteString(m.theme.Title.Render(header))
+		b.WriteString("  ")
+		// Spinning refresh indicator.
+		b.WriteString(m.theme.KeyHint.Render(m.nodeRefreshIndicator()))
+	} else {
+		b.WriteString(m.theme.KeyHint.Render(header))
+	}
+	b.WriteByte('\n')
+
+	// If container is not running, show a note and return.
+	if m.status != domain.StatusRunning {
+		b.WriteString("  ")
+		b.WriteString(m.theme.KeyHint.Render("Start the registry to see connected nodes."))
+		b.WriteByte('\n')
+		return b.String()
+	}
+
+	// Loading state.
+	if m.nodeLoading {
+		b.WriteString("  ")
+		b.WriteString(m.theme.KeyHint.Render("Fetching nodes..."))
+		b.WriteByte('\n')
+		return b.String()
+	}
+
+	// Error state.
+	if m.nodeErrMsg != "" {
+		b.WriteString("  ")
+		b.WriteString(m.theme.Error.Render(m.nodeErrMsg))
+		b.WriteByte('\n')
+		return b.String()
+	}
+
+	// Get visible nodes (active + dimming).
+	visible := m.visibleMenuNodes()
+
+	if len(visible) == 0 {
+		// Empty state with wave animation.
+		b.WriteString("  ")
+		b.WriteString(m.theme.Item.Render("No nodes connected"))
+		b.WriteByte('\n')
+		b.WriteString("  ")
+		b.WriteString(m.theme.KeyHint.Render(m.menuWaveAnimation()))
+		b.WriteByte('\n')
+		return b.String()
+	}
+
+	// Table header.
+	b.WriteString("  ")
+	b.WriteString(m.theme.KeyHint.Render(fmt.Sprintf("%-10s %-16s %-7s %s", "Node ID", "IP", "Port", "Pulse")))
+	b.WriteByte('\n')
+
+	// Separator.
+	b.WriteString("  ")
+	b.WriteString(m.theme.KeyHint.Render(strings.Repeat("─", 44)))
+	b.WriteByte('\n')
+
+	// Node rows.
+	for _, dn := range visible {
+		b.WriteString(m.renderMenuNodeRow(dn))
+		b.WriteByte('\n')
+	}
+
+	return b.String()
+}
+
+// renderMenuNodeRow renders a single node row with heartbeat indicator.
+func (m MenuModel) renderMenuNodeRow(dn menuDisplayNode) string {
+	nodeID := truncateNodeID(dn.info.NodeID)
+	ip := dn.info.IP
+	port := fmt.Sprintf("%d", dn.info.Port)
+	heart := m.renderMenuHeart(dn)
+
+	row := fmt.Sprintf("  %-10s %-16s %-7s %s", nodeID, ip, port, heart)
+
+	if dn.dimming {
+		return m.theme.KeyHint.Render(row)
+	}
+	return m.theme.Item.Render(row)
+}
+
+// renderMenuHeart returns the heart indicator with appropriate styling.
+func (m MenuModel) renderMenuHeart(dn menuDisplayNode) string {
+	if dn.dimming {
+		return "."
+	}
+	if dn.heartbeatTick > 0 {
+		// Flashing coral heart — alive pulse.
+		if m.theme.Profile == termenv.Ascii {
+			return "<3"
+		}
+		return lipgloss.NewStyle().Foreground(colorStopped).Bold(true).Render("<3")
+	}
+	// Resting heart — dim.
+	if m.theme.Profile == termenv.Ascii {
+		return "<3"
+	}
+	return lipgloss.NewStyle().Foreground(colorDim).Render("<3")
+}
+
+// nodeRefreshIndicator returns a cycling indicator showing the dashboard is live.
+func (m MenuModel) nodeRefreshIndicator() string {
+	frames := []string{".", "o", "O", "o"}
+	return frames[m.nodeWaveFrame%len(frames)]
+}
+
+// menuWaveAnimation returns a wave string for the empty node state.
+func (m MenuModel) menuWaveAnimation() string {
+	waves := []string{
+		"~^~^~^~^~^~^~^~^~",
+		"^~^~^~^~^~^~^~^~^",
+		"~^~^~^~^~^~^~^~^~",
+		"^~^~^~^~^~^~^~^~^",
+	}
+	return waves[m.nodeWaveFrame%len(waves)]
 }
 
 func (m MenuModel) handleSelection() tea.Cmd {
@@ -556,10 +776,6 @@ func (m MenuModel) handleSelection() tea.Cmd {
 	case menuActionLogs:
 		return func() tea.Msg {
 			return screenTransitionMsg{transition: app.TransitionOpenLogs}
-		}
-	case menuActionNodes:
-		return func() tea.Msg {
-			return screenTransitionMsg{transition: app.TransitionOpenNodes}
 		}
 	case menuActionUpdate:
 		return func() tea.Msg {
