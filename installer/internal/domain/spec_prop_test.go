@@ -38,10 +38,11 @@ func TestBuildContainerSpec_ExcludesInvalidEnvVars_Property(t *testing.T) {
 			}
 		}
 
-		// Every key in spec.Env (other than the staleness key injected by BuildContainerSpec)
-		// must come from a valid env var
+		// Every key in spec.Env (other than the keys injected by BuildContainerSpec
+		// itself: the staleness threshold and the server port) must come from a
+		// valid env var.
 		for key := range spec.Env {
-			if key == "registry.staleness-threshold-ms" {
+			if key == "registry.staleness-threshold-ms" || key == "SERVER_PORT" {
 				continue
 			}
 			if !validNames[key] {

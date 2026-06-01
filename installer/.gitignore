@@ -1,2 +1,7 @@
 # Build output
 dist/
+
+# Compiled binaries
+/tui
+/installer
+*.test

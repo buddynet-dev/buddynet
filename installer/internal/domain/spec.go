@@ -6,15 +6,21 @@ const (
 	managedContainerName = "buddynet-registry"
 	containerPort        = 1881
 	stalenessEnvKey      = "registry.staleness-threshold-ms"
+	serverPortEnvKey     = "SERVER_PORT"
 	managedLabelKey      = "buddynet.managed"
 	managedLabelValue    = "true"
 )
 
 // BuildContainerSpec assembles a ContainerSpec from the given RegistryConfig.
 // Invalid env vars (those failing ValidateEnvVar) are silently filtered out.
+//
+// The registry runs with host networking (see the Docker driver), so there is
+// no port mapping. Instead the registry is told which port to bind via the
+// SERVER_PORT environment variable, which Spring Boot resolves to server.port.
 func BuildContainerSpec(cfg RegistryConfig) ContainerSpec {
 	env := map[string]string{
-		stalenessEnvKey: strconv.Itoa(cfg.StalenessMs),
+		stalenessEnvKey:  strconv.Itoa(cfg.StalenessMs),
+		serverPortEnvKey: strconv.Itoa(cfg.HostPort),
 	}
 	for _, e := range cfg.EnvVars {
 		if ValidateEnvVar(e) {
