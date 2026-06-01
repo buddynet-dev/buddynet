@@ -16,18 +16,20 @@ import (
 
 // containerCreatedMsg signals that the container was created and started.
 type containerCreatedMsg struct {
-	err error
+	err            error
+	firewallStatus domain.FirewallStatus
 }
 
 // RootModel is the top-level Bubbletea model that routes between screens.
 type RootModel struct {
-	state  *app.AppState
-	theme  Theme
-	docker driver.DockerClient
-	config driver.ConfigStore
-	port   driver.PortChecker
-	width  int
-	height int
+	state    *app.AppState
+	theme    Theme
+	docker   driver.DockerClient
+	config   driver.ConfigStore
+	port     driver.PortChecker
+	firewall driver.FirewallChecker
+	width    int
+	height   int
 
 	current app.Screen
 
@@ -37,7 +39,6 @@ type RootModel struct {
 	guidance  DockerGuidanceModel
 	guided    GuidedInstallModel
 	address   AddressPromptModel
-	security  SecurityReviewModel
 	pull      PullProgressModel
 	success   SuccessModel
 	menu      MenuModel
@@ -67,17 +68,19 @@ func NewRootModel(
 	docker driver.DockerClient,
 	config driver.ConfigStore,
 	port driver.PortChecker,
+	firewall driver.FirewallChecker,
 ) RootModel {
 	theme := NewTheme()
 
 	return RootModel{
-		state:   state,
-		theme:   theme,
-		docker:  docker,
-		config:  config,
-		port:    port,
-		current: app.ScreenSplash,
-		splash:  NewSplashModel(theme, 80, 24),
+		state:    state,
+		theme:    theme,
+		docker:   docker,
+		config:   config,
+		port:     port,
+		firewall: firewall,
+		current:  app.ScreenSplash,
+		splash:   NewSplashModel(theme, 80, 24),
 	}
 }
 
@@ -137,9 +140,18 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if addr == "" {
 				addr = getLocalIP()
 			}
+
+			var fwWarning, fwCommand string
+			if msg.firewallStatus.IsBlocking {
+				fwWarning = fmt.Sprintf("Firewall detected — other nodes may not be able to reach port %d.", m.state.Config.HostPort)
+				fwCommand = msg.firewallStatus.OpenCommand
+			}
+
 			m.success = NewSuccessModelInstall(m.theme, m.width, m.height, SuccessInstallParams{
-				Address: addr,
-				Port:    m.state.Config.HostPort,
+				Address:         addr,
+				Port:            m.state.Config.HostPort,
+				FirewallWarning: fwWarning,
+				FirewallCommand: fwCommand,
 			})
 		}
 		return m, m.success.Init()
@@ -179,14 +191,6 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.address, cmd = m.address.Update(msg)
 		if t := m.address.Transition(); t >= 0 {
-			return m.handleTransition(t)
-		}
-		return m, cmd
-
-	case app.ScreenSecurityReview:
-		var cmd tea.Cmd
-		m.security, cmd = m.security.Update(msg)
-		if t := m.security.Transition(); t >= 0 {
 			return m.handleTransition(t)
 		}
 		return m, cmd
@@ -279,7 +283,7 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 	// Capture old content for the transition effect.
 	oldContent := m.viewCurrentScreen()
 
-	// MVP shortcut: skip security review, go to address prompt.
+	// Confirm install: proceed to address prompt.
 	if t == app.TransitionConfirmInstall {
 		m.current = app.ScreenAddressPrompt
 		m.address = NewAddressPromptModel(m.state, m.theme, m.width, m.height)
@@ -345,12 +349,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 		m.address = NewAddressPromptModel(m.state, m.theme, m.width, m.height)
 		return m.startTransition(oldContent, m.address.Init())
 
-	case app.ScreenSecurityReview:
-		// Skip security review in MVP — go straight to pull.
-		m.current = app.ScreenPullProgress
-		m.pull = NewPullProgressModel(m.state, m.theme, m.docker, m.width, m.height)
-		return m.startTransition(oldContent, m.pull.Init())
-
 	case app.ScreenPullProgress:
 		m.pull = NewPullProgressModel(m.state, m.theme, m.docker, m.width, m.height)
 		return m.startTransition(oldContent, m.pull.Init())
@@ -362,7 +360,7 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 
 	case app.ScreenMenu:
 		// Returning user: container already exists.
-		m.menu = NewMenuModel(m.state, m.theme, m.docker, m.width, m.height)
+		m.menu = NewMenuModel(m.state, m.theme, m.docker, m.firewall, m.width, m.height)
 		return m.startTransition(oldContent, m.menu.Init())
 
 	case app.ScreenLogs:
@@ -428,8 +426,6 @@ func (m RootModel) viewCurrentScreen() string {
 		return m.guided.View()
 	case app.ScreenAddressPrompt:
 		return m.address.View()
-	case app.ScreenSecurityReview:
-		return m.security.View()
 	case app.ScreenPullProgress:
 		return m.pull.View()
 	case app.ScreenSuccess:
@@ -462,6 +458,7 @@ func (m RootModel) createContainerCmd() tea.Cmd {
 	docker := m.docker
 	configStore := m.config
 	state := m.state
+	firewall := m.firewall
 	return func() tea.Msg {
 		spec := domain.BuildContainerSpec(state.Config)
 
@@ -477,7 +474,15 @@ func (m RootModel) createContainerCmd() tea.Cmd {
 		state.Config.ImageReference = spec.ImageRef
 		_ = configStore.Save(state.Config)
 
-		return containerCreatedMsg{err: nil}
+		// Check firewall status (best-effort, errors are ignored).
+		var fwStatus domain.FirewallStatus
+		if firewall != nil {
+			fwCtx, fwCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer fwCancel()
+			fwStatus, _ = firewall.Check(fwCtx, state.Config.HostPort)
+		}
+
+		return containerCreatedMsg{err: nil, firewallStatus: fwStatus}
 	}
 }
 
@@ -499,8 +504,6 @@ func (m RootModel) View() string {
 		content = m.guided.View()
 	case app.ScreenAddressPrompt:
 		content = m.address.View()
-	case app.ScreenSecurityReview:
-		content = m.security.View()
 	case app.ScreenPullProgress:
 		content = m.pull.View()
 	case app.ScreenSuccess:
@@ -696,8 +699,6 @@ func screenDisplayName(s app.Screen) string {
 		return "Advanced Settings"
 	case app.ScreenAddressPrompt:
 		return "Address"
-	case app.ScreenSecurityReview:
-		return "Security Review"
 	case app.ScreenPullProgress:
 		return "Pulling Image"
 	case app.ScreenPortConflict:

@@ -123,7 +123,7 @@ func TestFirstRunFlow_Integration(t *testing.T) {
 		Platform: domain.PlatformInfo{OS: "linux", Arch: "amd64"},
 	}
 
-	root := NewRootModel(state, fake, configStore, portChecker)
+	root := NewRootModel(state, fake, configStore, portChecker, nil)
 	var m tea.Model = root
 	var cmd tea.Cmd
 

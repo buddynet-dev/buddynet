@@ -3,6 +3,7 @@ package domain
 import "strconv"
 
 const (
+	imageRepository      = "sfirat/registry"
 	managedContainerName = "buddynet-registry"
 	containerPort        = 1881
 	stalenessEnvKey      = "registry.staleness-threshold-ms"
@@ -10,6 +11,19 @@ const (
 	managedLabelKey      = "buddynet.managed"
 	managedLabelValue    = "true"
 )
+
+// AssembleImageReference returns the full Docker image reference for the given tag.
+func AssembleImageReference(tag string) string {
+	return imageRepository + ":" + tag
+}
+
+// ResolveTag returns userTag when non-empty, otherwise falls back to configTag.
+func ResolveTag(userTag, configTag string) string {
+	if userTag != "" {
+		return userTag
+	}
+	return configTag
+}
 
 // BuildContainerSpec assembles a ContainerSpec from the given RegistryConfig.
 // Invalid env vars (those failing ValidateEnvVar) are silently filtered out.

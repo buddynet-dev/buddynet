@@ -100,6 +100,11 @@ type menuLifecycleRequestMsg struct {
 	action menuAction
 }
 
+// menuFirewallResultMsg carries the result of the firewall check.
+type menuFirewallResultMsg struct {
+	status domain.FirewallStatus
+}
+
 // menuLifecycleClearMsg fires after the result display duration to clear the
 // lifecycle result message and return to normal menu state.
 type menuLifecycleClearMsg struct{}
@@ -139,10 +144,16 @@ type MenuModel struct {
 	lifecycleResult  string // result message shown after completion
 	lifecycleErr     string // error message if the action failed
 	lifecycleShowing bool   // true while the result is being displayed
+
+	// Firewall detection state.
+	firewall        driver.FirewallChecker
+	firewallWarning string // non-empty when a firewall is likely blocking the port
+	firewallCommand string // the command to open the port
+	firewallChecked bool   // true after the first check completes
 }
 
 // NewMenuModel creates a MenuModel ready for Init.
-func NewMenuModel(state *app.AppState, theme Theme, docker driver.DockerClient, width, height int) MenuModel {
+func NewMenuModel(state *app.AppState, theme Theme, docker driver.DockerClient, firewall driver.FirewallChecker, width, height int) MenuModel {
 	s := spinner.New()
 	s.Spinner = spinner.Spinner{
 		Frames: []string{"|", "/", "-", "\\"},
@@ -160,6 +171,7 @@ func NewMenuModel(state *app.AppState, theme Theme, docker driver.DockerClient, 
 		loading:     true,
 		nodeLoading: true,
 		status:      state.Status,
+		firewall:    firewall,
 	}
 }
 
@@ -170,7 +182,7 @@ func (m *MenuModel) SetSize(w, h int) {
 }
 
 func (m MenuModel) Init() tea.Cmd {
-	return tea.Batch(m.spin.Tick, m.inspectCmd(), m.fetchNodesCmd(), m.nodeAnimTickCmd())
+	return tea.Batch(m.spin.Tick, m.inspectCmd(), m.fetchNodesCmd(), m.nodeAnimTickCmd(), m.firewallCheckCmd())
 }
 
 func (m MenuModel) Update(msg tea.Msg) (MenuModel, tea.Cmd) {
@@ -245,6 +257,14 @@ func (m MenuModel) Update(msg tea.Msg) (MenuModel, tea.Cmd) {
 
 	case menuLifecycleRequestMsg:
 		return m.handleLifecycleRequest(msg)
+
+	case menuFirewallResultMsg:
+		m.firewallChecked = true
+		if msg.status.IsBlocking {
+			m.firewallWarning = fmt.Sprintf("Firewall detected — other nodes may not be able to reach port %d.", m.state.Config.HostPort)
+			m.firewallCommand = msg.status.OpenCommand
+		}
+		return m, nil
 
 	case app.LifecycleDoneMsg:
 		return m.handleLifecycleDone(msg)
@@ -379,6 +399,18 @@ func (m MenuModel) renderStatus() string {
 		}
 		if imgRef != "" {
 			b.WriteString(fmt.Sprintf("  Image:   %s\n", imgRef))
+		}
+
+		// Firewall warning (informational only).
+		if m.firewallWarning != "" {
+			b.WriteString("  ")
+			b.WriteString(m.theme.Error.Render(m.firewallWarning))
+			b.WriteByte('\n')
+			if m.firewallCommand != "" {
+				b.WriteString("  ")
+				b.WriteString(m.theme.KeyHint.Render("Open the port: " + m.firewallCommand))
+				b.WriteByte('\n')
+			}
 		}
 	}
 
@@ -521,6 +553,24 @@ func (m MenuModel) scheduleRefresh() tea.Cmd {
 	return tea.Tick(menuRefreshInterval, func(_ time.Time) tea.Msg {
 		return menuRefreshTickMsg{}
 	})
+}
+
+// firewallCheckCmd runs the firewall detection in the background.
+func (m MenuModel) firewallCheckCmd() tea.Cmd {
+	if m.firewall == nil {
+		return nil
+	}
+	fw := m.firewall
+	port := m.state.Config.HostPort
+	if port == 0 {
+		port = 1881
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		status, _ := fw.Check(ctx, port)
+		return menuFirewallResultMsg{status: status}
+	}
 }
 
 // fetchNodesCmd performs an HTTP GET to the registry's /nodes endpoint

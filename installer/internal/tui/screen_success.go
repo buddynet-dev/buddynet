@@ -40,6 +40,9 @@ type SuccessModel struct {
 	oldImage string // previous image reference (update)
 	newImage string // new image reference (update)
 
+	firewallWarning string // non-empty when firewall is blocking
+	firewallCommand string // command to open the port
+
 	typewriter TypewriterModel
 	twDone     bool
 	selected   successAction
@@ -49,8 +52,10 @@ type SuccessModel struct {
 
 // SuccessInstallParams holds the data needed for an install success screen.
 type SuccessInstallParams struct {
-	Address string
-	Port    int
+	Address         string
+	Port            int
+	FirewallWarning string // non-empty when a firewall is likely blocking the port
+	FirewallCommand string // the command to open the port
 }
 
 // SuccessUpdateParams holds the data needed for an update success screen.
@@ -62,14 +67,16 @@ type SuccessUpdateParams struct {
 // NewSuccessModelInstall creates a success screen for a completed install.
 func NewSuccessModelInstall(theme Theme, width, height int, params SuccessInstallParams) SuccessModel {
 	return SuccessModel{
-		theme:      theme,
-		width:      width,
-		height:     height,
-		kind:       SuccessInstall,
-		address:    params.Address,
-		port:       params.Port,
-		typewriter: NewTypewriterModel("Registry is running.", 0),
-		selected:   successActionContinue,
+		theme:           theme,
+		width:           width,
+		height:          height,
+		kind:            SuccessInstall,
+		address:         params.Address,
+		port:            params.Port,
+		firewallWarning: params.FirewallWarning,
+		firewallCommand: params.FirewallCommand,
+		typewriter:      NewTypewriterModel("Registry is running.", 0),
+		selected:        successActionContinue,
 	}
 }
 

@@ -51,9 +51,10 @@ func run() error {
 	// Create drivers.
 	docker := driver.NewCLIDockerClient()
 	portChecker := driver.TCPPortChecker{}
+	firewallChecker := driver.NewHostFirewallChecker()
 
 	// Create root model and run.
-	root := tui.NewRootModel(state, docker, configStore, portChecker)
+	root := tui.NewRootModel(state, docker, configStore, portChecker, firewallChecker)
 	p := tea.NewProgram(root, tea.WithAltScreen())
 
 	_, err = p.Run()

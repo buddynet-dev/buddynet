@@ -45,12 +45,13 @@ type ConfigStore interface {
 	Save(cfg domain.RegistryConfig) error
 }
 
-// PlatformDetector abstracts host platform detection.
-type PlatformDetector interface {
-	Detect() domain.PlatformInfo
-}
-
 // PortChecker abstracts host-level TCP port bindability checks.
 type PortChecker interface {
 	Check(ctx context.Context, port int) (bindable bool, err error)
+}
+
+// FirewallChecker detects whether a host firewall is active and likely
+// blocking a given port. Implementations are platform-specific.
+type FirewallChecker interface {
+	Check(ctx context.Context, port int) (domain.FirewallStatus, error)
 }

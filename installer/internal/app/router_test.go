@@ -72,7 +72,6 @@ func TestRoute_DockerUnavailable_BlocksDockerRequiringScreens(t *testing.T) {
 		{"DockerCheck -> GuidedInstall", ScreenDockerCheck, TransitionDockerOKNoContainer, ScreenGuidedInstall},
 		{"DockerCheck -> Menu", ScreenDockerCheck, TransitionDockerOKManaged, ScreenMenu},
 		{"GuidedInstall -> AddressPrompt", ScreenGuidedInstall, TransitionConfirmInstall, ScreenAddressPrompt},
-		{"SecurityReview -> PullProgress", ScreenSecurityReview, TransitionProceedPull, ScreenPullProgress},
 		{"Menu -> Logs", ScreenMenu, TransitionOpenLogs, ScreenLogs},
 		{"Menu -> Update", ScreenMenu, TransitionOpenUpdate, ScreenUpdate},
 		{"Menu -> Uninstall", ScreenMenu, TransitionOpenUninstall, ScreenUninstall},
@@ -134,7 +133,6 @@ func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 func TestRequiresDocker_Classification(t *testing.T) {
 	dockerRequired := []Screen{
 		ScreenGuidedInstall,
-		ScreenSecurityReview,
 		ScreenAddressPrompt,
 		ScreenPullProgress,
 		ScreenPortConflict,

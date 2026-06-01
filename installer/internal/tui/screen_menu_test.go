@@ -17,7 +17,7 @@ func newTestMenuModel() (MenuModel, *app.AppState, *driver.FakeDockerClient) {
 	state.Config.ImageReference = "sfirat/registry:latest"
 	state.Status = domain.StatusRunning
 	fake := driver.NewFakeDockerClient()
-	m := NewMenuModel(state, testTheme(), fake, 80, 24)
+	m := NewMenuModel(state, testTheme(), fake, nil, 80, 24)
 	return m, state, fake
 }
 
