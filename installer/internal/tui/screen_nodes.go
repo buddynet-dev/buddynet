@@ -356,16 +356,14 @@ func (m NodesModel) visibleNodes() []displayNode {
 }
 
 // fetchNodesCmd performs an HTTP GET to the registry's /nodes endpoint.
+// Always uses localhost since the installer runs on the same machine as the container.
+// The configured RegistryAddress is for other nodes to reach this registry, not for local access.
 func (m NodesModel) fetchNodesCmd() tea.Cmd {
-	addr := m.state.Config.RegistryAddress
-	if addr == "" {
-		addr = "localhost"
-	}
 	port := m.state.Config.HostPort
 	if port == 0 {
 		port = 1881
 	}
-	url := fmt.Sprintf("http://%s:%d/nodes", addr, port)
+	url := fmt.Sprintf("http://localhost:%d/nodes", port)
 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), nodesFetchTimeout)
