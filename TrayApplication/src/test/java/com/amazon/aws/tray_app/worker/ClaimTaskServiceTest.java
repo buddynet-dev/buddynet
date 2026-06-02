@@ -1,7 +1,9 @@
 package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -95,10 +97,8 @@ class ClaimTaskServiceTest {
         return new TaskAssignmentResponse(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                0,
-                10,
                 "SELECT * FROM input_table",
-                "data.csv");
+                schema());
     }
 
     private static QueryResult queryResult() {
@@ -113,17 +113,20 @@ class ClaimTaskServiceTest {
                 {
                   "taskId": "%s",
                   "jobId": "%s",
-                  "startByte": %d,
-                  "endByte": %d,
                   "perChunkSql": "%s",
-                  "filePath": "%s"
+                  "schema": {
+                    "columns": [
+                      { "name": "id", "type": "BIGINT" }
+                    ]
+                  }
                 }
                 """.formatted(
                 task.taskId(),
                 task.jobId(),
-                task.startByte(),
-                task.endByte(),
-                task.perChunkSql(),
-                task.filePath());
+                task.perChunkSql());
+    }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
     }
 }

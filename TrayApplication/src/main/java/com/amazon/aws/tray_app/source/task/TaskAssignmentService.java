@@ -5,7 +5,7 @@ import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
-import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 
 import org.slf4j.Logger;

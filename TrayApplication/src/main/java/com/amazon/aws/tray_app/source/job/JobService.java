@@ -13,7 +13,7 @@ import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.TaskStatus;
-import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;

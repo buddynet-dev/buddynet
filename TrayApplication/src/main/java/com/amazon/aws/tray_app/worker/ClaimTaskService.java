@@ -2,7 +2,7 @@ package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;

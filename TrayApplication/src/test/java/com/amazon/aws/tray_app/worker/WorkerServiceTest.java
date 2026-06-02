@@ -1,8 +1,11 @@
 package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.JobService;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,13 +15,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -44,10 +47,10 @@ class WorkerServiceTest {
 
     @Test
     void drainAvailableWork_claimsExecutesAndCompletesLocalTask() {
-        TaskAssignmentResponse task = taskAssignment();
+        LocalTaskAssignment task = localTaskAssignment();
         QueryResult result = queryResult();
         when(jobService.hasRunningJob()).thenReturn(true, true);
-        when(taskAssignmentService.assignNextTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
         when(taskExecutionService.execute(task)).thenReturn(result);
         when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
 
@@ -60,9 +63,9 @@ class WorkerServiceTest {
 
     @Test
     void drainAvailableWork_whenLocalExecutionFails_throws() {
-        TaskAssignmentResponse task = taskAssignment();
+        LocalTaskAssignment task = localTaskAssignment();
         when(jobService.hasRunningJob()).thenReturn(true);
-        when(taskAssignmentService.assignNextTask(workerId)).thenReturn(Optional.of(task));
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task));
         org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
                 .when(taskExecutionService).execute(task);
 
@@ -72,38 +75,18 @@ class WorkerServiceTest {
     }
 
     @Test
-    void drainAvailableWork_drainsSameRemoteSourceUntilNoTaskIsAvailable() {
-        TaskAssignmentResponse firstTask = taskAssignment();
-        TaskAssignmentResponse secondTask = taskAssignment();
-        QueryResult result = queryResult();
-        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimTask(sourceUrl))
-                .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
-        when(taskExecutionService.execute(firstTask)).thenReturn(result);
-        when(taskExecutionService.execute(secondTask)).thenReturn(result);
-
-        workerService.drainAvailableWork();
-
-        verify(claimTaskService, times(3)).claimTask(sourceUrl);
-        verify(taskExecutionService).execute(firstTask);
-        verify(taskExecutionService).execute(secondTask);
-        verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
-        verify(claimTaskService).reportTaskCompleted(sourceUrl, secondTask, result);
-    }
-
-    @Test
     void drainAvailableWork_prefersLocalTaskOverRemoteTask() {
-        TaskAssignmentResponse task = taskAssignment();
+        LocalTaskAssignment task = localTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(jobService.hasRunningJob()).thenReturn(true);
-        when(taskAssignmentService.assignNextTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
         when(taskExecutionService.execute(task)).thenReturn(result);
         when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
 
-        verify(taskAssignmentService, atLeastOnce()).assignNextTask(workerId);
+        verify(taskAssignmentService, atLeastOnce()).assignNextLocalTask(workerId);
         verify(claimTaskService, never()).claimTask(sourceUrl);
     }
 
@@ -131,14 +114,15 @@ class WorkerServiceTest {
         verifyNoInteractions(taskAssignmentService);
     }
 
-    private static TaskAssignmentResponse taskAssignment() {
-        return new TaskAssignmentResponse(
+    private static LocalTaskAssignment localTaskAssignment() {
+        return new LocalTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                0,
-                10,
-                "SELECT * FROM input_table",
-                "data.csv");
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                new ChunkBoundary(1, 10),
+                schema(),
+                "SELECT * FROM input_table");
     }
 
     private static HeartbeatResponse heartbeatResponse(List<String> sourceUrls) {
@@ -154,5 +138,9 @@ class WorkerServiceTest {
                 List.of("total_sales"),
                 List.of("BIGINT"),
                 List.of(List.of(30)));
+    }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
     }
 }

@@ -1,12 +1,16 @@
 package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,13 +29,16 @@ class TaskExecutionServiceTest {
         Files.writeString(csv, content);
 
         long startByte = content.indexOf("A,10");
-        TaskAssignmentResponse task = new TaskAssignmentResponse(
+        LocalTaskAssignment task = new LocalTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                startByte,
-                content.length(),
-                "SELECT SUM(sales) AS total_sales FROM input_table",
-                csv.toString());
+                csv,
+                new ChunkBoundary(0, startByte),
+                new ChunkBoundary(startByte, content.length()),
+                new CsvSchema(List.of(
+                        new ColumnDefinition("name", "VARCHAR"),
+                        new ColumnDefinition("sales", "INTEGER"))),
+                "SELECT SUM(sales) AS total_sales FROM input_table");
 
         QueryResult result = taskExecutionService.execute(task);
 
