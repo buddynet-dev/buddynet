@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -18,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
-@TestPropertySource(properties = "registry.staleness-threshold-ms=50")
 class NodeRegistrationContractTest {
 
     static final String NODE_A_ID   = "660e8400-e29b-41d4-a716-446655440001";
@@ -101,7 +99,7 @@ class NodeRegistrationContractTest {
     @Test
     void getActiveNodes_oneStaleOneActive_onlyActiveNodeAppears() throws Exception {
         register(NODE_A_BODY);
-        Thread.sleep(75);
+        Thread.sleep(1600);
         register(NODE_B_BODY);
 
         mockMvc.perform(get("/nodes"))

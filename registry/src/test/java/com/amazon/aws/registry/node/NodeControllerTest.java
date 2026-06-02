@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -21,7 +20,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
-@TestPropertySource(properties = "registry.staleness-threshold-ms=50")
 class NodeControllerTest {
 
         static final String NODE_ID = "550e8400-e29b-41d4-a716-446655440000";
@@ -229,7 +227,7 @@ class NodeControllerTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
 
-                Thread.sleep(75);
+                Thread.sleep(1600);
 
                 assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
         }
@@ -303,7 +301,7 @@ class NodeControllerTest {
                                 .content(NODE_BODY))
                                 .andExpect(status().isOk());
 
-                Thread.sleep(75);
+                Thread.sleep(1600);
 
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())
@@ -317,7 +315,7 @@ class NodeControllerTest {
                                 .content(NODE_BODY))
                                 .andExpect(status().isOk());
 
-                Thread.sleep(75);
+                Thread.sleep(1600);
 
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())

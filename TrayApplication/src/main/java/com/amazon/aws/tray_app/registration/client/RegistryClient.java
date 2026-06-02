@@ -2,9 +2,7 @@ package com.amazon.aws.tray_app.registration.client;
 
 import com.amazon.aws.tray_app.config.RegistryProperties;
 import com.amazon.aws.tray_app.registration.dto.ActiveNodeResponse;
-import com.amazon.aws.tray_app.registration.dto.HeartbeatRequest;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
-import com.amazon.aws.tray_app.registration.dto.RegisterNodeRequest;
 import com.amazon.aws.tray_app.registration.dto.RegistryStatus;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
@@ -25,70 +23,72 @@ import org.springframework.web.client.RestClientException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Coordinates registration and heartbeat calls with the registry service.
+ */
 @Component
 public class RegistryClient implements ApplicationListener<ApplicationReadyEvent>, DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(RegistryClient.class);
 
     private final RegistryProperties registryProperties;
+    private final LocalNodeEndpoint localNodeEndpoint;
+    private final RegistrySessionState registrySessionState;
     private final RestClient restClient;
-    private final UUID nodeId;
-    private final String ip;
-    private final String baseUrl;
     private final JobService jobService;
     private final WorkerService workerService;
-
-    // Resolved at ApplicationReadyEvent time to handle server.port=0
-    private volatile int port;
-
-    private final AtomicReference<NodeStatus> nodeStatus;
-    private final AtomicReference<RegistryStatus> registryStatus;
 
     private Thread heartbeatThread;
 
     public RegistryClient(RegistryProperties registryProperties,
-                          NodeIdentityService nodeIdentityService,
-                          LocalIpResolver localIpResolver,
+                          LocalNodeEndpoint localNodeEndpoint,
+                          RegistrySessionState registrySessionState,
                           JobService jobService,
                           WorkerService workerService) {
         this.registryProperties = registryProperties;
-        this.nodeId = nodeIdentityService.getNodeId();
-        this.ip = localIpResolver.resolve();
-        this.baseUrl = registryProperties.url().stripTrailing().replaceAll("/+$", "");
+        this.localNodeEndpoint = localNodeEndpoint;
+        this.registrySessionState = registrySessionState;
         this.jobService = jobService;
         this.workerService = workerService;
         this.restClient = buildRestClient();
-        this.nodeStatus = new AtomicReference<>(new NodeStatus(nodeId, ip, 0, LifecycleState.IDLE, null));
-        this.registryStatus = new AtomicReference<>(new RegistryStatus(false, baseUrl, null));
     }
 
     public NodeStatus getNodeStatus() {
-        return nodeStatus.get();
+        return registrySessionState.nodeStatus();
     }
 
     public RegistryStatus getRegistryStatus() {
-        return registryStatus.get();
+        return registrySessionState.registryStatus();
     }
 
     public List<ActiveNodeResponse> getActiveNodes() {
-        List<ActiveNodeResponse> activeNodes = restClient.get()
-                .uri(baseUrl + "/nodes")
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return activeNodes != null ? activeNodes : List.of();
+        try {
+            List<ActiveNodeResponse> latestActiveNodes = restClient.get()
+                    .uri(registrySessionState.registryBaseUrl() + "/nodes")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            List<ActiveNodeResponse> nodes = latestActiveNodes != null ? latestActiveNodes : List.of();
+            registrySessionState.cacheActiveNodes(nodes);
+            return nodes;
+        } catch (RestClientException e) {
+            log.warn("Failed to fetch active nodes from registry: {}", e.getMessage());
+            registrySessionState.markRegistryUnreachable();
+            return registrySessionState.activeNodes();
+        }
     }
 
     @Override
     public void onApplicationEvent(ApplicationReadyEvent event) {
         Environment env = event.getApplicationContext().getEnvironment();
         String localPort = env.getProperty("local.server.port");
-        this.port = (localPort != null) ? Integer.parseInt(localPort)
+        int port = (localPort != null) ? Integer.parseInt(localPort)
                 : env.getProperty("server.port", Integer.class, 8080);
-        nodeStatus.set(new NodeStatus(nodeId, ip, port, LifecycleState.IDLE, null));
+        localNodeEndpoint.setPort(port);
+        registrySessionState.markNodeReady();
 
-        log.info("Node started — http://{}:{} — id: {}", ip, port, shortId(nodeId));
+        log.info("Node started - http://{}:{} - id: {}",
+                localNodeEndpoint.ip(), localNodeEndpoint.port(), shortId(localNodeEndpoint.nodeId()));
 
         heartbeatThread = new Thread(this::runLoop, "registry-heartbeat");
         heartbeatThread.setDaemon(true);
@@ -107,13 +107,13 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
     private void runLoop() {
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                switch (nodeStatus.get().lifecycleState()) {
+                switch (registrySessionState.nodeStatus().lifecycleState()) {
                     case IDLE, REGISTERING, HEARTBEAT_FAILED -> attemptRegistration();
                     case REGISTERED -> sendHeartbeat();
                     case STOPPED -> { return; }
                 }
             } catch (Exception e) {
-                log.error("Unexpected error in heartbeat loop — will retry", e);
+                log.error("Unexpected error in heartbeat loop - will retry", e);
             }
             try {
                 Thread.sleep(registryProperties.heartbeatIntervalMs());
@@ -122,59 +122,62 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
                 break;
             }
         }
-        nodeStatus.set(snapshot(LifecycleState.STOPPED, nodeStatus.get().registeredAt()));
+        registrySessionState.markStopped();
     }
 
     private void attemptRegistration() {
-        LifecycleState prev = nodeStatus.get().lifecycleState();
-        nodeStatus.set(snapshot(LifecycleState.REGISTERING, nodeStatus.get().registeredAt()));
+        LifecycleState prev = registrySessionState.nodeStatus().lifecycleState();
+        registrySessionState.markRegistering();
         if (prev != LifecycleState.REGISTERING) {
-            log.info("Registering with registry at {}", baseUrl);
+            log.info("Registering with registry at {}", registrySessionState.registryBaseUrl());
         }
         try {
             restClient.put()
-                    .uri(baseUrl + "/nodes/register")
-                    .body(new RegisterNodeRequest(nodeId, ip, port))
+                    .uri(registrySessionState.registryBaseUrl() + "/nodes/register")
+                    .body(localNodeEndpoint.registerRequest())
                     .retrieve()
                     .toBodilessEntity();
             Instant now = Instant.now();
-            nodeStatus.set(snapshot(LifecycleState.REGISTERED, now));
-            registryStatus.set(new RegistryStatus(true, baseUrl, now));
-            log.info("Registered — {}:{} — id: {}", ip, port, shortId(nodeId));
+            registrySessionState.markRegistered(now);
+            log.info("Registered - {}:{} - id: {}",
+                    localNodeEndpoint.ip(), localNodeEndpoint.port(), shortId(localNodeEndpoint.nodeId()));
         } catch (RestClientException e) {
             log.warn("Registration failed: {}", e.getMessage());
-            registryStatus.set(new RegistryStatus(false, baseUrl, Instant.now()));
+            registrySessionState.markRegistryUnreachable();
         }
     }
 
     private void sendHeartbeat() {
         try {
             boolean hasRunningJob = jobService.hasRunningJob();
+            if (registrySessionState.advertisedJobStateChanged(hasRunningJob)) {
+                log.info("Heartbeat will advertise hasRunningJob={} for node {}",
+                        hasRunningJob, shortId(localNodeEndpoint.nodeId()));
+            }
 
             HeartbeatResponse response = restClient.put()
-                    .uri(baseUrl + "/nodes/heartbeat")
-                    .body(new HeartbeatRequest(nodeId, ip, port, hasRunningJob))
+                    .uri(registrySessionState.registryBaseUrl() + "/nodes/heartbeat")
+                    .body(localNodeEndpoint.heartbeatRequest(hasRunningJob))
                     .retrieve()
                     .body(HeartbeatResponse.class);
             if (response != null) {
-                workerService.handleHeartbeat(response);
-                if (response.jobNodeUrls() != null && !response.jobNodeUrls().isEmpty()) {
-                    log.debug("Registry reports jobs available at {}", response.jobNodeUrls());
+                List<String> sourceUrls = response.jobNodeUrls() == null ? List.of() : response.jobNodeUrls();
+                if (registrySessionState.heartbeatSourceUrlsChanged(sourceUrls)) {
+                    log.info("Heartbeat response source URLs updated: {}", sourceUrls);
                 }
+                workerService.handleHeartbeat(response);
+            } else {
+                log.warn("Heartbeat returned no response body; clearing remote source URLs");
+                registrySessionState.clearHeartbeatSourceUrls();
+                workerService.handleHeartbeat(null);
             }
-            Instant now = Instant.now();
-            nodeStatus.set(snapshot(LifecycleState.REGISTERED, nodeStatus.get().registeredAt()));
-            registryStatus.set(new RegistryStatus(true, baseUrl, now));
+            registrySessionState.markHeartbeatSucceeded(Instant.now());
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
+            registrySessionState.clearHeartbeatSourceUrls();
             workerService.clearPendingHeartbeatSources();
-            nodeStatus.set(snapshot(LifecycleState.HEARTBEAT_FAILED, nodeStatus.get().registeredAt()));
-            registryStatus.set(new RegistryStatus(false, baseUrl, Instant.now()));
+            registrySessionState.markHeartbeatFailed();
         }
-    }
-
-    private NodeStatus snapshot(LifecycleState state, Instant registeredAt) {
-        return new NodeStatus(nodeId, ip, port, state, registeredAt);
     }
 
     private RestClient buildRestClient() {

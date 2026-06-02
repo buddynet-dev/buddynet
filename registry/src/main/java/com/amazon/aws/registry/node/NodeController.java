@@ -43,7 +43,6 @@ public class NodeController {
     public ResponseEntity<HeartbeatResponse> heartbeat(@Valid @RequestBody HeartbeatRequest dto) {
         return nodeRegistry.touch(dto.nodeId(), dto.ip(), dto.port(), dto.hasJob())
                 .map(node -> {
-                    log.debug("Heartbeat: {} ({}:{}) hasJob={}", dto.nodeId(), dto.ip(), dto.port(), dto.hasJob());
                     List<String> jobNodeUrls = nodeRegistry.getJobNodeUrls();
                     return ResponseEntity.ok(new HeartbeatResponse(
                             true,
