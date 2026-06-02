@@ -1,9 +1,15 @@
 package com.amazon.aws.tray_app.source.task;
 
 import com.amazon.aws.tray_app.source.job.Job;
-import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -11,26 +17,20 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Comparator;
-import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
-import java.util.PriorityQueue;
-import java.util.Queue;
 import java.util.UUID;
 
 /**
- * Owns local task queues for the active job, including assignment, completion, and timeout retry.
+ * Coordinates task reservation, worker ownership checks, timeout retries, and
+ * result recording for the active source job.
  */
 @Service
 public class TaskAssignmentService {
 
-    private Job activeJob;
-    private final Queue<Task> unassignedTasks = new ArrayDeque<>();
-    private final Queue<Task> assignedTasks = new PriorityQueue<>(
-            Comparator.comparing(Task::assignedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-    );
+    private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
+    private final TaskReservationStore reservationStore = new TaskReservationStore();
     private final ResultMergeService resultMergeService;
     private final ApplicationEventPublisher eventPublisher;
     private final Duration taskTimeout;
@@ -44,53 +44,73 @@ public class TaskAssignmentService {
     }
 
     public synchronized void start(Job job) {
-        activeJob = job;
-        unassignedTasks.clear();
-        assignedTasks.clear();
-        unassignedTasks.addAll(job.tasks());
+        reservationStore.start(job);
         resultMergeService.start();
+        log.info("Started task assignment for job {} with {} task(s)",
+                shortId(job.jobId()), job.tasks().size());
     }
 
-    public synchronized Optional<TaskAssignmentResponse> assignNextTask(UUID workerId) {
-        if (activeJob == null) {
+    public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
+        return reserveNextTask(workerId)
+                .map(taskReservation -> toLocalAssignment(taskReservation.job(), taskReservation.task()));
+    }
+
+    public synchronized Optional<TaskAssignmentResponse> assignNextRemoteTask(UUID workerId) {
+        return reserveNextTask(workerId)
+                .map(taskReservation -> toRemoteAssignment(taskReservation.job(), taskReservation.task()));
+    }
+
+    public synchronized Optional<AssignedTaskChunk> assignedTaskChunk(UUID taskId, UUID workerId) {
+        Optional<Job> activeJob = reservationStore.activeJob();
+        if (activeJob.isEmpty()) {
+            log.warn("Chunk request for task {} from worker {} rejected: no active job",
+                    shortId(taskId), shortId(workerId));
             return Optional.empty();
         }
 
-        Task task = unassignedTasks.poll();
+        Task task = reservationStore.assignedTask(taskId).orElse(null);
         if (task == null) {
+            log.warn("Chunk request for task {} from worker {} rejected: task is not assigned",
+                    shortId(taskId), shortId(workerId));
             return Optional.empty();
         }
 
-        if (!assignTo(task, workerId)) {
-            unassignedTasks.offer(task);
+        if (!workerId.equals(task.assignedWorkerId())) {
+            log.warn("Chunk request for task {} rejected: assigned worker is {}, requester is {}",
+                    shortId(taskId), shortId(task.assignedWorkerId()), shortId(workerId));
             return Optional.empty();
         }
 
-        assignedTasks.offer(task);
-        return Optional.of(toAssignmentResponse(activeJob, task));
+        return Optional.of(toAssignedTaskChunk(activeJob.get(), task));
     }
 
     synchronized Optional<Task> releaseAssignedTask(UUID taskId, UUID workerId) {
-        Iterator<Task> iterator = assignedTasks.iterator();
-        while (iterator.hasNext()) {
-            Task task = iterator.next();
-            if (!task.taskId().equals(taskId) || !workerId.equals(task.assignedWorkerId())) {
-                continue;
-            }
-
-            iterator.remove();
-            return Optional.of(task);
+        Task task = reservationStore.assignedTask(taskId).orElse(null);
+        if (task == null || !workerId.equals(task.assignedWorkerId())) {
+            log.warn("Release rejected for task {} from worker {}; assignedWorker={}",
+                    shortId(taskId), shortId(workerId), task == null ? "none" : shortId(task.assignedWorkerId()));
+            return Optional.empty();
         }
 
-        return Optional.empty();
+        return reservationStore.releaseAssignedTask(taskId, workerId);
     }
 
     public synchronized boolean recordTaskResult(UUID taskId, UUID workerId, QueryResult result) {
         return releaseAssignedTask(taskId, workerId)
                 .map(task -> {
-                    task.markCompleted();
-                    resultMergeService.addPartialResult(taskId, result);
-                    completeJobIfDone();
+                    try {
+                        resultMergeService.addPartialResult(taskId, result);
+                        task.markCompleted();
+                        completeJobIfDone();
+                    } catch (RuntimeException e) {
+                        Optional<Job> activeJob = reservationStore.activeJob();
+                        if (activeJob.isPresent()) {
+                            log.warn("Marking job {} failed because task {} result could not be recorded: {}",
+                                    shortId(activeJob.get().jobId()), shortId(taskId), e.getMessage());
+                            activeJob.get().markFailed();
+                        }
+                        throw e;
+                    }
                     return true;
                 })
                 .orElse(false);
@@ -105,58 +125,73 @@ public class TaskAssignmentService {
     }
 
     synchronized int requeueTasksAssignedBefore(Instant assignedBefore) {
-        int requeuedTasks = 0;
-        while (oldestAssignedTaskWasAssignedBefore(assignedBefore)) {
-            Task task = assignedTasks.poll();
-            task.markPending();
-            unassignedTasks.offer(task);
-            requeuedTasks++;
+        List<Task> requeuedTasks = reservationStore.requeueTasksAssignedBefore(assignedBefore);
+        for (Task task : requeuedTasks) {
+            log.warn("Requeued timed-out task {} assigned before {}", shortId(task.taskId()), assignedBefore);
         }
-        return requeuedTasks;
+        return requeuedTasks.size();
     }
 
-    private boolean assignTo(Task task, UUID workerId) {
-        if (task.status() != TaskStatus.PENDING) {
-            return false;
+    private Optional<TaskReservation> reserveNextTask(UUID workerId) {
+        if (reservationStore.activeJob()
+                .map(job -> job.status() != JobStatus.RUNNING)
+                .orElse(false)) {
+            return Optional.empty();
         }
 
-        task.markAssigned(workerId, Instant.now());
-        return true;
+        return reservationStore.reserveNextTask(workerId, Instant.now());
     }
 
-    private TaskAssignmentResponse toAssignmentResponse(Job job, Task task) {
-        return new TaskAssignmentResponse(
+    private LocalTaskAssignment toLocalAssignment(Job job, Task task) {
+        return new LocalTaskAssignment(
                 task.taskId(),
                 job.jobId(),
-                task.chunk().startByte(),
-                task.chunk().endByte(),
-                task.perChunkSql(),
-                job.filePath().toString()
+                job.filePath(),
+                job.headerBoundary(),
+                task.chunkBoundary(),
+                job.schema(),
+                task.perChunkSql()
         );
     }
 
-    private boolean oldestAssignedTaskWasAssignedBefore(Instant assignedBefore) {
-        if (assignedTasks.isEmpty()) {
-            return false;
-        }
+    private TaskAssignmentResponse toRemoteAssignment(Job job, Task task) {
+        return new TaskAssignmentResponse(
+                task.taskId(),
+                job.jobId(),
+                task.perChunkSql(),
+                job.schema()
+        );
+    }
 
-        Task task = assignedTasks.peek();
-        return task.assignedAt() != null
-                && task.assignedAt().isBefore(assignedBefore);
+    private AssignedTaskChunk toAssignedTaskChunk(Job job, Task task) {
+        return new AssignedTaskChunk(
+                job.filePath(),
+                job.headerBoundary(),
+                task.chunkBoundary()
+        );
     }
 
     private void completeJobIfDone() {
-        if (activeJob != null
-                && !activeJob.tasks().isEmpty()
-                && resultMergeService.partialResultCount() == activeJob.tasks().size()) {
+        Optional<Job> job = reservationStore.activeJob();
+        if (job.isPresent()
+                && !job.get().tasks().isEmpty()
+                && resultMergeService.partialResultCount() == job.get().tasks().size()) {
             try {
-                resultMergeService.merge(activeJob.combineSql());
-                activeJob.markCompleted();
+                log.info("All {} partial result(s) received for job {}; starting merge",
+                        job.get().tasks().size(), shortId(job.get().jobId()));
+                resultMergeService.merge(job.get().combineSql());
+                job.get().markCompleted();
+                log.info("Job {} marked completed after merge", shortId(job.get().jobId()));
             } catch (RuntimeException e) {
-                activeJob.markFailed();
+                log.warn("Merge failed for job {}: {}", shortId(job.get().jobId()), e.getMessage());
+                job.get().markFailed();
                 throw e;
             }
         }
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
     }
 
 }

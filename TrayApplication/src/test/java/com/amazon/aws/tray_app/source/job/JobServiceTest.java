@@ -1,17 +1,17 @@
 package com.amazon.aws.tray_app.source.job;
 
-import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.ResultMergeService;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
-import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,9 +57,9 @@ class JobServiceTest {
         when(queryPlannerService.plan(any()))
                 .thenReturn(new PlanningResult("SELECT * FROM data", "SELECT * FROM partial_results"));
         when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
-                .thenReturn(new ChunkingResult(new Chunk(0, 1), List.of(
-                        new Chunk(1, 10),
-                        new Chunk(10, 20)
+                .thenReturn(new ChunkingResult(new ChunkBoundary(0, 1), List.of(
+                        new ChunkBoundary(1, 10),
+                        new ChunkBoundary(10, 20)
                 )));
     }
 
@@ -69,7 +69,7 @@ class JobServiceTest {
 
         assertThat(jobService.activeJob()).isSameAs(job);
         assertThat(jobService.hasRunningJob()).isTrue();
-        assertThat(taskAssignmentService.assignNextTask(UUID.randomUUID())).isPresent();
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isPresent();
         verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
     }
 
@@ -86,14 +86,14 @@ class JobServiceTest {
     void createJob_whenCsvHasNoDataRows_rejectsJob() {
         Path filePath = Path.of("data.csv");
         when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
-                .thenReturn(new ChunkingResult(new Chunk(0, 1), List.of()));
+                .thenReturn(new ChunkingResult(new ChunkBoundary(0, 1), List.of()));
 
         assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data", 10L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no data rows");
         assertThat(jobService.activeJob()).isNull();
         assertThat(jobService.hasRunningJob()).isFalse();
-        assertThat(taskAssignmentService.assignNextTask(UUID.randomUUID())).isEmpty();
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
     }
 
     @Test
@@ -101,8 +101,8 @@ class JobServiceTest {
         createJob();
         UUID firstWorker = UUID.randomUUID();
         UUID secondWorker = UUID.randomUUID();
-        TaskAssignmentResponse firstTask = taskAssignmentService.assignNextTask(firstWorker).orElseThrow();
-        TaskAssignmentResponse secondTask = taskAssignmentService.assignNextTask(secondWorker).orElseThrow();
+        TaskAssignmentResponse firstTask = taskAssignmentService.assignNextRemoteTask(firstWorker).orElseThrow();
+        TaskAssignmentResponse secondTask = taskAssignmentService.assignNextRemoteTask(secondWorker).orElseThrow();
 
         assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
         assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
@@ -123,3 +123,5 @@ class JobServiceTest {
                 List.of(List.of(id)));
     }
 }
+
+

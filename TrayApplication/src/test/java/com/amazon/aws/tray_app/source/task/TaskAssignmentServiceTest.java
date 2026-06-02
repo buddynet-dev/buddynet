@@ -1,9 +1,12 @@
 package com.amazon.aws.tray_app.source.task;
 
-import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
-import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,10 +36,10 @@ class TaskAssignmentServiceTest {
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
         taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
-        job = new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM partial_results",
-                JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new Chunk(1, 10), "SELECT * FROM data"),
-                new Task(UUID.randomUUID(), new Chunk(10, 20), "SELECT * FROM data")
+        job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
+                "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
+                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
+                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
         ));
         taskAssignmentService.start(job);
     }
@@ -45,13 +48,13 @@ class TaskAssignmentServiceTest {
     void assignNextTask_assignsTaskFromActiveJob() {
         UUID workerId = UUID.randomUUID();
 
-        Optional<TaskAssignmentResponse> assignment = taskAssignmentService.assignNextTask(workerId);
+        Optional<TaskAssignmentResponse> assignment = taskAssignmentService.assignNextRemoteTask(workerId);
 
         assertThat(assignment).isPresent();
         Task task = taskById(assignment.get().taskId());
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(task.assignedWorkerId()).isEqualTo(workerId);
-        assertThat(assignment.get().filePath()).isEqualTo("data.csv");
+        assertThat(assignment.get().schema()).isEqualTo(schema());
         assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.ASSIGNED, TaskStatus.PENDING);
     }
 
@@ -131,7 +134,7 @@ class TaskAssignmentServiceTest {
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
         TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
 
-        assertThat(emptyService.assignNextTask(UUID.randomUUID())).isEmpty();
+        assertThat(emptyService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
         assertThat(emptyService.recordTaskResult(UUID.randomUUID(), UUID.randomUUID(), queryResult(1))).isFalse();
         assertThat(emptyService.requeueTasksAssignedBefore(Instant.now())).isZero();
@@ -177,10 +180,10 @@ class TaskAssignmentServiceTest {
 
     @Test
     void completeTask_whenMergeFails_marksJobFailed() {
-        Job failingJob = new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT missing_column FROM partial_results",
-                JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new Chunk(1, 10), "SELECT * FROM data"),
-                new Task(UUID.randomUUID(), new Chunk(10, 20), "SELECT * FROM data")
+        Job failingJob = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
+                "SELECT missing_column FROM partial_results", JobStatus.RUNNING, List.of(
+                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
+                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
         ));
         taskAssignmentService.start(failingJob);
 
@@ -197,6 +200,23 @@ class TaskAssignmentServiceTest {
         assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED);
     }
 
+    @Test
+    void completeTask_whenResultShapeIsInvalid_marksJobFailed() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+        QueryResult invalidResult = new QueryResult(
+                List.of("value", "region"),
+                List.of("INTEGER"),
+                List.of(List.of(1, "west")));
+
+        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(task.taskId(), workerId, invalidResult))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("column type count");
+        assertThat(job.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+    }
+
     private List<TaskStatus> taskStatuses() {
         return job.tasks().stream()
                 .map(Task::status)
@@ -204,12 +224,12 @@ class TaskAssignmentServiceTest {
     }
 
     private Task assignTask(UUID workerId) {
-        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
         return taskById(assignment.taskId());
     }
 
     private Task assignTask(Job sourceJob, UUID workerId) {
-        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
         return sourceJob.tasks().stream()
                 .filter(task -> task.taskId().equals(assignment.taskId()))
                 .findFirst()
@@ -229,4 +249,10 @@ class TaskAssignmentServiceTest {
                 List.of("INTEGER"),
                 List.of(List.of(value)));
     }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("value", "INTEGER")));
+    }
 }
+
+

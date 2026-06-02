@@ -1,10 +1,15 @@
 package com.amazon.aws.tray_app.source.task;
 
-import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.io.CsvChunkStreamWriter;
+import com.amazon.aws.tray_app.source.task.web.TaskController;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,36 +25,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TaskControllerTest {
 
     private final TaskAssignmentService taskAssignmentService = mock(TaskAssignmentService.class);
+    private final CsvChunkStreamWriter csvChunkStreamWriter = mock(CsvChunkStreamWriter.class);
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new TaskController(taskAssignmentService))
+            .standaloneSetup(new TaskController(taskAssignmentService, csvChunkStreamWriter))
             .build();
 
     @Test
     void pollTask_whenTaskAvailable_returnsAssignment() throws Exception {
         UUID workerId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
-        Task task = new Task(UUID.randomUUID(), new Chunk(10, 20), "SELECT * FROM data");
+        UUID taskId = UUID.randomUUID();
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                task.taskId(), jobId, 10, 20, "SELECT * FROM data", "data.csv");
+                taskId, jobId, "SELECT * FROM input_table", schema());
 
-        when(taskAssignmentService.assignNextTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
 
         mockMvc.perform(get("/jobs/tasks/poll")
                         .param("workerId", workerId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.taskId").value(task.taskId().toString()))
+                .andExpect(jsonPath("$.taskId").value(taskId.toString()))
                 .andExpect(jsonPath("$.jobId").value(jobId.toString()))
-                .andExpect(jsonPath("$.startByte").value(10))
-                .andExpect(jsonPath("$.endByte").value(20))
-                .andExpect(jsonPath("$.perChunkSql").value("SELECT * FROM data"))
-                .andExpect(jsonPath("$.filePath").value("data.csv"));
+                .andExpect(jsonPath("$.perChunkSql").value("SELECT * FROM input_table"))
+                .andExpect(jsonPath("$.schema.columns[0].name").value("id"))
+                .andExpect(jsonPath("$.schema.columns[0].type").value("BIGINT"));
     }
 
     @Test
     void pollTask_whenNoTaskAvailable_returns204() throws Exception {
         UUID workerId = UUID.randomUUID();
 
-        when(taskAssignmentService.assignNextTask(workerId)).thenReturn(Optional.empty());
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/jobs/tasks/poll")
                         .param("workerId", workerId.toString()))
@@ -93,4 +98,10 @@ class TaskControllerTest {
                 }
                 """;
     }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
+    }
 }
+
+

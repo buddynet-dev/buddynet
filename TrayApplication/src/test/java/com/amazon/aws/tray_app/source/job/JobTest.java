@@ -1,6 +1,8 @@
 package com.amazon.aws.tray_app.source.job;
 
-import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.Task;
 import org.junit.jupiter.api.Test;
 
@@ -41,11 +43,16 @@ class JobTest {
     }
 
     private static Job jobWithTasks(Task... tasks) {
-        return new Job(UUID.randomUUID(), Path.of("data.csv"), "SELECT * FROM data",
+        return new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(), "SELECT * FROM data",
                 JobStatus.RUNNING, List.of(tasks));
     }
 
     private static Task task(long startByte, long endByte) {
-        return new Task(UUID.randomUUID(), new Chunk(startByte, endByte), "SELECT * FROM data");
+        return new Task(UUID.randomUUID(), new ChunkBoundary(startByte, endByte), "SELECT * FROM data");
+    }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
     }
 }
+

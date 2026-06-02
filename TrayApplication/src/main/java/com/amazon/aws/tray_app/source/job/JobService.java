@@ -4,8 +4,8 @@ import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
@@ -13,7 +13,9 @@ import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import com.amazon.aws.tray_app.source.task.Task;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.TaskStatus;
-import com.amazon.aws.tray_app.worker.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -21,8 +23,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Creates and exposes the single active source job owned by this node.
+ */
 @Service
 public class JobService {
+
+    private static final Logger log = LoggerFactory.getLogger(JobService.class);
 
     private volatile Job activeJob;
 
@@ -66,17 +73,28 @@ public class JobService {
                     .map(chunk -> new Task(UUID.randomUUID(), chunk, plan.perChunkSql()))
                     .toList();
 
-            Job job = new Job(UUID.randomUUID(), localFile.path(),
-                    plan.combineSql(), JobStatus.RUNNING, tasks);
+            Job job = new Job(
+                    UUID.randomUUID(),
+                    localFile.path(),
+                    chunkingResult.headerBoundary(),
+                    localFile.schema(),
+                    plan.combineSql(),
+                    JobStatus.RUNNING,
+                    tasks);
             taskAssignmentService.start(job);
             activeJob = job;
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
+            log.info("Created job {} for file {} with {} task(s)",
+                    job.jobId(), fileId, job.tasks().size());
             return job;
         } catch (InvalidSqlException | NonParallelizableException | SchemaValidationException e) {
+            log.warn("Job creation rejected by query validation: {}", e.getMessage());
             throw new IllegalArgumentException("Invalid job query: " + e.getMessage(), e);
         } catch (RuntimeException e) {
+            log.warn("Job creation failed: {}", e.getMessage());
             throw e;
         } catch (Exception e) {
+            log.warn("Job creation failed unexpectedly: {}", e.getMessage());
             throw new RuntimeException("Failed to create job: " + e.getMessage(), e);
         }
     }
@@ -112,4 +130,5 @@ public class JobService {
                 .filter(task -> task.status() == status)
                 .count();
     }
+
 }

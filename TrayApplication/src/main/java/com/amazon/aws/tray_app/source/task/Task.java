@@ -1,6 +1,6 @@
 package com.amazon.aws.tray_app.source.task;
 
-import com.amazon.aws.tray_app.source.chunking.Chunk;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,16 +11,16 @@ import java.util.UUID;
 public class Task {
 
     private final UUID taskId;
-    private final Chunk chunk;
+    private final ChunkBoundary chunkBoundary;
     private final String perChunkSql;
 
     private volatile TaskStatus status;
     private volatile UUID assignedWorkerId;
     private volatile Instant assignedAt;
 
-    public Task(UUID taskId, Chunk chunk, String perChunkSql) {
+    public Task(UUID taskId, ChunkBoundary chunkBoundary, String perChunkSql) {
         this.taskId = taskId;
-        this.chunk = chunk;
+        this.chunkBoundary = chunkBoundary;
         this.perChunkSql = perChunkSql;
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
@@ -28,7 +28,7 @@ public class Task {
     }
 
     public UUID taskId() { return taskId; }
-    public Chunk chunk() { return chunk; }
+    public ChunkBoundary chunkBoundary() { return chunkBoundary; }
     public String perChunkSql() { return perChunkSql; }
     public TaskStatus status() { return status; }
     public UUID assignedWorkerId() { return assignedWorkerId; }

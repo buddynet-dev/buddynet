@@ -6,7 +6,7 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.Task;
-import com.amazon.aws.tray_app.source.task.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.TaskStatus;
 import com.amazon.aws.tray_app.tray.TrayManager;
@@ -171,7 +171,7 @@ class JobControllerTest {
         for (Task task : job.tasks()) {
             assertThat(task.status()).isEqualTo(TaskStatus.PENDING);
             assertThat(task.assignedWorkerId()).isNull();
-            assertThat(task.chunk().endByte()).isGreaterThan(task.chunk().startByte());
+            assertThat(task.chunkBoundary().endByte()).isGreaterThan(task.chunkBoundary().startByte());
         }
     }
 
@@ -264,7 +264,7 @@ class JobControllerTest {
 
     private void completeOnlyTask() {
         UUID workerId = UUID.randomUUID();
-        TaskAssignmentResponse assignment = taskAssignmentService.assignNextTask(workerId).orElseThrow();
+        TaskAssignmentResponse assignment = taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
 
         boolean recorded = taskAssignmentService.recordTaskResult(
                 assignment.taskId(),
@@ -288,3 +288,4 @@ class JobControllerTest {
         return localFileRegistry.register(csv);
     }
 }
+

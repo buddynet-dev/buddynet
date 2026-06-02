@@ -81,6 +81,45 @@ class ResultMergeServiceTest {
                 .hasMessageContaining("Unsupported partial result column type");
     }
 
+    @Test
+    void addPartialResult_whenColumnsAreEmpty_throwsClearException() {
+        resultMergeService.start();
+        QueryResult result = new QueryResult(
+                List.of(),
+                List.of(),
+                List.of());
+
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at least one column");
+    }
+
+    @Test
+    void addPartialResult_whenColumnTypesDoNotMatchColumns_throwsClearException() {
+        resultMergeService.start();
+        QueryResult result = new QueryResult(
+                List.of("total_sales", "region"),
+                List.of("BIGINT"),
+                List.of(List.of(10, "west")));
+
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("column type count");
+    }
+
+    @Test
+    void addPartialResult_whenRowValueCountDoesNotMatchColumns_throwsClearException() {
+        resultMergeService.start();
+        QueryResult result = new QueryResult(
+                List.of("total_sales", "region"),
+                List.of("BIGINT", "VARCHAR"),
+                List.of(List.of(10)));
+
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("row value count");
+    }
+
     private QueryResult result(int totalSales) {
         return new QueryResult(
                 List.of("total_sales"),

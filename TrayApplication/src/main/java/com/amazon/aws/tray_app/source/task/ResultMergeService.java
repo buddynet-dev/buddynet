@@ -4,6 +4,8 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -45,6 +47,8 @@ public class ResultMergeService implements DisposableBean {
         if (completedTaskIds.contains(taskId)) {
             return;
         }
+
+        validatePartialResultShape(result);
 
         try {
             ensurePartialResultsTable(result);
@@ -92,6 +96,30 @@ public class ResultMergeService implements DisposableBean {
         closePartialResultsConnection();
     }
 
+    private void validatePartialResultShape(QueryResult result) {
+        if (result == null) {
+            throw new IllegalArgumentException("Partial result is missing");
+        }
+
+        if (result.columns() == null || result.columns().isEmpty()) {
+            throw new IllegalArgumentException("Partial result must contain at least one column");
+        }
+
+        if (result.columnTypes() == null || result.columnTypes().size() != result.columns().size()) {
+            throw new IllegalArgumentException("Partial result column type count must match column count");
+        }
+
+        if (result.rows() == null) {
+            throw new IllegalArgumentException("Partial result rows are missing");
+        }
+
+        for (List<Object> row : result.rows()) {
+            if (row == null || row.size() != result.columns().size()) {
+                throw new IllegalArgumentException("Partial result row value count must match column count");
+            }
+        }
+    }
+
     private void ensurePartialResultsTable(QueryResult result) throws SQLException {
         if (partialResultsConnection == null || partialResultsConnection.isClosed()) {
             partialResultsConnection = DriverManager.getConnection("jdbc:duckdb:");
@@ -135,12 +163,20 @@ public class ResultMergeService implements DisposableBean {
         try (PreparedStatement statement = partialResultsConnection.prepareStatement(insertSql(result.columns().size()))) {
             for (List<Object> row : result.rows()) {
                 for (int i = 0; i < row.size(); i++) {
-                    statement.setObject(i + 1, row.get(i));
+                    statement.setObject(i + 1, parameterValue(row.get(i)));
                 }
                 statement.addBatch();
             }
             statement.executeBatch();
         }
+    }
+
+    private Object parameterValue(Object value) {
+        if (value instanceof BigInteger bigInteger) {
+            return new BigDecimal(bigInteger);
+        }
+
+        return value;
     }
 
     private String insertSql(int columnCount) {

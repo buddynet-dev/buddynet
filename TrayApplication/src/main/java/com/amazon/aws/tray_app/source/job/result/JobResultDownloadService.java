@@ -10,6 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Prepares the merged result of the current completed job for CSV download.
+ */
 @Service
 public class JobResultDownloadService {
 

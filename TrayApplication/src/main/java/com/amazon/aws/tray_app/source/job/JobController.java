@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+/**
+ * Exposes job creation, progress polling, and completed result download endpoints.
+ */
 @RestController
 @RequestMapping("/jobs")
 public class JobController {

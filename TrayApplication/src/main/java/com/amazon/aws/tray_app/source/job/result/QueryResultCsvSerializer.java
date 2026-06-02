@@ -3,6 +3,9 @@ package com.amazon.aws.tray_app.source.job.result;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.springframework.stereotype.Component;
 
+/**
+ * Converts merged SQL results into CSV content returned by the download endpoint.
+ */
 @Component
 final class QueryResultCsvSerializer {
 
