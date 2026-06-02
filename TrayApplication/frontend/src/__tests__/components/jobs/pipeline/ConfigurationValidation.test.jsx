@@ -401,39 +401,31 @@ describe('Configuration Validation', () => {
     );
   });
 
-  // Note: This test is skipped due to test isolation issues in the property-based testing framework
-  // The validation logic itself works correctly (verified by unit tests and other property tests)
-  it.skip('does not display validation indicator for complete orderBy operations', () => {
-    fc.assert(
-      fc.property(completeOrderByOperation, (operation) => {
-        const mockCallbacks = {
-          isSelected: false,
-          onSelect: vi.fn(),
-          onRemove: vi.fn(),
-          index: 0,
-          onDragStart: vi.fn(),
-          onDrop: vi.fn()
-        };
+  it('does not display validation indicator for complete orderBy operations', () => {
+    const operation = {
+      id: 'order-by-1',
+      type: 'orderBy',
+      config: {
+        column: 'name',
+        direction: 'asc'
+      }
+    };
+    const mockCallbacks = {
+      isSelected: false,
+      onSelect: vi.fn(),
+      onRemove: vi.fn(),
+      index: 0,
+      onDragStart: vi.fn(),
+      onDrop: vi.fn()
+    };
 
-        const { container, unmount } = render(
-          <OperationBlock operation={operation} {...mockCallbacks} />
-        );
-
-        try {
-          const block = container.querySelector('.operation-block');
-          const hasIncompleteClass = block?.classList.contains('incomplete');
-          const warningElement = container.querySelector('.config-warning');
-          const hasWarning = warningElement !== null;
-          const helperResult = isOperationConfigured(operation);
-
-          const result = !hasIncompleteClass && !hasWarning && helperResult;
-          return result;
-        } finally {
-          unmount();
-        }
-      }),
-      { numRuns: 100 }
+    const { container } = render(
+      <OperationBlock operation={operation} {...mockCallbacks} />
     );
+
+    const block = container.querySelector('.operation-block');
+    expect(block?.classList.contains('incomplete')).toBe(false);
+    expect(container.querySelector('.config-warning')).toBeNull();
   });
 
   // Comprehensive test: Mix of complete and incomplete operations

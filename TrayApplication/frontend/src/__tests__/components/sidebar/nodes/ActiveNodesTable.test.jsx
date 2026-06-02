@@ -73,18 +73,15 @@ describe('ActiveNodesTable - Error State (with stale data)', () => {
     },
   ];
 
-  // test('renders table with stale nodes when error is set and nodes array is non-empty', () => {
-  //   mockHook({ error: 'Active nodes unavailable', nodes: staleNodes });
-  //   render(<ActiveNodesTable />);
-  //
-  //   // Table should be rendered
-  //   expect(screen.getByRole('table')).toBeTruthy();
-  //
-  //   // Stale node data should be visible
-  //   expect(screen.getByText('node-stale-1')).toBeTruthy();
-  //   expect(screen.getByText('192.168.1.10')).toBeTruthy();
-  //   expect(screen.getByText('8080')).toBeTruthy();
-  // });
+  test('renders table with stale nodes when error is set and nodes array is non-empty', () => {
+    mockHook({ error: 'Active nodes unavailable', nodes: staleNodes });
+    render(<ActiveNodesTable />);
+
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.getByText('node-sta')).toBeTruthy();
+    expect(screen.getByText('192.168.1.10')).toBeTruthy();
+    expect(screen.getByText('8080')).toBeTruthy();
+  });
 
   test('displays error message below table when error is set and nodes array is non-empty', () => {
     mockHook({ error: 'Active nodes unavailable', nodes: staleNodes });
@@ -131,20 +128,18 @@ describe('ActiveNodesTable - Success State', () => {
     expect(rows.length).toBe(2);
   });
 
-  // test('displays node data correctly in each column', () => {
-  //   mockHook({ nodes: mockNodes });
-  //   render(<ActiveNodesTable />);
-  //
-  //   // First node
-  //   expect(screen.getByText('node-abc123')).toBeTruthy();
-  //   expect(screen.getByText('192.168.1.42')).toBeTruthy();
-  //   expect(screen.getByText('8080')).toBeTruthy();
-  //
-  //   // Second node
-  //   expect(screen.getByText('node-def456')).toBeTruthy();
-  //   expect(screen.getByText('192.168.1.55')).toBeTruthy();
-  //   expect(screen.getByText('8081')).toBeTruthy();
-  // });
+  test('displays node data correctly in each column', () => {
+    mockHook({ nodes: mockNodes });
+    render(<ActiveNodesTable />);
+
+    expect(screen.getByText('node-abc')).toBeTruthy();
+    expect(screen.getByText('192.168.1.42')).toBeTruthy();
+    expect(screen.getByText('8080')).toBeTruthy();
+
+    expect(screen.getByText('node-def')).toBeTruthy();
+    expect(screen.getByText('192.168.1.55')).toBeTruthy();
+    expect(screen.getByText('8081')).toBeTruthy();
+  });
 });
 
 describe('ActiveNodesTable - lastSeen Formatting', () => {

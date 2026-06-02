@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -20,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@TestPropertySource(properties = "registry.staleness-threshold-ms=50")
 class NodeControllerTest {
 
         static final String NODE_ID = "550e8400-e29b-41d4-a716-446655440000";
@@ -214,23 +216,23 @@ class NodeControllerTest {
                 assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
         }
 
-//        @Test
-//        void heartbeat_withJob_staleNodeExcludedFromJobUrls() throws Exception {
-//                mockMvc.perform(put("/nodes/register")
-//                                .contentType(MediaType.APPLICATION_JSON)
-//                                .content(NODE_BODY))
-//                                .andExpect(status().isOk());
-//
-//                mockMvc.perform(put("/nodes/heartbeat")
-//                                .contentType(MediaType.APPLICATION_JSON)
-//                                .content(HEARTBEAT_WITH_JOB_BODY))
-//                                .andExpect(status().isOk())
-//                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
-//
-//                Thread.sleep(1600);
-//
-//                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
-//        }
+        @Test
+        void heartbeat_withJob_staleNodeExcludedFromJobUrls() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITH_JOB_BODY))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+
+                Thread.sleep(75);
+
+                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
+        }
 
         @Test
         void heartbeat_unknownNode_returns404() throws Exception {
@@ -294,41 +296,41 @@ class NodeControllerTest {
                                 .andExpect(jsonPath("$[0].lastSeen").exists());
         }
 
-//        @Test
-//        void getActiveNodes_staleNode_excluded() throws Exception {
-//                mockMvc.perform(put("/nodes/register")
-//                                .contentType(MediaType.APPLICATION_JSON)
-//                                .content(NODE_BODY))
-//                                .andExpect(status().isOk());
-//
-//                Thread.sleep(1600);
-//
-//                mockMvc.perform(get("/nodes"))
-//                                .andExpect(status().isOk())
-//                                .andExpect(jsonPath("$").isEmpty());
-//        }
+        @Test
+        void getActiveNodes_staleNode_excluded() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
 
-//        @Test
-//        void getActiveNodes_nodeRecovery_reappearsAfterHeartbeat() throws Exception {
-//                mockMvc.perform(put("/nodes/register")
-//                                .contentType(MediaType.APPLICATION_JSON)
-//                                .content(NODE_BODY))
-//                                .andExpect(status().isOk());
-//
-//                Thread.sleep(1600);
-//
-//                mockMvc.perform(get("/nodes"))
-//                                .andExpect(status().isOk())
-//                                .andExpect(jsonPath("$").isEmpty());
-//
-//                mockMvc.perform(put("/nodes/heartbeat")
-//                                .contentType(MediaType.APPLICATION_JSON)
-//                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
-//                                .andExpect(status().isOk());
-//
-//                mockMvc.perform(get("/nodes"))
-//                                .andExpect(status().isOk())
-//                                .andExpect(jsonPath("$[0].nodeId").value(NODE_ID));
-//        }
+                Thread.sleep(75);
+
+                mockMvc.perform(get("/nodes"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$").isEmpty());
+        }
+
+        @Test
+        void getActiveNodes_nodeRecovery_reappearsAfterHeartbeat() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                Thread.sleep(75);
+
+                mockMvc.perform(get("/nodes"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$").isEmpty());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(HEARTBEAT_WITHOUT_JOB_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(get("/nodes"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$[0].nodeId").value(NODE_ID));
+        }
 
 }
