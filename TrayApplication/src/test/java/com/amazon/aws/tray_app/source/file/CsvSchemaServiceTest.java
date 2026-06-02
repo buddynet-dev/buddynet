@@ -10,9 +10,9 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class CsvFilePreparerServiceTest {
+class CsvSchemaServiceTest {
 
-    private final CsvFilePreparerService service = new CsvFilePreparerService();
+    private final CsvSchemaService service = new CsvSchemaService();
 
     @TempDir
     Path tempDir;
@@ -29,7 +29,7 @@ class CsvFilePreparerServiceTest {
                 .containsExactly("id", "name", "sales");
         assertThat(schema.columns())
                 .extracting("type")
-                .containsExactly("VARCHAR", "VARCHAR", "VARCHAR");
+                .containsExactly("BIGINT", "VARCHAR", "BIGINT");
     }
 
     @Test
@@ -39,6 +39,6 @@ class CsvFilePreparerServiceTest {
 
         assertThatThrownBy(() -> service.deriveSchema(csv))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("CSV file has no header");
+                .hasMessageContaining("CSV file has no columns");
     }
 }

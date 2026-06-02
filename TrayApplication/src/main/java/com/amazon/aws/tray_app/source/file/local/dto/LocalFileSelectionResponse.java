@@ -5,6 +5,10 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 
 import java.util.UUID;
 
+/**
+ * Frontend-safe metadata for a selected local file, intentionally excluding
+ * the absolute filesystem path.
+ */
 public record LocalFileSelectionResponse(
         UUID fileId,
         String fileName,

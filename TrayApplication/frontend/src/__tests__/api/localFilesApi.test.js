@@ -11,8 +11,14 @@ beforeEach(() => {
 
 test('selectLocalFile posts to the local file selection endpoint', async () => {
   const selectedFile = {
-    path: 'data/sample.csv',
-    columns: ['name', 'total'],
+    fileId: 'local-file-1',
+    fileName: 'sample.csv',
+    schema: {
+      columns: [
+        { name: 'name', type: 'STRING' },
+        { name: 'total', type: 'NUMBER' },
+      ],
+    },
   };
   apiPost.mockResolvedValue(selectedFile);
 

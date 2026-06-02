@@ -1,9 +1,7 @@
 package com.amazon.aws.tray_app.source.file.local;
 
-import com.amazon.aws.tray_app.source.file.CsvFilePreparerService;
-import org.springframework.http.HttpStatus;
+import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,14 +10,18 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Tracks CSV files selected on this machine and keeps their backend-only path
+ * metadata available for job creation.
+ */
 @Component
 public class LocalFileRegistry {
 
     private final Map<UUID, RegisteredLocalFile> files = new ConcurrentHashMap<>();
-    private final CsvFilePreparerService csvFilePreparerService;
+    private final CsvSchemaService csvSchemaService;
 
-    public LocalFileRegistry(CsvFilePreparerService csvFilePreparerService) {
-        this.csvFilePreparerService = csvFilePreparerService;
+    public LocalFileRegistry(CsvSchemaService csvSchemaService) {
+        this.csvSchemaService = csvSchemaService;
     }
 
     public RegisteredLocalFile register(Path selectedPath) throws IOException {
@@ -38,7 +40,7 @@ public class LocalFileRegistry {
                 path,
                 path.getFileName().toString(),
                 Files.size(path),
-                csvFilePreparerService.deriveSchema(path)
+                csvSchemaService.deriveSchema(path)
         );
         files.put(fileId, file);
         return file;
@@ -47,7 +49,7 @@ public class LocalFileRegistry {
     public RegisteredLocalFile require(UUID fileId) {
         RegisteredLocalFile file = files.get(fileId);
         if (file == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown file id");
+            throw new IllegalArgumentException("Unknown file id");
         }
         return file;
     }

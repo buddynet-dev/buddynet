@@ -1,9 +1,8 @@
 package com.amazon.aws.tray_app.source.file.local;
 
-import com.amazon.aws.tray_app.source.file.CsvFilePreparerService;
+import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalFileRegistryTest {
 
-    private final LocalFileRegistry registry = new LocalFileRegistry(new CsvFilePreparerService());
+    private final LocalFileRegistry registry = new LocalFileRegistry(new CsvSchemaService());
 
     @TempDir
     Path tempDir;
@@ -46,7 +45,7 @@ class LocalFileRegistryTest {
     @Test
     void require_rejectsUnknownFileId() {
         assertThatThrownBy(() -> registry.require(UUID.randomUUID()))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown file id");
     }
 
@@ -60,6 +59,6 @@ class LocalFileRegistryTest {
 
         assertThat(registry.size()).isZero();
         assertThatThrownBy(() -> registry.require(registered.fileId()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
