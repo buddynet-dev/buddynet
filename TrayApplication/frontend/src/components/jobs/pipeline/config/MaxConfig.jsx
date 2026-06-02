@@ -6,8 +6,6 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * MaxConfig - Configuration component for max operations
  * Requires specifying the target column
  * 
- * Validates: Requirement 3.4
- * 
  * @param {{
  *   config: { column?: string },
  *   onChange: (config: object) => void,

@@ -6,8 +6,6 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * CountConfig - Configuration component for count operations
  * Allows specifying an optional column (empty for COUNT(*))
  * 
- * Validates: Requirement 3.4
- * 
  * @param {{
  *   config: { column?: string },
  *   onChange: (config: object) => void,

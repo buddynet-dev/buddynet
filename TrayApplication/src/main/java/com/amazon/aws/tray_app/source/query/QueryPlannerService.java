@@ -1,7 +1,10 @@
 package com.amazon.aws.tray_app.source.query;
 
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
@@ -11,7 +14,11 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
-import net.sf.jsqlparser.statement.select.*;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.GroupByElement;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SelectItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,6 +26,10 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Converts a validated user SELECT query into the two SQL statements used by
+ * distributed execution: per-chunk worker SQL and final combine SQL.
+ */
 @Service
 public class QueryPlannerService {
 
@@ -177,12 +188,22 @@ public class QueryPlannerService {
     }
 
     private String getAlias(SelectItem<?> item, Function func) {
-        if (item.getAlias() != null) return item.getAlias().getName();
+        if (item.getAlias() != null) return unquoteIdentifier(item.getAlias().getName());
         String funcName = func.getName().toLowerCase();
         if (func.getParameters() != null && !func.getParameters().isEmpty()) {
             Object p = func.getParameters().get(0);
-            if (p instanceof Column) return funcName + "_" + ((Column) p).getColumnName();
+            if (p instanceof Column) return funcName + "_" + unquoteIdentifier(((Column) p).getColumnName());
         }
         return funcName;
+    }
+
+    private String unquoteIdentifier(String identifier) {
+        if (identifier == null || identifier.length() < 2) {
+            return identifier;
+        }
+        if (identifier.startsWith("\"") && identifier.endsWith("\"")) {
+            return identifier.substring(1, identifier.length() - 1).replace("\"\"", "\"");
+        }
+        return identifier;
     }
 }

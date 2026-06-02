@@ -1,13 +1,19 @@
 package com.amazon.aws.tray_app.source.query;
 
-import net.sf.jsqlparser.expression.*;
+import net.sf.jsqlparser.expression.Alias;
+import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.operators.arithmetic.Division;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import org.springframework.stereotype.Component;
+
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Rewrites aggregate functions so partial worker results can be merged into
+ * the same result a single-node SQL query would produce.
+ */
 @Component
 public class AggregationRewriter {
 

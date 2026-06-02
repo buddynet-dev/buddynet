@@ -5,8 +5,6 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * SelectConfig - Configuration component for select operations
  * Allows specifying which columns to include (comma-separated or multi-select)
  * 
- * Validates: Requirement 3.2
- * 
  * @param {{
  *   config: { columns?: string[] },
  *   onChange: (config: object) => void,

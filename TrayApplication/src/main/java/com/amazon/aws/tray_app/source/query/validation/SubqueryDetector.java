@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.query;
+package com.amazon.aws.tray_app.source.query.validation;
 
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;

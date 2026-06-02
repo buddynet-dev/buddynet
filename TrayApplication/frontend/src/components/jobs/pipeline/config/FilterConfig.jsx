@@ -6,9 +6,7 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
 /**
  * FilterConfig - Configuration component for filter operations
  * Allows specifying column, operator, and value
- * 
- * Validates: Requirement 3.3
- * 
+ *  
  * @param {{
  *   config: { column?: string, operator?: string, value?: string },
  *   onChange: (config: object) => void,

@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.query;
+package com.amazon.aws.tray_app.source.query.validation;
 
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
@@ -31,6 +31,7 @@ import java.util.Set;
 public class QueryValidatorService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryValidatorService.class);
+    private final AggregationTypeValidator aggregationTypeValidator = new AggregationTypeValidator();
 
     /**
      * Validates a SQL query for syntax correctness, distributed execution support,
@@ -64,6 +65,7 @@ public class QueryValidatorService {
 
         Select select = (Select) statement;
         detectNonParallelizable(select);
+        aggregationTypeValidator.validate(select, schema);
         validateWithDuckDB(sql, schema);
         validateColumnReferences(select, schema);
 
@@ -255,12 +257,7 @@ public class QueryValidatorService {
     private void extractColumnsFromExpression(Expression expr, Set<String> columns) {
         if (expr == null) return;
         if (expr instanceof Column) {
-            String columnName = ((Column) expr).getColumnName();
-            // Remove quotes if present to normalize column names
-            if (columnName.startsWith("\"") && columnName.endsWith("\"")) {
-                columnName = columnName.substring(1, columnName.length() - 1);
-            }
-            columns.add(columnName);
+            columns.add(SqlIdentifierUtils.normalizeColumnName(((Column) expr).getColumnName()));
         } else if (expr instanceof Function) {
             Function func = (Function) expr;
             if (func.getParameters() != null) {

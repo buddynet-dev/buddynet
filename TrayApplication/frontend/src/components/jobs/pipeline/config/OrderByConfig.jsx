@@ -6,8 +6,6 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * OrderByConfig - Configuration component for orderBy operations
  * Allows specifying column and direction (ascending or descending)
  * 
- * Validates: Requirement 3.5
- * 
  * @param {{
  *   config: { column?: string, direction?: string },
  *   onChange: (config: object) => void,
