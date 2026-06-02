@@ -1,6 +1,7 @@
-package com.amazon.aws.tray_app.worker;
+package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
@@ -31,8 +32,8 @@ public class TaskExecutionService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskExecutionService.class);
 
-    public QueryResult execute(LocalTaskAssignment task) {
-        Path chunkFile = createChunkFile(task);
+    public QueryResult executeLocal(LocalTaskAssignment task) {
+        Path chunkFile = createLocalChunkFile(task);
 
         try {
             return executeSql(chunkFile, task.schema(), task.perChunkSql());
@@ -41,7 +42,15 @@ public class TaskExecutionService {
         }
     }
 
-    private Path createChunkFile(LocalTaskAssignment task) {
+    public QueryResult executeRemote(WorkerTaskAssignment task) {
+        try {
+            return executeSql(task.chunkFile(), task.schema(), task.perChunkSql());
+        } finally {
+            deleteTempFile(task.chunkFile());
+        }
+    }
+
+    private Path createLocalChunkFile(LocalTaskAssignment task) {
         if (!Files.isReadable(task.sourceFile())) {
             throw new IllegalStateException("Task file is not readable: " + task.sourceFile());
         }

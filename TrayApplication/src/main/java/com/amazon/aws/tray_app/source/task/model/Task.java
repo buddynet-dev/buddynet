@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.task;
+package com.amazon.aws.tray_app.source.task.model;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 
@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents a unit of work within a Job.
+ * Represents one executable chunk of a source job and tracks its worker ownership.
  */
 public class Task {
 
@@ -34,19 +34,19 @@ public class Task {
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
 
-    void markAssigned(UUID workerId, Instant assignedAt) {
+    public void markAssigned(UUID workerId, Instant assignedAt) {
         this.status = TaskStatus.ASSIGNED;
         this.assignedWorkerId = workerId;
         this.assignedAt = assignedAt;
     }
 
-    void markPending() {
+    public void markPending() {
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
     }
 
-    void markCompleted() {
+    public void markCompleted() {
         this.status = TaskStatus.COMPLETED;
     }
 

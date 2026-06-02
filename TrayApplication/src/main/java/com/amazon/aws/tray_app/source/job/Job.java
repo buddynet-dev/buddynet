@@ -2,7 +2,7 @@ package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.task.Task;
+import com.amazon.aws.tray_app.source.task.model.Task;
 
 import java.nio.file.Path;
 import java.util.Collections;

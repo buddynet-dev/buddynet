@@ -7,10 +7,10 @@ import { getJobResultUrl } from "../../api/jobsApi.js";
 import "../../css/jobs/JobProgressPanel.css";
 
 /**
- * @param {{ jobId: string|null }} props
+ * @param {{ jobId: string|null, onJobNotFound?: () => void }} props
  */
-export default function JobProgressPanel({ jobId }) {
-  const { progress, loading, error } = useJobProgress(jobId);
+export default function JobProgressPanel({ jobId, onJobNotFound }) {
+  const { progress, loading, error } = useJobProgress(jobId, { onNotFound: onJobNotFound });
 
   if (!jobId) {
     return (
@@ -40,6 +40,12 @@ export default function JobProgressPanel({ jobId }) {
     ? (progress.completed / progress.totalTasks) * 100
     : 0;
 
+  const isMerging = progress?.status === 'RUNNING'
+    && progress?.totalTasks > 0
+    && progress?.completed === progress?.totalTasks
+    && (progress?.pending ?? 0) === 0
+    && (progress?.assigned ?? 0) === 0;
+  const displayStatus = isMerging ? 'MERGING' : progress?.status;
   const isCompleted = progress?.status === 'COMPLETED';
   const downloadUrl = isCompleted ? getJobResultUrl(jobId) : null;
 
@@ -47,7 +53,7 @@ export default function JobProgressPanel({ jobId }) {
     <SectionCard title="Job Progress">
       {progress && (
         <>
-          <p>Status: <strong>{progress.status}</strong></p>
+          <p>Status: <strong>{displayStatus}</strong></p>
           <ProgressBar percentage={percentage} />
 
           <div className="task-counts">

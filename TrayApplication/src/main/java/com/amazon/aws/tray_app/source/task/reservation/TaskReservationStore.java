@@ -1,6 +1,8 @@
-package com.amazon.aws.tray_app.source.task;
+package com.amazon.aws.tray_app.source.task.reservation;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.task.model.Task;
+import com.amazon.aws.tray_app.source.task.model.TaskStatus;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -21,7 +23,7 @@ import java.util.UUID;
  * completed. This store only tracks which tasks are still pending and which
  * worker currently owns each assigned task.</p>
  */
-class TaskReservationStore {
+public class TaskReservationStore {
 
     private Job activeJob;
     private final Queue<Task> pendingTasks = new ArrayDeque<>();
@@ -30,7 +32,7 @@ class TaskReservationStore {
     );
     private final Map<UUID, Task> assignedTasksById = new HashMap<>();
 
-    void start(Job job) {
+    public void start(Job job) {
         activeJob = job;
         pendingTasks.clear();
         assignedTasksByTime.clear();
@@ -38,11 +40,11 @@ class TaskReservationStore {
         pendingTasks.addAll(job.tasks());
     }
 
-    Optional<Job> activeJob() {
+    public Optional<Job> activeJob() {
         return Optional.ofNullable(activeJob);
     }
 
-    Optional<TaskReservation> reserveNextTask(UUID workerId, Instant assignedAt) {
+    public Optional<TaskReservation> reserveNextTask(UUID workerId, Instant assignedAt) {
         if (activeJob == null) {
             return Optional.empty();
         }
@@ -62,11 +64,11 @@ class TaskReservationStore {
         return Optional.of(new TaskReservation(activeJob, task));
     }
 
-    Optional<Task> assignedTask(UUID taskId) {
+    public Optional<Task> assignedTask(UUID taskId) {
         return Optional.ofNullable(assignedTasksById.get(taskId));
     }
 
-    Optional<Task> releaseAssignedTask(UUID taskId, UUID workerId) {
+    public Optional<Task> releaseAssignedTask(UUID taskId, UUID workerId) {
         Task task = assignedTasksById.get(taskId);
         if (task == null || !workerId.equals(task.assignedWorkerId())) {
             return Optional.empty();
@@ -76,7 +78,7 @@ class TaskReservationStore {
         return Optional.of(task);
     }
 
-    List<Task> requeueTasksAssignedBefore(Instant assignedBefore) {
+    public List<Task> requeueTasksAssignedBefore(Instant assignedBefore) {
         List<Task> requeuedTasks = new ArrayList<>();
         Task task = oldestAssignedTaskAssignedBefore(assignedBefore);
         while (task != null) {

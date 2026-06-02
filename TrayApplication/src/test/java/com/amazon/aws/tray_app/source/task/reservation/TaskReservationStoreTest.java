@@ -1,10 +1,12 @@
-package com.amazon.aws.tray_app.source.task;
+package com.amazon.aws.tray_app.source.task.reservation;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.model.Task;
+import com.amazon.aws.tray_app.source.task.model.TaskStatus;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;

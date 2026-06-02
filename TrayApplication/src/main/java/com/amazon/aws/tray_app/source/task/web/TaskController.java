@@ -1,6 +1,6 @@
 package com.amazon.aws.tray_app.source.task.web;
 
-import com.amazon.aws.tray_app.source.task.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.io.CsvChunkStreamWriter;

@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.tray;
 import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import com.amazon.aws.tray_app.util.IconResourceLoader;
+import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.*;
 import dorkbox.systemTray.Checkbox;
 import dorkbox.systemTray.Menu;
@@ -13,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.swing.*;
@@ -31,10 +33,11 @@ public class TrayManager {
     private final TrayProperties trayProperties;
     private final SystemTray systemTray;
     private final PortSelector portSelector;
+    private final WorkerService workerService;
 
     volatile boolean initialized = false;
     volatile boolean browserOpened = false;
-    volatile boolean nodeEnabled = false;
+    volatile Boolean displayedWorkerEnabled = null;
 
     Checkbox toggleCheckbox = new Checkbox();
 
@@ -46,7 +49,7 @@ public class TrayManager {
      * @param systemTray the system tray instance on the platform (if it exists)
      */
     public TrayManager(ConfigurableApplicationContext context, TrayProperties trayProperties,
-                       SystemTray systemTray, PortSelector portSelector) {
+                       SystemTray systemTray, PortSelector portSelector, WorkerService workerService) {
         if(systemTray == null) {
             throw new IllegalStateException("""
                     The application is not supported on this platform.
@@ -57,6 +60,7 @@ public class TrayManager {
         this.trayProperties = trayProperties;
         this.systemTray = systemTray;
         this.portSelector = portSelector;
+        this.workerService = workerService;
     }
 
     /**
@@ -124,9 +128,10 @@ public class TrayManager {
     }
 
     void buildMenu(Menu menu) {
-        toggleCheckbox = new Checkbox("Node: OFF", e -> {
+        toggleCheckbox = new Checkbox(workerToggleLabel(workerService.status().enabled()), e -> {
             onCheckboxClicked();
         });
+        displayedWorkerEnabled = workerService.status().enabled();
         menu.add(toggleCheckbox);
 
         menu.add(new MenuItem("Submit Job", e -> {
@@ -140,15 +145,31 @@ public class TrayManager {
     }
 
     void onCheckboxClicked() {
-        if(nodeEnabled) {
-            toggleCheckbox.setText("Node: OFF");
-            nodeEnabled = false;
-        }
-        else {
-            toggleCheckbox.setText("Node: ON");
-            nodeEnabled = true;
+        boolean enabled = !workerService.status().enabled();
+        workerService.setWorkerEnabled(enabled);
+        updateWorkerToggle(enabled);
+
+    }
+
+    @Scheduled(fixedDelay = 1000)
+    void syncWorkerToggleText() {
+        if (!initialized || toggleCheckbox == null) {
+            return;
         }
 
+        boolean enabled = workerService.status().enabled();
+        if (displayedWorkerEnabled == null || displayedWorkerEnabled != enabled) {
+            updateWorkerToggle(enabled);
+        }
+    }
+
+    private void updateWorkerToggle(boolean enabled) {
+        toggleCheckbox.setText(workerToggleLabel(enabled));
+        displayedWorkerEnabled = enabled;
+    }
+
+    private String workerToggleLabel(boolean enabled) {
+        return enabled ? "Worker: ON" : "Worker: OFF";
     }
 
     void onSubmitJobClicked() {

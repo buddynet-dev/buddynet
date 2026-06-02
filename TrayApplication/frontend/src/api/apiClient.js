@@ -14,15 +14,21 @@ async function handleResponse(response) {
   }
 
   if (response.status >= 400 && response.status < 500) {
-    throw new Error(await errorMessage(response));
+    throw httpError(await errorMessage(response), response.status);
   }
 
   if (response.status >= 500) {
-    throw new Error("Server error. Please try again.");
+    throw httpError("Server error. Please try again.", response.status);
   }
 
   // Unexpected status — surface it
-  throw new Error(await errorMessage(response));
+  throw httpError(await errorMessage(response), response.status);
+}
+
+function httpError(message, status) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
 }
 
 async function parseResponseBody(response) {

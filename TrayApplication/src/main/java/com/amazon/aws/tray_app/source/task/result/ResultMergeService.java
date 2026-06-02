@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.task;
+package com.amazon.aws.tray_app.source.task.result;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.springframework.beans.factory.DisposableBean;

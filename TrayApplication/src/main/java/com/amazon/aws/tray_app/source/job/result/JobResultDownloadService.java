@@ -3,7 +3,7 @@ package com.amazon.aws.tray_app.source.job.result;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.source.job.JobStatus;
-import com.amazon.aws.tray_app.source.task.ResultMergeService;
+import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;

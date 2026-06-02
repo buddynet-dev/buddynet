@@ -1,17 +1,17 @@
-package com.amazon.aws.tray_app.worker;
+package com.amazon.aws.tray_app.worker.assignment;
 
-import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
 
+import java.nio.file.Files;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -24,7 +24,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ClaimTaskServiceTest {
 
@@ -36,9 +37,9 @@ class ClaimTaskServiceTest {
     void setUp() {
         source = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
         source.start();
-        claimTaskService = new ClaimTaskService(workerId, RestClient.builder()
-                .requestFactory(new SimpleClientHttpRequestFactory())
-                .build());
+        NodeIdentityService nodeIdentityService = mock(NodeIdentityService.class);
+        when(nodeIdentityService.getNodeId()).thenReturn(workerId);
+        claimTaskService = new ClaimTaskService(nodeIdentityService, 2000, 30000);
     }
 
     @AfterEach
@@ -47,7 +48,7 @@ class ClaimTaskServiceTest {
     }
 
     @Test
-    void claimTask_whenSourceReturnsTask_returnsTaskAssignment() {
+    void claimTask_whenSourceReturnsTask_returnsTaskAssignment() throws Exception {
         TaskAssignmentResponse task = taskAssignment();
         source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
                 .withQueryParam("workerId", equalTo(workerId.toString()))
@@ -55,11 +56,19 @@ class ClaimTaskServiceTest {
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
                         .withBody(taskJson(task))));
+        source.stubFor(get(urlPathMatching("/jobs/tasks/" + task.taskId() + "/chunk"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "text/csv")
+                        .withBody("id\n1\n")));
 
-        Optional<TaskAssignmentResponse> assignment = claimTaskService.claimTask(source.baseUrl());
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimTask(source.baseUrl());
 
         assertThat(assignment).isPresent();
         assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
+        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.get().chunkFile());
     }
 
     @Test
@@ -72,25 +81,25 @@ class ClaimTaskServiceTest {
 
     @Test
     void reportTaskCompleted_sendsWorkerIdToSource() {
-        TaskAssignmentResponse task = taskAssignment();
+        WorkerTaskAssignment task = workerTaskAssignment();
         source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
                 .withQueryParam("workerId", equalTo(workerId.toString()))
                 .willReturn(aResponse().withStatus(200)));
 
-        claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult());
+        boolean completed = claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult());
 
+        assertThat(completed).isTrue();
         source.verify(postRequestedFor(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
                 .withQueryParam("workerId", equalTo(workerId.toString())));
     }
 
     @Test
-    void reportTaskCompleted_whenSourceRejects_doesNotThrow() {
-        TaskAssignmentResponse task = taskAssignment();
+    void reportTaskCompleted_whenSourceRejects_returnsFalse() {
+        WorkerTaskAssignment task = workerTaskAssignment();
         source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/complete"))
                 .willReturn(aResponse().withStatus(404)));
 
-        assertThatNoException()
-                .isThrownBy(() -> claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult()));
+        assertThat(claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult())).isFalse();
     }
 
     private static TaskAssignmentResponse taskAssignment() {
@@ -99,6 +108,16 @@ class ClaimTaskServiceTest {
                 UUID.randomUUID(),
                 "SELECT * FROM input_table",
                 schema());
+    }
+
+    private static WorkerTaskAssignment workerTaskAssignment() {
+        TaskAssignmentResponse task = taskAssignment();
+        return new WorkerTaskAssignment(
+                task.taskId(),
+                task.jobId(),
+                task.perChunkSql(),
+                task.schema(),
+                java.nio.file.Path.of("data.csv"));
     }
 
     private static QueryResult queryResult() {
@@ -116,7 +135,7 @@ class ClaimTaskServiceTest {
                   "perChunkSql": "%s",
                   "schema": {
                     "columns": [
-                      { "name": "id", "type": "BIGINT" }
+                      {"name": "id", "type": "BIGINT"}
                     ]
                   }
                 }
@@ -130,3 +149,4 @@ class ClaimTaskServiceTest {
         return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
     }
 }
+

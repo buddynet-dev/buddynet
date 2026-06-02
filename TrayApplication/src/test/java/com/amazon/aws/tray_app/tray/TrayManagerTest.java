@@ -2,13 +2,15 @@ package com.amazon.aws.tray_app.tray;
 
 import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
+import com.amazon.aws.tray_app.worker.WorkerService;
+import com.amazon.aws.tray_app.worker.status.WorkerState;
+import com.amazon.aws.tray_app.worker.status.WorkerStatus;
 import dorkbox.systemTray.Checkbox;
 import dorkbox.systemTray.Menu;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -26,6 +28,7 @@ class TrayManagerTest {
     @Mock private SystemTray systemTray;
     @Mock private Menu menu;
     @Mock private PortSelector portSelector;
+    @Mock private WorkerService workerService;
 
     private TrayProperties trayProperties;
     private TrayManager trayManager;
@@ -33,7 +36,8 @@ class TrayManagerTest {
     @BeforeEach
     void setUp() {
         trayProperties = new TrayProperties();
-        trayManager = new TrayManager(context, trayProperties, systemTray, portSelector);
+        lenient().when(workerService.status()).thenReturn(workerStatus(true));
+        trayManager = new TrayManager(context, trayProperties, systemTray, portSelector, workerService);
     }
 
     // -------------------------------------------------------------------------
@@ -45,7 +49,7 @@ class TrayManagerTest {
     @Test
     void constructor_throwsIllegalStateException_whenSystemTrayIsNull() {
         assertThrows(IllegalStateException.class,
-                () -> new TrayManager(context, trayProperties, null, portSelector));
+                () -> new TrayManager(context, trayProperties, null, portSelector, workerService));
     }
 
     // -------------------------------------------------------------------------
@@ -141,18 +145,26 @@ class TrayManagerTest {
     }
 
     @Test
-    void onCheckboxClicked_togglesCorrectlyAcrossMultipleClicks() {
+    void onCheckboxClicked_disablesWorkerWhenCurrentlyEnabled() {
         trayManager.toggleCheckbox = mock(Checkbox.class);
-        trayManager.nodeEnabled = true;
+        when(workerService.status()).thenReturn(workerStatus(true));
 
         trayManager.onCheckboxClicked();
-        trayManager.onCheckboxClicked();
-        trayManager.onCheckboxClicked();
 
-        InOrder inOrder = inOrder(trayManager.toggleCheckbox);
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: ON");
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
+        verify(workerService).setWorkerEnabled(false);
+        verify(trayManager.toggleCheckbox).setText("Worker: OFF");
+    }
+
+    @Test
+    void syncWorkerToggleText_reflectsWorkerStatusChangesFromOutsideTray() {
+        trayManager.toggleCheckbox = mock(Checkbox.class);
+        trayManager.initialized = true;
+        trayManager.displayedWorkerEnabled = true;
+        when(workerService.status()).thenReturn(workerStatus(false));
+
+        trayManager.syncWorkerToggleText();
+
+        verify(trayManager.toggleCheckbox).setText("Worker: OFF");
     }
 
     @Test
@@ -173,6 +185,10 @@ class TrayManagerTest {
         spyManager.onSubmitJobClicked();
 
         verify(spyManager, times(1)).openBrowser(anyString());
+    }
+
+    private WorkerStatus workerStatus(boolean enabled) {
+        return new WorkerStatus(enabled, WorkerState.IDLE, null, null, null, null);
     }
 
 
