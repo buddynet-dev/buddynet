@@ -14,29 +14,29 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class TaskReservationStoreTest {
+class InMemoryTaskQueueTest {
 
     @Test
     void reserveNextTask_assignsPendingTaskToWorker() {
-        TaskReservationStore store = new TaskReservationStore();
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
         Job job = jobWithTasks(2);
         UUID workerId = UUID.randomUUID();
         Instant assignedAt = Instant.parse("2026-06-01T10:00:00Z");
 
         store.start(job);
 
-        TaskReservation reservation = store.reserveNextTask(workerId, assignedAt).orElseThrow();
+        AssignedTask assignment = store.reserveNextTask(workerId, assignedAt).orElseThrow();
 
-        assertThat(reservation.job()).isSameAs(job);
-        assertThat(reservation.task().status()).isEqualTo(TaskStatus.ASSIGNED);
-        assertThat(reservation.task().assignedWorkerId()).isEqualTo(workerId);
-        assertThat(reservation.task().assignedAt()).isEqualTo(assignedAt);
-        assertThat(store.assignedTask(reservation.task().taskId())).containsSame(reservation.task());
+        assertThat(assignment.job()).isSameAs(job);
+        assertThat(assignment.task().status()).isEqualTo(TaskStatus.ASSIGNED);
+        assertThat(assignment.task().assignedWorkerId()).isEqualTo(workerId);
+        assertThat(assignment.task().assignedAt()).isEqualTo(assignedAt);
+        assertThat(store.assignedTask(assignment.task().taskId())).containsSame(assignment.task());
     }
 
     @Test
     void releaseAssignedTask_requiresOwningWorker() {
-        TaskReservationStore store = new TaskReservationStore();
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
         Job job = jobWithTasks(1);
         UUID owner = UUID.randomUUID();
 
@@ -52,7 +52,7 @@ class TaskReservationStoreTest {
 
     @Test
     void requeueTasksAssignedBefore_movesExpiredTasksBehindWaitingTasks() {
-        TaskReservationStore store = new TaskReservationStore();
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
         Job job = jobWithTasks(2);
 
         store.start(job);
@@ -74,7 +74,7 @@ class TaskReservationStoreTest {
 
     @Test
     void requeueTasksAssignedBefore_ignoresReleasedQueueEntries() {
-        TaskReservationStore store = new TaskReservationStore();
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
         Job job = jobWithTasks(2);
         UUID workerId = UUID.randomUUID();
 
