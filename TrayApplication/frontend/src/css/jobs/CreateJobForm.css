@@ -8,8 +8,8 @@
 
 .create-job-form label {
   display: block;
-  margin-bottom: 16px;
-  color: #1f2937;
+  margin-bottom: var(--space-md);
+  color: var(--color-text-primary);
   font-weight: 600;
   font-size: 14px;
 }
@@ -17,7 +17,7 @@
 .csv-source-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 
 .csv-source-label {
@@ -30,25 +30,25 @@
   gap: 10px;
   width: 100%;
   padding: 10px 12px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   font-size: 14px;
 }
 
 .csv-file-control:focus-within {
-  border-color: #2563eb;
+  border-color: var(--color-border-hover);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .csv-file-control__button {
   flex: 0 0 auto;
-  padding: 4px 10px;
+  padding: var(--space-xs) 10px;
   border: 1px solid #9ca3af;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: #f9fafb;
-  color: #111827;
+  color: var(--color-text-primary);
   font: inherit;
   font-weight: 400;
   cursor: pointer;
@@ -65,7 +65,7 @@
 
 .csv-file-control__name {
   min-width: 0;
-  color: #111827;
+  color: var(--color-text-primary);
   font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -75,15 +75,15 @@
 .csv-source-panel__schema {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 
 .csv-source-panel__schema span {
-  padding: 4px 8px;
+  padding: var(--space-xs) var(--space-sm);
   background: #e0f2fe;
   color: #075985;
   border: 1px solid #bae6fd;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 600;
 }
@@ -91,7 +91,7 @@
 /* Pipeline builder layout with sidebars */
 .pipeline-builder-layout {
   display: flex;
-  gap: 16px;
+  gap: var(--space-md);
   min-height: 300px;
   position: relative;
   align-items: stretch;
@@ -107,8 +107,8 @@
   font-size: 14px;
   padding: 12px;
   background: #fef2f2;
-  border-radius: 8px;
-  margin: 8px 0;
+  border-radius: var(--radius-lg);
+  margin: var(--space-sm) 0;
 }
 
 .create-job-form .success {
@@ -117,22 +117,22 @@
   font-weight: 600;
   padding: 12px;
   background: #f0fdf4;
-  border-radius: 8px;
-  margin: 8px 0;
+  border-radius: var(--radius-lg);
+  margin: var(--space-sm) 0;
 }
 
 .create-job-form button[type="submit"] {
   display: inline-block;
-  padding: 12px 24px;
+  padding: 12px var(--space-lg);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: #2563eb;
-  color: #ffffff;
+  color: var(--color-surface);
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.1s ease;
-  margin-top: 8px;
+  margin-top: var(--space-sm);
 }
 
 .create-job-form button[type="submit"]:hover:not(:disabled) {
@@ -152,7 +152,7 @@
 /* Responsive behavior */
 @media (max-width: 768px) {
   .create-job-form {
-    gap: 16px;
+    gap: var(--space-md);
   }
   
   .pipeline-builder-layout {

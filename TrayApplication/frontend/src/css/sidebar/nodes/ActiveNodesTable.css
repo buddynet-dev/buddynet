@@ -7,15 +7,15 @@
 }
 
 .nodes-table thead {
-  background-color: #f9fafb;
-  border-bottom: 2px solid #e5e7eb;
+  background-color: var(--color-bg);
+  border-bottom: 2px solid var(--color-border);
 }
 
 .nodes-table th {
   padding: 0.75rem 0.5rem;
   text-align: left;
   font-weight: 600;
-  color: #374151;
+  color: var(--color-text-secondary);
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -23,13 +23,13 @@
 
 .nodes-table td {
   padding: 0.75rem 0.5rem;
-  border-bottom: 1px solid #e5e7eb;
-  color: #111827;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-primary);
   word-break: break-word;
 }
 
 .nodes-table tbody tr:hover {
-  background-color: #f9fafb;
+  background-color: var(--color-bg);
 }
 
 .nodes-table tbody tr:last-child td {

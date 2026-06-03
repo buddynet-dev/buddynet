@@ -1,7 +1,7 @@
 :root {
   font-family: "Geist", Arial, sans-serif;
-  color: #111827;
-  background: #f3f6fb;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -11,4 +11,43 @@ html,
 body,
 #root {
   min-height: 100%;
+}
+
+:root {
+  --color-green: #4CAF50;
+  --color-blue: #2196F3;
+  --color-yellow: #FFC107;
+
+  --color-idle: var(--color-green);
+  --color-active: var(--color-blue);
+  --color-processing: var(--color-yellow);
+
+  --color-bg: #f3f6fb;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-border-hover: var(--color-blue);
+
+  --color-text-primary: #111827;
+  --color-text-secondary: #64748b;
+  --color-text-muted: #94a3b8;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  --line-height-body: 1.4;
+  --line-height-heading: 1.2;
+  --letter-spacing-body: -0.01em;
+
+  --transition-micro: 100ms ease;
+  --transition-state: 200ms ease-in-out;
+  --transition-layout: 300ms ease-in-out;
+  --transition-enter: 250ms ease-out;
+  --transition-exit: 150ms ease-in;
 }

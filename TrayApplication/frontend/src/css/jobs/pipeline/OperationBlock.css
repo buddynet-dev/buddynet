@@ -1,7 +1,7 @@
 .operation-block {
-  background: white;
-  border: 2px solid #e2e8f0;
-  border-radius: 16px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
   padding: 12px 16px;
   min-width: 180px;
   max-width: 400px;
@@ -11,12 +11,12 @@
 }
 
 .operation-block:hover {
-  border-color: #2563eb;
+  border-color: var(--color-border-hover);
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
 }
 
 .operation-block.selected {
-  border-color: #2563eb;
+  border-color: var(--color-border-hover);
   background: #eff6ff;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
@@ -38,8 +38,8 @@
 .operation-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-xs);
 }
 
 .operation-icon {
@@ -50,23 +50,23 @@
   flex: 1;
   font-weight: 600;
   font-size: 14px;
-  color: #111827;
+  color: var(--color-text-primary);
 }
 
 .remove-button {
   background: none;
   border: none;
-  color: #64748b;
+  color: var(--color-text-secondary);
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
   padding: 0;
-  width: 24px;
-  height: 24px;
+  width: var(--space-lg);
+  height: var(--space-lg);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   transition: all 0.2s ease;
 }
 
@@ -77,23 +77,23 @@
 
 .operation-config-summary {
   font-size: 12px;
-  color: #64748b;
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-border);
 }
 
 .config-warning {
   font-size: 11px;
   color: #ef4444;
-  margin-top: 4px;
+  margin-top: var(--space-xs);
   font-weight: 500;
 }
 
 .operation-config-inline {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--color-border);
 }
 
 .operation-config-inline .config-card {
@@ -105,7 +105,7 @@
 
 .operation-config-inline label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-sm);
   color: #374151;
   font-size: 12px;
   font-weight: 600;
@@ -114,29 +114,29 @@
 .operation-config-inline .config-input,
 .operation-config-inline .config-select {
   width: 100%;
-  margin-top: 4px;
+  margin-top: var(--space-xs);
   padding: 6px 8px;
   font-size: 13px;
   border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: white;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 .operation-config-inline .config-hint {
   font-size: 11px;
   color: #6b7280;
-  margin-top: 8px;
+  margin-top: var(--space-sm);
   margin-bottom: 0;
 }
 
 .config-done-button {
   width: 100%;
   margin-top: 12px;
-  padding: 8px 16px;
+  padding: var(--space-sm) var(--space-md);
   background: #2563eb;
-  color: white;
+  color: var(--color-surface);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;

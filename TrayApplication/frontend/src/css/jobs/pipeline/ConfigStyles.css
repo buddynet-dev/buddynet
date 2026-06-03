@@ -1,14 +1,14 @@
 .config-card {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  padding: 16px;
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
 }
 
 .config-card label {
   display: block;
   margin-bottom: 12px;
-  color: #1f2937;
+  color: var(--color-text-primary);
   font-weight: 600;
   font-size: 14px;
 }
@@ -27,7 +27,7 @@
 
 .config-label {
   display: block;
-  color: #1f2937;
+  color: var(--color-text-primary);
   font-weight: 600;
   font-size: 14px;
 }
@@ -41,12 +41,12 @@
 .config-select {
   display: block;
   width: 100%;
-  margin-top: 6px;
+  margin-top: var(--radius-md);
   padding: 10px 12px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   font-size: 14px;
   font-family: inherit;
   outline: none;
@@ -54,7 +54,7 @@
 
 .config-input:focus,
 .config-select:focus {
-  border-color: #2563eb;
+  border-color: var(--color-border-hover);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
@@ -64,24 +64,24 @@
 
 .config-hint {
   margin: 12px 0 0;
-  padding: 8px 12px;
-  background: #f3f6fb;
-  border-radius: 8px;
-  color: #64748b;
+  padding: var(--space-sm) 12px;
+  background: var(--color-bg);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
   font-size: 13px;
   font-style: italic;
 }
 
 .radio-group {
   display: flex;
-  gap: 16px;
-  margin-top: 8px;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
 }
 
 .radio-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--radius-md);
   font-weight: 400;
   cursor: pointer;
 }
@@ -94,7 +94,7 @@
 
 .config-multi-select {
   position: relative;
-  margin-top: 6px;
+  margin-top: var(--radius-md);
 }
 
 .config-multi-select__trigger {
@@ -105,10 +105,10 @@
   width: 100%;
   min-height: 40px;
   padding: 10px 12px;
-  background: #ffffff;
-  color: #111827;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   font: inherit;
   font-size: 14px;
   text-align: left;
@@ -124,13 +124,13 @@
 
 .config-multi-select__trigger:focus {
   outline: none;
-  border-color: #2563eb;
+  border-color: var(--color-border-hover);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .config-multi-select__chevron {
   flex: 0 0 auto;
-  color: #64748b;
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 
@@ -138,26 +138,26 @@
   position: absolute;
   z-index: 20;
   display: grid;
-  gap: 4px;
+  gap: var(--space-xs);
   width: 100%;
   max-height: 180px;
-  margin-top: 4px;
-  padding: 6px;
+  margin-top: var(--space-xs);
+  padding: var(--radius-md);
   overflow: auto;
-  background: #ffffff;
-  border: 1px solid #94a3b8;
-  border-radius: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-lg);
   box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
 }
 
 .config-checkbox-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
   margin: 0;
   padding: 6px 8px;
-  border-radius: 6px;
-  color: #111827;
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
   font-weight: 400;
   cursor: pointer;
 }
