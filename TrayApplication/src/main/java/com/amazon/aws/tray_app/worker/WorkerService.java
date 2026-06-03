@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker;
 
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -47,12 +48,13 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                          TaskExecutionService taskExecutionService,
                          TaskAssignmentService taskAssignmentService,
                          JobService jobService,
-                         WorkerStatusTracker workerStatusTracker) {
+                         WorkerStatusTracker workerStatusTracker,
+                         NodeIdentityService nodeIdentityService) {
         this.claimTaskService = claimTaskService;
         this.taskExecutionService = taskExecutionService;
         this.taskAssignmentService = taskAssignmentService;
         this.jobService = jobService;
-        this.workerId = claimTaskService.workerId();
+        this.workerId = nodeIdentityService.getNodeId();
         this.workerStatusTracker = workerStatusTracker;
     }
 
@@ -176,7 +178,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                 continue;
             }
 
-            var task = claimTaskService.claimTask(sourceUrl);
+            var task = claimTaskService.claimAndDownloadTask(sourceUrl);
             if (task.isEmpty()) {
                 continue;
             }

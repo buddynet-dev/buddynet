@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker;
 
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.JobService;
@@ -42,6 +43,7 @@ class WorkerServiceTest {
     private TaskExecutionService taskExecutionService;
     private TaskAssignmentService taskAssignmentService;
     private JobService jobService;
+    private NodeIdentityService nodeIdentityService;
     private WorkerService workerService;
 
     @BeforeEach
@@ -50,13 +52,15 @@ class WorkerServiceTest {
         taskExecutionService = mock(TaskExecutionService.class);
         taskAssignmentService = mock(TaskAssignmentService.class);
         jobService = mock(JobService.class);
-        when(claimTaskService.workerId()).thenReturn(workerId);
+        nodeIdentityService = mock(NodeIdentityService.class);
+        when(nodeIdentityService.getNodeId()).thenReturn(workerId);
         workerService = new WorkerService(
                 claimTaskService,
                 taskExecutionService,
                 taskAssignmentService,
                 jobService,
-                new WorkerStatusTracker());
+                new WorkerStatusTracker(),
+                nodeIdentityService);
         clearInvocations(claimTaskService);
     }
 
@@ -112,7 +116,7 @@ class WorkerServiceTest {
         WorkerTaskAssignment secondTask = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimTask(sourceUrl))
+        when(claimTaskService.claimAndDownloadTask(sourceUrl))
                 .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
         when(taskExecutionService.executeRemote(firstTask)).thenReturn(result);
         when(taskExecutionService.executeRemote(secondTask)).thenReturn(result);
@@ -121,7 +125,7 @@ class WorkerServiceTest {
 
         workerService.drainAvailableWork();
 
-        verify(claimTaskService, times(3)).claimTask(sourceUrl);
+        verify(claimTaskService, times(3)).claimAndDownloadTask(sourceUrl);
         verify(taskExecutionService).executeRemote(firstTask);
         verify(taskExecutionService).executeRemote(secondTask);
         verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
@@ -134,7 +138,7 @@ class WorkerServiceTest {
         WorkerTaskAssignment task = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimTask(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
+        when(claimTaskService.claimAndDownloadTask(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
         when(taskExecutionService.executeRemote(task)).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
@@ -158,7 +162,7 @@ class WorkerServiceTest {
         workerService.drainAvailableWork();
 
         verify(taskAssignmentService, atLeastOnce()).assignNextLocalTask(workerId);
-        verify(claimTaskService, never()).claimTask(sourceUrl);
+        verify(claimTaskService, never()).claimAndDownloadTask(sourceUrl);
     }
 
     @Test

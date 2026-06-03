@@ -40,11 +40,7 @@ public class ClaimTaskService {
         this.restClient = buildRestClient(connectTimeoutMs, readTimeoutMs);
     }
 
-    public UUID workerId() {
-        return workerId;
-    }
-
-    public Optional<WorkerTaskAssignment> claimTask(String sourceUrl) {
+    public Optional<WorkerTaskAssignment> claimAndDownloadTask(String sourceUrl) {
         try {
             ResponseEntity<TaskAssignmentResponse> response = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/poll?workerId={workerId}", workerId)

@@ -48,7 +48,7 @@ class ClaimTaskServiceTest {
     }
 
     @Test
-    void claimTask_whenSourceReturnsTask_returnsTaskAssignment() throws Exception {
+    void claimAndDownloadTask_whenSourceReturnsTask_returnsTaskAssignment() throws Exception {
         TaskAssignmentResponse task = taskAssignment();
         source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
                 .withQueryParam("workerId", equalTo(workerId.toString()))
@@ -63,7 +63,7 @@ class ClaimTaskServiceTest {
                         .withHeader("Content-Type", "text/csv")
                         .withBody("id\n1\n")));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimTask(source.baseUrl());
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadTask(source.baseUrl());
 
         assertThat(assignment).isPresent();
         assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
@@ -72,11 +72,11 @@ class ClaimTaskServiceTest {
     }
 
     @Test
-    void claimTask_whenSourceHasNoTask_returnsEmpty() {
+    void claimAndDownloadTask_whenSourceHasNoTask_returnsEmpty() {
         source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
                 .willReturn(aResponse().withStatus(204)));
 
-        assertThat(claimTaskService.claimTask(source.baseUrl())).isEmpty();
+        assertThat(claimTaskService.claimAndDownloadTask(source.baseUrl())).isEmpty();
     }
 
     @Test
