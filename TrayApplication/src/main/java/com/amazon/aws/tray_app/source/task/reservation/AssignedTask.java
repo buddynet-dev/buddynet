@@ -4,7 +4,8 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.task.model.Task;
 
 /**
- * Internal pairing of the active job and a task reserved from its queue.
+ * Internal pairing of the active job and a task currently assigned from the
+ * in-memory queue.
  */
-public record TaskReservation(Job job, Task task) {
+public record AssignedTask(Job job, Task task) {
 }

@@ -17,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class LocalFileRegistry {
 
+    // Keyed by UUID so the browser can refer to a selected file without
+    // ever learning or resubmitting its local filesystem path.
     private final Map<UUID, RegisteredLocalFile> files = new ConcurrentHashMap<>();
     private final CsvSchemaService csvSchemaService;
 

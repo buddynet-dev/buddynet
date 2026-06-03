@@ -18,8 +18,16 @@ export default function RegistryStatus() {
             <strong>{status.reachable ? "Reachable" : "Unreachable"}</strong>
           </p>
           <p>URL: <strong>{status.registryUrl ?? "-"}</strong></p>
-          {status.lastChecked && (
-            <p>Last Checked: <strong>{formatDate(status.lastChecked)}</strong></p>
+          {status.lastSuccessfulHeartbeatAt && (
+            <p>
+              Last Successful Heartbeat:{" "}
+              <strong>{formatDate(status.lastSuccessfulHeartbeatAt)}</strong>
+            </p>
+          )}
+          {status.lastFailedCheckAt && (
+            <p>
+              Last Failed Check: <strong>{formatDate(status.lastFailedCheckAt)}</strong>
+            </p>
           )}
         </>
       )}

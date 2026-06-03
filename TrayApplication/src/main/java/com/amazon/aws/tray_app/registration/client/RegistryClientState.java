@@ -12,11 +12,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Stores the registry-related runtime state that is shared between the
+ * Stores the registry client runtime state that is shared between the
  * heartbeat loop and local status endpoints.
  */
 @Component
-public class RegistrySessionState {
+public class RegistryClientState {
 
     private final LocalNodeEndpoint localNodeEndpoint;
     private final String registryBaseUrl;
@@ -26,8 +26,8 @@ public class RegistrySessionState {
     private final AtomicReference<NodeStatus> nodeStatus;
     private final AtomicReference<RegistryStatus> registryStatus;
 
-    public RegistrySessionState(RegistryProperties registryProperties,
-                                LocalNodeEndpoint localNodeEndpoint) {
+    public RegistryClientState(RegistryProperties registryProperties,
+                               LocalNodeEndpoint localNodeEndpoint) {
         this.localNodeEndpoint = localNodeEndpoint;
         this.registryBaseUrl = registryProperties.url().stripTrailing().replaceAll("/+$", "");
         this.activeNodes = new AtomicReference<>(List.of());
@@ -36,7 +36,7 @@ public class RegistrySessionState {
         this.nodeStatus = new AtomicReference<>(
                 localNodeEndpoint.snapshot(LifecycleState.IDLE, null));
         this.registryStatus = new AtomicReference<>(
-                new RegistryStatus(false, registryBaseUrl, null));
+                new RegistryStatus(false, registryBaseUrl, null, null));
     }
 
     public String registryBaseUrl() {
@@ -60,7 +60,12 @@ public class RegistrySessionState {
     }
 
     public void markRegistryUnreachable() {
-        registryStatus.set(new RegistryStatus(false, registryBaseUrl, Instant.now()));
+        RegistryStatus currentStatus = registryStatus.get();
+        registryStatus.set(new RegistryStatus(
+                false,
+                registryBaseUrl,
+                currentStatus.lastSuccessfulHeartbeatAt(),
+                Instant.now()));
     }
 
     public void markNodeReady() {
@@ -75,21 +80,36 @@ public class RegistrySessionState {
 
     public void markRegistered(Instant registeredAt) {
         nodeStatus.set(localNodeEndpoint.snapshot(LifecycleState.REGISTERED, registeredAt));
-        registryStatus.set(new RegistryStatus(true, registryBaseUrl, registeredAt));
+        RegistryStatus currentStatus = registryStatus.get();
+        registryStatus.set(new RegistryStatus(
+                true,
+                registryBaseUrl,
+                registeredAt,
+                currentStatus.lastFailedCheckAt()));
     }
 
-    public void markHeartbeatSucceeded(Instant checkedAt) {
+    public void markHeartbeatSucceeded(Instant heartbeatAt) {
         nodeStatus.set(localNodeEndpoint.snapshot(
                 LifecycleState.REGISTERED,
                 nodeStatus.get().registeredAt()));
-        registryStatus.set(new RegistryStatus(true, registryBaseUrl, checkedAt));
+        RegistryStatus currentStatus = registryStatus.get();
+        registryStatus.set(new RegistryStatus(
+                true,
+                registryBaseUrl,
+                heartbeatAt,
+                currentStatus.lastFailedCheckAt()));
     }
 
     public void markHeartbeatFailed() {
         nodeStatus.set(localNodeEndpoint.snapshot(
                 LifecycleState.HEARTBEAT_FAILED,
                 nodeStatus.get().registeredAt()));
-        registryStatus.set(new RegistryStatus(false, registryBaseUrl, Instant.now()));
+        RegistryStatus currentStatus = registryStatus.get();
+        registryStatus.set(new RegistryStatus(
+                false,
+                registryBaseUrl,
+                currentStatus.lastSuccessfulHeartbeatAt(),
+                Instant.now()));
     }
 
     public void markStopped() {

@@ -23,7 +23,7 @@ import java.util.UUID;
  * completed. This store only tracks which tasks are still pending and which
  * worker currently owns each assigned task.</p>
  */
-public class TaskReservationStore {
+public class InMemoryTaskQueue {
 
     private Job activeJob;
     private final Queue<Task> pendingTasks = new ArrayDeque<>();
@@ -44,7 +44,7 @@ public class TaskReservationStore {
         return Optional.ofNullable(activeJob);
     }
 
-    public Optional<TaskReservation> reserveNextTask(UUID workerId, Instant assignedAt) {
+    public Optional<AssignedTask> reserveNextTask(UUID workerId, Instant assignedAt) {
         if (activeJob == null) {
             return Optional.empty();
         }
@@ -61,7 +61,7 @@ public class TaskReservationStore {
 
         assignedTasksByTime.offer(task);
         assignedTasksById.put(task.taskId(), task);
-        return Optional.of(new TaskReservation(activeJob, task));
+        return Optional.of(new AssignedTask(activeJob, task));
     }
 
     public Optional<Task> assignedTask(UUID taskId) {
