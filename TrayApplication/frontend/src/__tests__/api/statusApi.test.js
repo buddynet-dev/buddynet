@@ -31,6 +31,8 @@ test('getRegistryStatus calls apiGet with /registry/status and returns the resol
   const mockResponse = {
     reachable: true,
     registryUrl: 'http://registry-host:8761',
+    lastSuccessfulHeartbeatAt: '2026-06-03T12:00:00.000Z',
+    lastFailedCheckAt: null,
   };
 
   mockedApiGet.mockResolvedValue(mockResponse);

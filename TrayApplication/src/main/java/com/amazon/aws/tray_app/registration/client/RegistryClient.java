@@ -34,7 +34,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     private final RegistryProperties registryProperties;
     private final LocalNodeEndpoint localNodeEndpoint;
-    private final RegistrySessionState registrySessionState;
+    private final RegistryClientState registryClientState;
     private final RestClient restClient;
     private final JobService jobService;
     private final WorkerService workerService;
@@ -43,38 +43,38 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     public RegistryClient(RegistryProperties registryProperties,
                           LocalNodeEndpoint localNodeEndpoint,
-                          RegistrySessionState registrySessionState,
+                          RegistryClientState registryClientState,
                           JobService jobService,
                           WorkerService workerService) {
         this.registryProperties = registryProperties;
         this.localNodeEndpoint = localNodeEndpoint;
-        this.registrySessionState = registrySessionState;
+        this.registryClientState = registryClientState;
         this.jobService = jobService;
         this.workerService = workerService;
         this.restClient = buildRestClient();
     }
 
     public NodeStatus getNodeStatus() {
-        return registrySessionState.nodeStatus();
+        return registryClientState.nodeStatus();
     }
 
     public RegistryStatus getRegistryStatus() {
-        return registrySessionState.registryStatus();
+        return registryClientState.registryStatus();
     }
 
     public List<ActiveNodeResponse> getActiveNodes() {
         try {
             List<ActiveNodeResponse> latestActiveNodes = restClient.get()
-                    .uri(registrySessionState.registryBaseUrl() + "/nodes")
+                    .uri(registryClientState.registryBaseUrl() + "/nodes")
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
             List<ActiveNodeResponse> nodes = latestActiveNodes != null ? latestActiveNodes : List.of();
-            registrySessionState.cacheActiveNodes(nodes);
+            registryClientState.cacheActiveNodes(nodes);
             return nodes;
         } catch (RestClientException e) {
             log.warn("Failed to fetch active nodes from registry: {}", e.getMessage());
-            registrySessionState.markRegistryUnreachable();
-            return registrySessionState.activeNodes();
+            registryClientState.markRegistryUnreachable();
+            return registryClientState.activeNodes();
         }
     }
 
@@ -85,7 +85,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
         int port = (localPort != null) ? Integer.parseInt(localPort)
                 : env.getProperty("server.port", Integer.class, 8080);
         localNodeEndpoint.setPort(port);
-        registrySessionState.markNodeReady();
+        registryClientState.markNodeReady();
 
         log.info("Node started - http://{}:{} - id: {}",
                 localNodeEndpoint.ip(), localNodeEndpoint.port(), shortId(localNodeEndpoint.nodeId()));
@@ -107,7 +107,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
     private void runLoop() {
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                switch (registrySessionState.nodeStatus().lifecycleState()) {
+                switch (registryClientState.nodeStatus().lifecycleState()) {
                     case IDLE, REGISTERING, HEARTBEAT_FAILED -> attemptRegistration();
                     case REGISTERED -> sendHeartbeat();
                     case STOPPED -> { return; }
@@ -122,61 +122,61 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
                 break;
             }
         }
-        registrySessionState.markStopped();
+        registryClientState.markStopped();
     }
 
     private void attemptRegistration() {
-        LifecycleState prev = registrySessionState.nodeStatus().lifecycleState();
-        registrySessionState.markRegistering();
+        LifecycleState prev = registryClientState.nodeStatus().lifecycleState();
+        registryClientState.markRegistering();
         if (prev != LifecycleState.REGISTERING) {
-            log.info("Registering with registry at {}", registrySessionState.registryBaseUrl());
+            log.info("Registering with registry at {}", registryClientState.registryBaseUrl());
         }
         try {
             restClient.put()
-                    .uri(registrySessionState.registryBaseUrl() + "/nodes/register")
+                    .uri(registryClientState.registryBaseUrl() + "/nodes/register")
                     .body(localNodeEndpoint.registerRequest())
                     .retrieve()
                     .toBodilessEntity();
             Instant now = Instant.now();
-            registrySessionState.markRegistered(now);
+            registryClientState.markRegistered(now);
             log.info("Registered - {}:{} - id: {}",
                     localNodeEndpoint.ip(), localNodeEndpoint.port(), shortId(localNodeEndpoint.nodeId()));
         } catch (RestClientException e) {
             log.warn("Registration failed: {}", e.getMessage());
-            registrySessionState.markRegistryUnreachable();
+            registryClientState.markRegistryUnreachable();
         }
     }
 
     private void sendHeartbeat() {
         try {
             boolean hasRunningJob = jobService.hasRunningJob();
-            if (registrySessionState.advertisedJobStateChanged(hasRunningJob)) {
+            if (registryClientState.advertisedJobStateChanged(hasRunningJob)) {
                 log.info("Heartbeat will advertise hasRunningJob={} for node {}",
                         hasRunningJob, shortId(localNodeEndpoint.nodeId()));
             }
 
             HeartbeatResponse response = restClient.put()
-                    .uri(registrySessionState.registryBaseUrl() + "/nodes/heartbeat")
+                    .uri(registryClientState.registryBaseUrl() + "/nodes/heartbeat")
                     .body(localNodeEndpoint.heartbeatRequest(hasRunningJob))
                     .retrieve()
                     .body(HeartbeatResponse.class);
             if (response != null) {
                 List<String> sourceUrls = response.jobNodeUrls() == null ? List.of() : response.jobNodeUrls();
-                if (registrySessionState.heartbeatSourceUrlsChanged(sourceUrls)) {
+                if (registryClientState.heartbeatSourceUrlsChanged(sourceUrls)) {
                     log.info("Heartbeat response source URLs updated: {}", sourceUrls);
                 }
                 workerService.handleHeartbeat(response);
             } else {
                 log.warn("Heartbeat returned no response body; clearing remote source URLs");
-                registrySessionState.clearHeartbeatSourceUrls();
+                registryClientState.clearHeartbeatSourceUrls();
                 workerService.handleHeartbeat(null);
             }
-            registrySessionState.markHeartbeatSucceeded(Instant.now());
+            registryClientState.markHeartbeatSucceeded(Instant.now());
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
-            registrySessionState.clearHeartbeatSourceUrls();
+            registryClientState.clearHeartbeatSourceUrls();
             workerService.clearPendingHeartbeatSources();
-            registrySessionState.markHeartbeatFailed();
+            registryClientState.markHeartbeatFailed();
         }
     }
 

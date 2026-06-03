@@ -24,6 +24,8 @@ test('successful fetch updates status and sets loading false', async () => {
   const mockStatus = {
     reachable: true,
     registryUrl: 'http://registry-host:8761',
+    lastSuccessfulHeartbeatAt: '2026-06-03T12:00:00.000Z',
+    lastFailedCheckAt: null,
   };
 
   mockedGetRegistryStatus.mockResolvedValue(mockStatus);
@@ -56,11 +58,15 @@ test('refetch updates status', async () => {
   const firstStatus = {
     reachable: false,
     registryUrl: 'http://registry-host:8761',
+    lastSuccessfulHeartbeatAt: '2026-06-03T12:00:00.000Z',
+    lastFailedCheckAt: '2026-06-03T12:05:00.000Z',
   };
 
   const secondStatus = {
     reachable: true,
     registryUrl: 'http://registry-host:8761',
+    lastSuccessfulHeartbeatAt: '2026-06-03T12:10:00.000Z',
+    lastFailedCheckAt: '2026-06-03T12:05:00.000Z',
   };
 
   mockedGetRegistryStatus.mockResolvedValueOnce(firstStatus);
