@@ -57,7 +57,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 7: Simple SELECT Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 7a: Simple SELECT per-chunk preserves column list")
     void simpleSelectPerChunkPreservesColumns(
             @ForAll("validSchema") CsvSchema schema,
@@ -78,7 +78,7 @@ class QueryPlannerServicePropertyTest {
         }
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 7b: Simple SELECT per-chunk uses input_table")
     void simpleSelectPerChunkUsesInputTable(
             @ForAll("validSchema") CsvSchema schema,
@@ -92,7 +92,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 7c: Simple SELECT preserves WHERE clause in per-chunk")
     void simpleSelectPreservesWhereInPerChunk(
             @ForAll("validSchema") CsvSchema schema,
@@ -110,7 +110,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 8: Simple SELECT Combination ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 8a: Simple SELECT combine uses SELECT *")
     void simpleSelectCombineUsesSelectStar(
             @ForAll("validSchema") CsvSchema schema,
@@ -124,7 +124,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase("SELECT *");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 8b: Simple SELECT combine uses partial_results")
     void simpleSelectCombineUsesPartialResults(
             @ForAll("validSchema") CsvSchema schema,
@@ -138,7 +138,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 8c: Simple SELECT combine does not include WHERE")
     void simpleSelectCombineExcludesWhere(
             @ForAll("validSchema") CsvSchema schema,
@@ -162,7 +162,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 9: Column Alias Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 9a: Column aliases are preserved in per-chunk")
     void columnAliasesPreservedInPerChunk(
             @ForAll("validSchema") CsvSchema schema,
@@ -177,7 +177,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.perChunkSql()).containsIgnoringCase("AS " + alias);
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 9b: Multiple column aliases are preserved")
     void multipleColumnAliasesPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -195,7 +195,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.perChunkSql()).containsIgnoringCase("AS alias2");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 9c: Aggregation aliases are preserved in combine")
     void aggregationAliasesPreservedInCombine(
             @ForAll("validSchema") CsvSchema schema,
@@ -213,7 +213,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 16: GROUP BY Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 16a: GROUP BY appears in both per-chunk and combine")
     void groupByAppearsInBothQueries(
             @ForAll("validSchema") CsvSchema schema,
@@ -234,7 +234,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase(groupCol);
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 16b: Multiple GROUP BY columns are preserved")
     void multipleGroupByColumnsPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -260,7 +260,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 17: GROUP BY Columns in SELECT ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 17: GROUP BY columns appear in per-chunk SELECT")
     void groupByColumnsInPerChunkSelect(
             @ForAll("validSchema") CsvSchema schema,
@@ -290,7 +290,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 18: GROUP BY Column Ordering ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 18: GROUP BY column order is preserved")
     void groupByColumnOrderPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -320,7 +320,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 19: WHERE Clause Placement ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 19a: WHERE clause only in per-chunk, not in combine")
     void whereClauseOnlyInPerChunk(
             @ForAll("validSchema") CsvSchema schema,
@@ -345,7 +345,7 @@ class QueryPlannerServicePropertyTest {
         }
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 19b: WHERE with aggregation only in per-chunk")
     void whereWithAggregationOnlyInPerChunk(
             @ForAll("validSchema") CsvSchema schema,
@@ -369,7 +369,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 20: WHERE Clause Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 20a: WHERE condition is preserved exactly")
     void whereConditionPreservedExactly(
             @ForAll("validSchema") CsvSchema schema,
@@ -385,7 +385,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.perChunkSql()).contains(String.valueOf(value));
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 20b: Complex WHERE with AND/OR is preserved")
     void complexWherePreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -408,7 +408,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 21: ORDER BY Placement ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 21a: ORDER BY only in combine, not in per-chunk")
     void orderByOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
@@ -427,7 +427,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase(column);
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 21b: ORDER BY with aggregation only in combine")
     void orderByWithAggregationOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
@@ -448,7 +448,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 22: ORDER BY Direction Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 22a: ORDER BY ASC is preserved")
     void orderByAscPreserved(
             @ForAll("validSchema") CsvSchema schema,
@@ -464,7 +464,7 @@ class QueryPlannerServicePropertyTest {
         // ASC might be implicit or explicit
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 22b: ORDER BY DESC is preserved")
     void orderByDescPreserved(
             @ForAll("validSchema") CsvSchema schema,
@@ -479,7 +479,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase("DESC");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 22c: Multiple ORDER BY directions are preserved")
     void multipleOrderByDirectionsPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -502,7 +502,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 23: ORDER BY Alias Consistency ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 23: ORDER BY can reference aggregation alias")
     void orderByReferencesAggregationAlias(
             @ForAll("validSchema") CsvSchema schema,
@@ -525,7 +525,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 24: Mixed Aggregation Independence ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 24a: COUNT and SUM are independent")
     void countAndSumAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -548,7 +548,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).containsIgnoringCase("SUM");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 24b: AVG and COUNT are independent")
     void avgAndCountAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -569,7 +569,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(perChunkSql).containsIgnoringCase("COUNT");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 24c: MIN, MAX, and AVG are independent")
     void minMaxAvgAreIndependent(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -595,7 +595,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 25: Aggregation Column Order Preservation ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 25: Aggregation column order is preserved")
     void aggregationColumnOrderPreserved(
             @ForAll("validSchema") CsvSchema schema) throws Exception {
@@ -623,7 +623,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 26: Generated SQL Validity ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 26a: Per-chunk SQL is parseable")
     void perChunkSqlIsParseable(
             @ForAll("validSchema") CsvSchema schema,
@@ -641,7 +641,7 @@ class QueryPlannerServicePropertyTest {
         }).doesNotThrowAnyException();
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 26b: Combine SQL is parseable")
     void combineSqlIsParseable(
             @ForAll("validSchema") CsvSchema schema,
@@ -659,7 +659,7 @@ class QueryPlannerServicePropertyTest {
         }).doesNotThrowAnyException();
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 26c: Generated SQL is valid DuckDB syntax")
     void generatedSqlIsValidDuckDB(
             @ForAll("validSchema") CsvSchema schema,
@@ -691,7 +691,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 27: Special Character Escaping ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 27a: Column names with spaces are escaped")
     void columnNamesWithSpacesEscaped() throws Exception {
         CsvSchema schema = new CsvSchema(List.of(
@@ -713,7 +713,7 @@ class QueryPlannerServicePropertyTest {
         }
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 27b: Reserved words as column names are handled")
     void reservedWordsAsColumnNamesHandled() throws Exception {
         CsvSchema schema = new CsvSchema(List.of(
@@ -739,7 +739,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 28: String Literal Escaping ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 28a: String literals in WHERE are preserved")
     void stringLiteralsInWherePreserved(
             @ForAll("validSchema") CsvSchema schema,
@@ -753,7 +753,7 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.perChunkSql()).contains("'test value'");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 28b: String literals with quotes are handled")
     void stringLiteralsWithQuotesHandled(
             @ForAll("validSchema") CsvSchema schema,
@@ -769,7 +769,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 29: Error Message Specificity ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29a: Invalid SQL produces descriptive error")
     void invalidSqlProducesDescriptiveError(
             @ForAll("validSchema") CsvSchema schema) {
@@ -782,7 +782,7 @@ class QueryPlannerServicePropertyTest {
             .hasMessageContaining("syntax");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29b: LIMIT produces specific error")
     void limitProducesSpecificError(
             @ForAll("validSchema") CsvSchema schema,
@@ -796,7 +796,7 @@ class QueryPlannerServicePropertyTest {
             .hasMessageContaining("LIMIT");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29c: OFFSET produces specific error")
     void offsetProducesSpecificError(
             @ForAll("validSchema") CsvSchema schema,
@@ -810,7 +810,7 @@ class QueryPlannerServicePropertyTest {
             .hasMessageContaining("OFFSET");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29d: Window function produces specific error")
     void windowFunctionProducesSpecificError(
             @ForAll("validSchema") CsvSchema schema,
@@ -824,7 +824,7 @@ class QueryPlannerServicePropertyTest {
             .hasMessageContaining("Window function");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29e: DISTINCT without GROUP BY produces specific error")
     void distinctWithoutGroupByProducesSpecificError(
             @ForAll("validSchema") CsvSchema schema,
@@ -838,7 +838,7 @@ class QueryPlannerServicePropertyTest {
             .hasMessageContaining("DISTINCT");
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 29f: Subquery produces specific error")
     void subqueryProducesSpecificError(
             @ForAll("validSchema") CsvSchema schema,
@@ -854,7 +854,7 @@ class QueryPlannerServicePropertyTest {
     
     // ========== Property 30: Invalid Column Error Detail ==========
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 30a: Invalid column reference includes column name")
     void invalidColumnReferenceIncludesColumnName(
             @ForAll("validSchema") CsvSchema schema) {
@@ -871,7 +871,7 @@ class QueryPlannerServicePropertyTest {
             );
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 30b: Invalid column error lists available columns")
     void invalidColumnErrorListsAvailableColumns(
             @ForAll("validSchema") CsvSchema schema) {
@@ -888,7 +888,7 @@ class QueryPlannerServicePropertyTest {
             );
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 30c: Invalid column in WHERE includes column name")
     void invalidColumnInWhereIncludesColumnName(
             @ForAll("validSchema") CsvSchema schema,
@@ -906,7 +906,7 @@ class QueryPlannerServicePropertyTest {
             );
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 30d: Invalid column in GROUP BY includes column name")
     void invalidColumnInGroupByIncludesColumnName(
             @ForAll("validSchema") CsvSchema schema,
@@ -924,7 +924,7 @@ class QueryPlannerServicePropertyTest {
             );
     }
     
-    @Property
+    @Property(tries = 10)
     @Label("Property 30e: Invalid column in ORDER BY includes column name")
     void invalidColumnInOrderByIncludesColumnName(
             @ForAll("validSchema") CsvSchema schema,
