@@ -10,6 +10,9 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.Collections;
 
+/**
+ * Resolves the IPv4 address this node advertises to the registry.
+ */
 @Component
 public class LocalIpResolver {
 

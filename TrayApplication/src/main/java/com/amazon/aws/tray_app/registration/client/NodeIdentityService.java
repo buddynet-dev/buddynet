@@ -8,6 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
+/**
+ * Provides the stable node id used when this process registers with the registry.
+ */
 @Service
 public class NodeIdentityService {
 

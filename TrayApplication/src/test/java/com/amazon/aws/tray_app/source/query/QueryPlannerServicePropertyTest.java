@@ -1,13 +1,13 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;

@@ -2,7 +2,10 @@ package com.amazon.aws.tray_app.source.chunking;
 
 import java.util.List;
 
-public record ChunkingResult(Chunk headerBoundary, List<Chunk> chunks) {
+/**
+ * Header range plus data chunk ranges computed for one CSV source file.
+ */
+public record ChunkingResult(ChunkBoundary headerBoundary, List<ChunkBoundary> chunks) {
     public ChunkingResult {
         if (headerBoundary == null) {
             throw new IllegalArgumentException("headerBoundary must not be null");

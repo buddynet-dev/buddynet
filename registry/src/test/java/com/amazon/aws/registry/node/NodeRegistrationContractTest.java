@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -17,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@TestPropertySource(properties = "registry.staleness-threshold-ms=50")
 class NodeRegistrationContractTest {
 
     static final String NODE_A_ID   = "660e8400-e29b-41d4-a716-446655440001";
@@ -77,9 +79,11 @@ class NodeRegistrationContractTest {
 
         mockMvc.perform(put("/nodes/heartbeat")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(NODE_A_BODY))
+                        .content(heartbeatBody(NODE_A_ID, NODE_A_IP, NODE_A_PORT, false)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nodeId").value(NODE_A_ID));
+                .andExpect(jsonPath("$.nodeId").value(NODE_A_ID))
+                .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                .andExpect(jsonPath("$.jobNodeUrls").isArray());
     }
 
     // ── multi-node ───────────────────────────────────────────────────────────
@@ -97,7 +101,7 @@ class NodeRegistrationContractTest {
     @Test
     void getActiveNodes_oneStaleOneActive_onlyActiveNodeAppears() throws Exception {
         register(NODE_A_BODY);
-        Thread.sleep(1600);
+        Thread.sleep(75);
         register(NODE_B_BODY);
 
         mockMvc.perform(get("/nodes"))
@@ -118,5 +122,11 @@ class NodeRegistrationContractTest {
         return """
                 {"nodeId": "%s", "ip": "%s", "port": %d}
                 """.formatted(nodeId, ip, port);
+    }
+
+    private static String heartbeatBody(String nodeId, String ip, int port, boolean hasJob) {
+        return """
+                {"nodeId": "%s", "ip": "%s", "port": %d, "hasJob": %s}
+                """.formatted(nodeId, ip, port, hasJob);
     }
 }

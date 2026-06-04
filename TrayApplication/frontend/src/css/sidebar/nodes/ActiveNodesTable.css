@@ -1,0 +1,67 @@
+/* Active Nodes Table Styles */
+
+.nodes-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.nodes-table thead {
+  background-color: #f9fafb;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.nodes-table th {
+  padding: 0.75rem 0.5rem;
+  text-align: left;
+  font-weight: 600;
+  color: #374151;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.nodes-table td {
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  color: #111827;
+  word-break: break-word;
+}
+
+.nodes-table tbody tr:hover {
+  background-color: #f9fafb;
+}
+
+.nodes-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Make Node ID column narrower and show shortened UUID */
+.nodes-table th:first-child,
+.nodes-table td:first-child {
+  max-width: 140px;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* IP Address column */
+.nodes-table th:nth-child(2),
+.nodes-table td:nth-child(2) {
+  min-width: 80px;
+}
+
+/* Port column */
+.nodes-table th:nth-child(3),
+.nodes-table td:nth-child(3) {
+  min-width: 50px;
+  text-align: center;
+}
+
+/* Last Seen column */
+.nodes-table th:nth-child(4),
+.nodes-table td:nth-child(4) {
+  min-width: 100px;
+  font-size: 0.75rem;
+}

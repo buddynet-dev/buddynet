@@ -1,0 +1,231 @@
+package com.amazon.aws.tray_app.worker;
+
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
+import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
+import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
+import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
+import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
+import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.status.WorkerState;
+import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
+import com.amazon.aws.tray_app.worker.status.WorkerStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class WorkerServiceTest {
+
+    private final String sourceUrl = "http://source:8080";
+    private final UUID workerId = UUID.randomUUID();
+    private ClaimTaskService claimTaskService;
+    private TaskExecutionService taskExecutionService;
+    private TaskAssignmentService taskAssignmentService;
+    private JobService jobService;
+    private NodeIdentityService nodeIdentityService;
+    private WorkerService workerService;
+
+    @BeforeEach
+    void setUp() {
+        claimTaskService = mock(ClaimTaskService.class);
+        taskExecutionService = mock(TaskExecutionService.class);
+        taskAssignmentService = mock(TaskAssignmentService.class);
+        jobService = mock(JobService.class);
+        nodeIdentityService = mock(NodeIdentityService.class);
+        when(nodeIdentityService.getNodeId()).thenReturn(workerId);
+        workerService = new WorkerService(
+                claimTaskService,
+                taskExecutionService,
+                taskAssignmentService,
+                jobService,
+                new WorkerStatusTracker(),
+                nodeIdentityService);
+        clearInvocations(claimTaskService);
+    }
+
+    @Test
+    void drainAvailableWork_claimsExecutesAndCompletesLocalTask() {
+        LocalTaskAssignment task = localTaskAssignment();
+        QueryResult result = queryResult();
+        when(jobService.hasRunningJob()).thenReturn(true, true);
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(taskExecutionService).executeLocal(task);
+        verify(taskAssignmentService).recordTaskResult(task.taskId(), workerId, result);
+        assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(task.taskId());
+        verifyNoInteractions(claimTaskService);
+    }
+
+    @Test
+    void drainAvailableWork_whenLocalCompletionIsRejected_doesNotMarkTaskCompleted() {
+        LocalTaskAssignment task = localTaskAssignment();
+        QueryResult result = queryResult();
+        when(jobService.hasRunningJob()).thenReturn(true, true);
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(false);
+
+        workerService.drainAvailableWork();
+
+        verify(taskExecutionService).executeLocal(task);
+        verify(taskAssignmentService).recordTaskResult(task.taskId(), workerId, result);
+        assertThat(workerService.status().lastCompletedTaskId()).isNull();
+    }
+
+    @Test
+    void drainAvailableWork_whenLocalExecutionFails_throws() {
+        LocalTaskAssignment task = localTaskAssignment();
+        when(jobService.hasRunningJob()).thenReturn(true);
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task));
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+                .when(taskExecutionService).executeLocal(task);
+
+        assertThatThrownBy(() -> workerService.drainAvailableWork())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("boom");
+    }
+
+    @Test
+    void drainAvailableWork_drainsSameActiveJobSourceUntilNoTaskIsAvailable() {
+        WorkerTaskAssignment firstTask = workerTaskAssignment();
+        WorkerTaskAssignment secondTask = workerTaskAssignment();
+        QueryResult result = queryResult();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(claimTaskService.claimAndDownloadTask(sourceUrl))
+                .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
+        when(taskExecutionService.executeRemote(firstTask)).thenReturn(result);
+        when(taskExecutionService.executeRemote(secondTask)).thenReturn(result);
+        when(claimTaskService.reportTaskCompleted(sourceUrl, firstTask, result)).thenReturn(true);
+        when(claimTaskService.reportTaskCompleted(sourceUrl, secondTask, result)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(claimTaskService, times(3)).claimAndDownloadTask(sourceUrl);
+        verify(taskExecutionService).executeRemote(firstTask);
+        verify(taskExecutionService).executeRemote(secondTask);
+        verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
+        verify(claimTaskService).reportTaskCompleted(sourceUrl, secondTask, result);
+        assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(secondTask.taskId());
+    }
+
+    @Test
+    void drainAvailableWork_whenRemoteCompletionIsRejected_doesNotMarkTaskCompleted() {
+        WorkerTaskAssignment task = workerTaskAssignment();
+        QueryResult result = queryResult();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(claimTaskService.claimAndDownloadTask(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskExecutionService.executeRemote(task)).thenReturn(result);
+        when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
+
+        workerService.drainAvailableWork();
+
+        verify(taskExecutionService).executeRemote(task);
+        verify(claimTaskService).reportTaskCompleted(sourceUrl, task, result);
+        assertThat(workerService.status().lastCompletedTaskId()).isNull();
+    }
+
+    @Test
+    void drainAvailableWork_prefersLocalTaskOverWorkerTaskAssignment() {
+        LocalTaskAssignment task = localTaskAssignment();
+        QueryResult result = queryResult();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(jobService.hasRunningJob()).thenReturn(true);
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
+        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(taskAssignmentService, atLeastOnce()).assignNextLocalTask(workerId);
+        verify(claimTaskService, never()).claimAndDownloadTask(sourceUrl);
+    }
+
+    @Test
+    void status_initiallyReportsEnabledIdleWorker() {
+        WorkerStatus status = workerService.status();
+
+        assertThat(status.enabled()).isTrue();
+        assertThat(status.state()).isEqualTo(WorkerState.IDLE);
+        assertThat(status.currentTaskId()).isNull();
+        assertThat(status.currentSourceNode()).isNull();
+        assertThat(status.lastCompletedTaskId()).isNull();
+        assertThat(status.lastError()).isNull();
+    }
+
+    @Test
+    void drainAvailableWork_whenWorkerDisabled_doesNotClaimWork() {
+        workerService.setWorkerEnabled(false);
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+
+        workerService.drainAvailableWork();
+
+        assertThat(workerService.status().enabled()).isFalse();
+        verifyNoInteractions(claimTaskService);
+        verifyNoInteractions(taskAssignmentService);
+    }
+
+    private static LocalTaskAssignment localTaskAssignment() {
+        return new LocalTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                new ChunkBoundary(1, 10),
+                schema(),
+                "SELECT * FROM input_table");
+    }
+
+    private static WorkerTaskAssignment workerTaskAssignment() {
+        return new WorkerTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "SELECT * FROM input_table",
+                schema(),
+                Path.of("chunk.csv"));
+    }
+
+    private static HeartbeatResponse heartbeatResponse(List<String> sourceUrls) {
+        return new HeartbeatResponse(
+                true,
+                UUID.randomUUID(),
+                Instant.now(),
+                sourceUrls);
+    }
+
+    private static QueryResult queryResult() {
+        return new QueryResult(
+                List.of("total_sales"),
+                List.of("BIGINT"),
+                List.of(List.of(30)));
+    }
+
+    private static CsvSchema schema() {
+        return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
+    }
+}
+

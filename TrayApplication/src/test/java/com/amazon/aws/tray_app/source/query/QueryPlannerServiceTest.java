@@ -1,13 +1,13 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -585,6 +585,18 @@ class QueryPlannerServiceTest {
                 ex -> assertThat(ex).isInstanceOf(SchemaValidationException.class),
                 ex -> assertThat(ex).isInstanceOf(InvalidSqlException.class)
             );
+    }
+
+    @Test
+    void testAggregationOnTextColumnReturnsHumanReadableError() {
+        String sql = "SELECT AVG(name) AS avg_name FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(InvalidSqlException.class)
+            .hasMessageContaining("Average is not supported for column 'name'")
+            .hasMessageContaining("Choose a numeric column")
+            .hasMessageNotContaining("Binder Error");
     }
     
     @Test

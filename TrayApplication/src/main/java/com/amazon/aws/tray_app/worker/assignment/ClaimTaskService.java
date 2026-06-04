@@ -1,0 +1,142 @@
+package com.amazon.aws.tray_app.worker.assignment;
+
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Claims task assignments from source nodes and downloads their CSV chunks for local execution.
+ */
+@Service
+public class ClaimTaskService {
+
+    private static final Logger log = LoggerFactory.getLogger(ClaimTaskService.class);
+
+    private final UUID workerId;
+    private final RestClient restClient;
+
+    public ClaimTaskService(NodeIdentityService nodeIdentityService,
+                            @Value("${worker.task-claim.connect-timeout-ms:2000}") int connectTimeoutMs,
+                            @Value("${worker.task-claim.read-timeout-ms:30000}") int readTimeoutMs) {
+        this.workerId = nodeIdentityService.getNodeId();
+        this.restClient = buildRestClient(connectTimeoutMs, readTimeoutMs);
+    }
+
+    public Optional<WorkerTaskAssignment> claimAndDownloadTask(String sourceUrl) {
+        try {
+            ResponseEntity<TaskAssignmentResponse> response = restClient.get()
+                    .uri(sourceUrl + "/jobs/tasks/poll?workerId={workerId}", workerId)
+                    .retrieve()
+                    .toEntity(TaskAssignmentResponse.class);
+
+            TaskAssignmentResponse task = response.getBody();
+            if (task == null) {
+                return Optional.empty();
+            }
+
+            return Optional.of(downloadChunk(sourceUrl, task));
+        } catch (RestClientException e) {
+            log.warn("Failed to claim task from {} as worker {}: {}",
+                    sourceUrl, shortId(workerId), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public boolean reportTaskCompleted(String sourceUrl, WorkerTaskAssignment task, QueryResult result) {
+        try {
+            restClient.post()
+                    .uri(sourceUrl + "/jobs/tasks/{taskId}/complete?workerId={workerId}",
+                            task.taskId(), workerId)
+                    .body(result)
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            log.warn("Failed to report task {} complete to {}: {}",
+                    shortId(task.taskId()), sourceUrl, e.getMessage());
+            return false;
+        }
+    }
+
+    private WorkerTaskAssignment downloadChunk(String sourceUrl, TaskAssignmentResponse task) {
+        Path chunkFile = createChunkFile();
+
+        try {
+            restClient.get()
+                    .uri(sourceUrl + "/jobs/tasks/{taskId}/chunk?workerId={workerId}",
+                            task.taskId(), workerId)
+                    .exchange((request, response) -> {
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw new RestClientException(
+                                    "Chunk download failed with status " + response.getStatusCode());
+                        }
+
+                        try (InputStream input = response.getBody();
+                             OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
+                            input.transferTo(output);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException("Failed to write claimed task chunk", e);
+                        }
+                        return null;
+                    });
+
+            return new WorkerTaskAssignment(
+                    task.taskId(),
+                    task.jobId(),
+                    task.perChunkSql(),
+                    task.schema(),
+                    chunkFile);
+        } catch (RuntimeException e) {
+            log.warn("Deleting incomplete chunk file for task {} after download failure: {}",
+                    shortId(task.taskId()), e.getMessage());
+            deleteChunkFile(chunkFile);
+            throw e;
+        }
+    }
+
+    private Path createChunkFile() {
+        try {
+            return Files.createTempFile("tray-worker-task-", ".csv");
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to create claimed task chunk file", e);
+        }
+    }
+
+    private void deleteChunkFile(Path chunkFile) {
+        try {
+            Files.deleteIfExists(chunkFile);
+        } catch (IOException e) {
+            log.warn("Failed to delete incomplete chunk file {}: {}", chunkFile, e.getMessage());
+        }
+    }
+
+    private RestClient buildRestClient(int connectTimeoutMs, int readTimeoutMs) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectTimeoutMs);
+        factory.setReadTimeout(readTimeoutMs);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    private String shortId(UUID id) {
+        return id.toString().substring(0, 8);
+    }
+
+}

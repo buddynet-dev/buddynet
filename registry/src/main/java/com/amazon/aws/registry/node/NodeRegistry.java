@@ -1,21 +1,29 @@
 package com.amazon.aws.registry.node;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.List;
 
 @Component
 public class NodeRegistry {
 
     private final ConcurrentHashMap<UUID, Node> table = new ConcurrentHashMap<>();
-    static final long STALENESS_THRESHOLD_MS = 1500L;
-    private static final long EVICTION_THRESHOLD_MS = STALENESS_THRESHOLD_MS * 10;
+    private final Set<UUID> nodesWithJobs = ConcurrentHashMap.newKeySet();
+    private final long stalenessThresholdMs;
+    private final long evictionThresholdMs;
+
+    public NodeRegistry(@Value("${registry.staleness-threshold-ms:1500}") long stalenessThresholdMs) {
+        this.stalenessThresholdMs = stalenessThresholdMs;
+        this.evictionThresholdMs = stalenessThresholdMs * 10;
+    }
 
     public record UpsertResult(boolean wasKnown, Node node) {}
 
@@ -26,6 +34,7 @@ public class NodeRegistry {
     public UpsertResult upsert(UUID nodeId, String ip, int port) {
         Instant now = Instant.now();
         AtomicBoolean wasKnown = new AtomicBoolean(false);
+        nodesWithJobs.remove(nodeId);
         Node node = table.compute(nodeId, (id, existing) -> {
             if (existing != null) {
                 wasKnown.set(true);
@@ -40,17 +49,31 @@ public class NodeRegistry {
      * Updates the heartbeat timestamp of a node. Returns the updated node, or
      * empty if the node is not in the map.
      */
-    public Optional<Node> touch(UUID nodeId, String ip, int port) {
+    public Optional<Node> touch(UUID nodeId, String ip, int port, boolean hasJob) {
         Instant now = Instant.now();
-        return Optional.ofNullable(table.computeIfPresent(nodeId, (id, existing) ->
+        Node updated = table.computeIfPresent(nodeId, (id, existing) ->
             new Node(id, ip, port, existing.registeredAt(), now)
-        ));
+        );
+        if (updated != null) {
+            if (hasJob) {
+                nodesWithJobs.add(nodeId);
+            } else {
+                nodesWithJobs.remove(nodeId);
+            }
+        }
+        return Optional.ofNullable(updated);
     }
 
     @Scheduled(fixedRate = 30_000)
     public void evictStaleNodes() {
-        Instant cutoff = Instant.now().minusMillis(EVICTION_THRESHOLD_MS);
-        table.entrySet().removeIf(e -> e.getValue().lastSeen().isBefore(cutoff));
+        Instant cutoff = Instant.now().minusMillis(evictionThresholdMs);
+        table.entrySet().removeIf(entry -> {
+            boolean stale = entry.getValue().lastSeen().isBefore(cutoff);
+            if (stale) {
+                nodesWithJobs.remove(entry.getKey());
+            }
+            return stale;
+        });
     }
 
     /**
@@ -71,10 +94,20 @@ public class NodeRegistry {
      * Returns all currently active nodes.
      */
     public List<Node> getActiveNodes() {
-        Instant cutoff = Instant.now().minusMillis(STALENESS_THRESHOLD_MS);
+        Instant cutoff = Instant.now().minusMillis(stalenessThresholdMs);
 
         return table.values().stream()
                 .filter(node -> !node.lastSeen().isBefore(cutoff))
+                .toList();
+    }
+
+    public List<String> getJobNodeUrls() {
+        Instant cutoff = Instant.now().minusMillis(stalenessThresholdMs);
+
+        return table.values().stream()
+                .filter(node -> !node.lastSeen().isBefore(cutoff))
+                .filter(node -> nodesWithJobs.contains(node.nodeId()))
+                .map(node -> "http://" + node.ip() + ":" + node.port())
                 .toList();
     }
 

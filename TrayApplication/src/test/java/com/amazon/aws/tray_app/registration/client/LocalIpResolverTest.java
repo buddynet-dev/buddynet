@@ -61,4 +61,5 @@ class LocalIpResolverTest {
 
         assertThat(resolved).matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
     }
+
 }
