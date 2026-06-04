@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker;
 
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
@@ -60,7 +61,8 @@ class WorkerServiceTest {
                 taskAssignmentService,
                 jobService,
                 new WorkerStatusTracker(),
-                nodeIdentityService);
+                nodeIdentityService,
+                mock(TaskMetricsCollector.class));
         clearInvocations(claimTaskService);
     }
 
