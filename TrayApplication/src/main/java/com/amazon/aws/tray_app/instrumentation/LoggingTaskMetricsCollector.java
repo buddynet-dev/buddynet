@@ -32,21 +32,19 @@ public class LoggingTaskMetricsCollector implements TaskMetricsCollector {
     }
 
     @Override
-    public void recordJobComplete(BenchmarkConditions conditions, PhaseStats stats) {
+    public void recordJobComplete(BenchmarkConditions conditions, long wallMs, long mergeMs) {
         if (!config.isEnabled()) return;
-        log.info("[benchmark] job complete — {}", conditions.summary());
-        log.info("[benchmark] timing     — {}", stats.summary());
+        log.info("[benchmark] job complete — {} | wall={}ms | merge={}ms",
+                conditions.summary(), wallMs, mergeMs);
     }
 
     @Override
-    public void recordBaseline(BenchmarkConditions conditions, long distributedNanos, long baselineNanos) {
+    public void recordBaseline(BenchmarkConditions conditions, long wallMs, long baselineMs) {
         if (!config.isBaseline()) return;
-        long distMs = distributedNanos / 1_000_000;
-        long baseMs = baselineNanos / 1_000_000;
-        long overheadMs = distMs - baseMs;
-        long pct = baseMs > 0 ? (overheadMs * 100 / baseMs) : 0;
-        log.info("[benchmark] baseline (local DuckDB, no chunking): {}ms", baseMs);
-        log.info("[benchmark] distributed: {}ms | overhead: {}ms (+{}%)", distMs, overheadMs, pct);
+        long overheadMs = wallMs - baselineMs;
+        long pct = baselineMs > 0 ? (overheadMs * 100 / baselineMs) : 0;
+        log.info("[benchmark] baseline (local DuckDB, no chunking): {}ms", baselineMs);
+        log.info("[benchmark] distributed: {}ms | overhead: {}ms (+{}%)", wallMs, overheadMs, pct);
     }
 
     private static String shortId(UUID id) {

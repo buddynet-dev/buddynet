@@ -8,6 +8,8 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.model.TaskStatus;
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
@@ -38,7 +40,7 @@ class TaskAssignmentServiceTest {
     @BeforeEach
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
         job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
                 "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
@@ -135,7 +137,7 @@ class TaskAssignmentServiceTest {
 
     @Test
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
-        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
+        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
 
         assertThat(emptyService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();

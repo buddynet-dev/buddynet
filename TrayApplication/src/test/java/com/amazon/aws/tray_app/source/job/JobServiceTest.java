@@ -8,6 +8,8 @@ import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
@@ -45,7 +47,7 @@ class JobServiceTest {
         csvChunkerService = mock(CsvChunkerService.class);
         queryPlannerService = mock(QueryPlannerService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, Duration.ofSeconds(10));
+        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
         jobService = new JobService(localFileRegistry, csvChunkerService,
                 queryPlannerService, taskAssignmentService, eventPublisher);
 

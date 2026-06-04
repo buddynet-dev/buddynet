@@ -17,7 +17,7 @@ public interface TaskMetricsCollector {
 
     void recordDrainComplete(PhaseStats stats);
 
-    void recordJobComplete(BenchmarkConditions conditions, PhaseStats stats);
+    void recordJobComplete(BenchmarkConditions conditions, long wallMs, long mergeMs);
 
-    void recordBaseline(BenchmarkConditions conditions, long distributedNanos, long baselineNanos);
+    void recordBaseline(BenchmarkConditions conditions, long wallMs, long baselineMs);
 }
