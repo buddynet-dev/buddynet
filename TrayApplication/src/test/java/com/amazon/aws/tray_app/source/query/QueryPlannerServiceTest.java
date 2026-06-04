@@ -449,8 +449,8 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // Per-chunk should have ORDER BY (workers pre-sort)
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -464,8 +464,9 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // Per-chunk should have ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("DESC");
         
         // Combine should have ORDER BY with DESC
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -628,7 +629,7 @@ class QueryPlannerServiceTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, no ORDER BY
+        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, ORDER BY
         String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
@@ -636,7 +637,7 @@ class QueryPlannerServiceTest {
         assertThat(perChunkSql).containsIgnoringCase("WHERE");
         assertThat(perChunkSql).containsIgnoringCase("quantity > 5");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
-        assertThat(perChunkSql).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(perChunkSql).containsIgnoringCase("ORDER BY");
         
         // Combine: region, AVG computation, SUM for cnt, GROUP BY, ORDER BY, no WHERE
         String combineSql = result.combineSql();
