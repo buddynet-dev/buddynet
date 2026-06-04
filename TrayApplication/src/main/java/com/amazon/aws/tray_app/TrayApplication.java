@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app;
 
+import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.config.RegistryProperties;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import org.springframework.boot.SpringApplication;
@@ -16,7 +17,7 @@ import java.util.Scanner;
 
 @SpringBootApplication
 @EnableScheduling
-@EnableConfigurationProperties({TrayProperties.class, RegistryProperties.class})
+@EnableConfigurationProperties({TrayProperties.class, RegistryProperties.class, BenchmarkProperties.class})
 public class TrayApplication {
 
     private static final Path CONFIG_FILE = Path.of(
