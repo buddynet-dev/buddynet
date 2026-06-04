@@ -18,7 +18,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.nio.file.Path;
 import java.sql.*;
 import java.util.HashSet;
 import java.util.List;
@@ -100,7 +99,7 @@ public class QueryValidatorService {
             throw new NonParallelizableException("Subqueries are not supported in distributed mode");
         }
         if (plainSelect.getHaving() != null) {
-           throw new NonParallelizableException("HAVING clause is not supported.");
+            throw new NonParallelizableException("HAVING clause is not supported in distributed mode.");
         }
         if (plainSelect.getGroupBy() != null
                 && plainSelect.getGroupBy().getGroupByExpressionList() != null) {
