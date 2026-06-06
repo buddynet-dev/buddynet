@@ -8,8 +8,12 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
-    build: {
-      outDir: "../src/main/resources/static/",
-        emptyOutDir: true,
-    }
+  server: {
+    port: 8081,
+    strictPort: false, // if 8081 is taken, vite picks the next available
+  },
+  build: {
+    outDir: "../src/main/resources/static/",
+    emptyOutDir: true,
+  }
 })
