@@ -20,6 +20,11 @@ public class NoOpTaskMetricsCollector implements TaskMetricsCollector {
     }
 
     @Override
+    public void recordSourceResultComplete(PhaseStats stats) {
+        // no-op
+    }
+
+    @Override
     public void recordJobComplete(BenchmarkConditions conditions, long wallMs, long mergeMs) {
         // no-op
     }

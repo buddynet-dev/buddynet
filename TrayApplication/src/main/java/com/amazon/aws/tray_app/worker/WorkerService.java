@@ -244,7 +244,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         workerStatusTracker.startTask(task.taskId(), sourceUrl);
         try {
             long t0 = System.nanoTime();
-            QueryResult result = taskExecutionService.executeRemote(task);
+            QueryResult result = taskExecutionService.executeRemote(task, stats);
             long executeNanos = System.nanoTime() - t0;
 
             metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, false);
@@ -274,17 +274,24 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         workerStatusTracker.startTask(task.taskId(), "local");
         try {
             long t0 = System.nanoTime();
-            QueryResult result = taskExecutionService.executeLocal(task);
+            QueryResult result = taskExecutionService.executeLocal(task, stats);
             long executeNanos = System.nanoTime() - t0;
 
             metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, true);
             stats.recordPhase("execute", executeNanos);
             stats.recordTask(true);
 
+            long resultStart = System.nanoTime();
             if (taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)) {
+                long resultNanos = System.nanoTime() - resultStart;
+                metricsCollector.recordTaskPhase(task.taskId(), "result-enqueue", resultNanos, true);
+                stats.recordPhase("result-enqueue", resultNanos);
                 workerStatusTracker.markTaskCompleted(task.taskId());
                 log.info("Local task {} finished and result was recorded", shortId(task.taskId()));
             } else {
+                long resultNanos = System.nanoTime() - resultStart;
+                metricsCollector.recordTaskPhase(task.taskId(), "result-enqueue", resultNanos, true);
+                stats.recordPhase("result-enqueue", resultNanos);
                 log.warn("Local task {} finished but the source assignment was no longer valid",
                         shortId(task.taskId()));
             }

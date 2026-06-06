@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker.execution;
 
+import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
@@ -51,37 +52,58 @@ public class TaskExecutionService implements DisposableBean {
     }
 
     public QueryResult executeLocal(LocalTaskAssignment task) {
+        return executeLocal(task, null);
+    }
+
+    public QueryResult executeLocal(LocalTaskAssignment task, PhaseStats stats) {
         long copyStart = System.nanoTime();
-        Path chunkFile = createLocalChunkFile(task);
-        metricsCollector.recordTaskPhase(task.taskId(), "local-chunk-copy", System.nanoTime() - copyStart, true);
+        Path chunkFile = createLocalChunkFile(task, stats);
+        recordPhase(task.taskId(), stats, "local-chunk-copy", System.nanoTime() - copyStart, true);
 
         try {
-            return executeSql(task.taskId(), chunkFile, task.schema(), task.perChunkSql(), true);
+            return executeSql(task.taskId(), chunkFile, task.schema(), task.perChunkSql(), true, stats);
         } finally {
+            long deleteStart = System.nanoTime();
             deleteTempFile(chunkFile);
+            recordPhase(task.taskId(), stats, "temp-delete", System.nanoTime() - deleteStart, true);
         }
     }
 
     public QueryResult executeRemote(WorkerTaskAssignment task) {
+        return executeRemote(task, null);
+    }
+
+    public QueryResult executeRemote(WorkerTaskAssignment task, PhaseStats stats) {
         try {
-            return executeSql(task.taskId(), task.chunkFile(), task.schema(), task.perChunkSql(), false);
+            return executeSql(task.taskId(), task.chunkFile(), task.schema(), task.perChunkSql(), false, stats);
         } finally {
+            long deleteStart = System.nanoTime();
             deleteTempFile(task.chunkFile());
+            recordPhase(task.taskId(), stats, "temp-delete", System.nanoTime() - deleteStart, false);
         }
     }
 
-    private Path createLocalChunkFile(LocalTaskAssignment task) {
+    private Path createLocalChunkFile(LocalTaskAssignment task, PhaseStats stats) {
         if (!Files.isReadable(task.sourceFile())) {
             throw new IllegalStateException("Task file is not readable: " + task.sourceFile());
         }
 
         try {
+            long tempCreateStart = System.nanoTime();
             Path chunkFile = Files.createTempFile("tray-task-", ".csv");
+            recordPhase(task.taskId(), stats, "local-temp-create", System.nanoTime() - tempCreateStart, true);
+
             try (FileChannel source = FileChannel.open(task.sourceFile(), StandardOpenOption.READ);
                  FileChannel output = FileChannel.open(chunkFile, StandardOpenOption.WRITE)) {
                 ByteBuffer buffer = ByteBuffer.allocateDirect(CHUNK_COPY_BUFFER_BYTES);
+
+                long headerStart = System.nanoTime();
                 copyRange(source, output, task.headerBoundary(), buffer);
+                recordPhase(task.taskId(), stats, "local-header-copy", System.nanoTime() - headerStart, true);
+
+                long payloadStart = System.nanoTime();
                 copyRange(source, output, task.chunkBoundary(), buffer);
+                recordPhase(task.taskId(), stats, "local-payload-copy", System.nanoTime() - payloadStart, true);
             }
 
             return chunkFile;
@@ -90,24 +112,24 @@ public class TaskExecutionService implements DisposableBean {
         }
     }
 
-    private QueryResult executeSql(UUID taskId, Path chunkFile, CsvSchema schema, String sql, boolean isLocal) {
+    private QueryResult executeSql(UUID taskId, Path chunkFile, CsvSchema schema, String sql, boolean isLocal, PhaseStats stats) {
         long initStart = System.nanoTime();
         synchronized (duckDbLock) {
             try {
                 Connection connection = duckDbConnection();
                 try (Statement statement = connection.createStatement()) {
-                    metricsCollector.recordTaskPhase(taskId, "duckdb-init", System.nanoTime() - initStart, isLocal);
+                    recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, isLocal);
 
                     long viewStart = System.nanoTime();
                     String path = escapeSqlPath(chunkFile);
                     statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                             + path + "', HEADER=true, AUTO_DETECT=false, columns=" + columnsMap(schema) + ")");
-                    metricsCollector.recordTaskPhase(taskId, "duckdb-view", System.nanoTime() - viewStart, isLocal);
+                    recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, isLocal);
 
                     long queryStart = System.nanoTime();
                     try (ResultSet resultSet = statement.executeQuery(sql)) {
                         QueryResult result = QueryResult.from(resultSet);
-                        metricsCollector.recordTaskPhase(taskId, "duckdb-query", System.nanoTime() - queryStart, isLocal);
+                        recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, isLocal);
                         return result;
                     }
                 }
@@ -115,6 +137,13 @@ public class TaskExecutionService implements DisposableBean {
                 log.warn("Task SQL failed for chunk {}: {}", chunkFile, e.getMessage());
                 throw new IllegalStateException("Task execution failed: " + e.getMessage(), e);
             }
+        }
+    }
+
+    private void recordPhase(UUID taskId, PhaseStats stats, String phase, long nanos, boolean isLocal) {
+        metricsCollector.recordTaskPhase(taskId, phase, nanos, isLocal);
+        if (stats != null) {
+            stats.recordPhase(phase, nanos);
         }
     }
 

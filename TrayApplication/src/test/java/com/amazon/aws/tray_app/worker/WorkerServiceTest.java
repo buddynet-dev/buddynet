@@ -27,6 +27,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.atLeastOnce;
@@ -72,12 +74,12 @@ class WorkerServiceTest {
         QueryResult result = queryResult();
         when(jobService.hasRunningJob()).thenReturn(true, true);
         when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
-        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskExecutionService.executeLocal(eq(task), any())).thenReturn(result);
         when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
 
-        verify(taskExecutionService).executeLocal(task);
+        verify(taskExecutionService).executeLocal(eq(task), any());
         verify(taskAssignmentService).recordTaskResult(task.taskId(), workerId, result);
         assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(task.taskId());
         verifyNoInteractions(claimTaskService);
@@ -89,12 +91,12 @@ class WorkerServiceTest {
         QueryResult result = queryResult();
         when(jobService.hasRunningJob()).thenReturn(true, true);
         when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
-        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskExecutionService.executeLocal(eq(task), any())).thenReturn(result);
         when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(false);
 
         workerService.drainAvailableWork();
 
-        verify(taskExecutionService).executeLocal(task);
+        verify(taskExecutionService).executeLocal(eq(task), any());
         verify(taskAssignmentService).recordTaskResult(task.taskId(), workerId, result);
         assertThat(workerService.status().lastCompletedTaskId()).isNull();
     }
@@ -105,7 +107,7 @@ class WorkerServiceTest {
         when(jobService.hasRunningJob()).thenReturn(true);
         when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task));
         org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
-                .when(taskExecutionService).executeLocal(task);
+                .when(taskExecutionService).executeLocal(eq(task), any());
 
         assertThatThrownBy(() -> workerService.drainAvailableWork())
                 .isInstanceOf(IllegalStateException.class)
@@ -120,16 +122,16 @@ class WorkerServiceTest {
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(claimTaskService.claimAndDownloadTask(sourceUrl))
                 .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
-        when(taskExecutionService.executeRemote(firstTask)).thenReturn(result);
-        when(taskExecutionService.executeRemote(secondTask)).thenReturn(result);
+        when(taskExecutionService.executeRemote(eq(firstTask), any())).thenReturn(result);
+        when(taskExecutionService.executeRemote(eq(secondTask), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, firstTask, result)).thenReturn(true);
         when(claimTaskService.reportTaskCompleted(sourceUrl, secondTask, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
 
         verify(claimTaskService, times(3)).claimAndDownloadTask(sourceUrl);
-        verify(taskExecutionService).executeRemote(firstTask);
-        verify(taskExecutionService).executeRemote(secondTask);
+        verify(taskExecutionService).executeRemote(eq(firstTask), any());
+        verify(taskExecutionService).executeRemote(eq(secondTask), any());
         verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
         verify(claimTaskService).reportTaskCompleted(sourceUrl, secondTask, result);
         assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(secondTask.taskId());
@@ -141,12 +143,12 @@ class WorkerServiceTest {
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(claimTaskService.claimAndDownloadTask(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
-        when(taskExecutionService.executeRemote(task)).thenReturn(result);
+        when(taskExecutionService.executeRemote(eq(task), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
         workerService.drainAvailableWork();
 
-        verify(taskExecutionService).executeRemote(task);
+        verify(taskExecutionService).executeRemote(eq(task), any());
         verify(claimTaskService).reportTaskCompleted(sourceUrl, task, result);
         assertThat(workerService.status().lastCompletedTaskId()).isNull();
     }
@@ -158,7 +160,7 @@ class WorkerServiceTest {
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(jobService.hasRunningJob()).thenReturn(true);
         when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task), Optional.empty());
-        when(taskExecutionService.executeLocal(task)).thenReturn(result);
+        when(taskExecutionService.executeLocal(eq(task), any())).thenReturn(result);
         when(taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)).thenReturn(true);
 
         workerService.drainAvailableWork();

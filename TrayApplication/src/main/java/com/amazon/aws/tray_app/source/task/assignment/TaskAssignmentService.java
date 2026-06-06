@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.instrumentation.BenchmarkConditions;
+import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
@@ -52,6 +53,7 @@ public class TaskAssignmentService implements DisposableBean {
     private final ExecutorService resultRecorder = Executors.newSingleThreadExecutor(namedThreadFactory("result-recorder"));
 
     private boolean mergeSubmitted;
+    private PhaseStats resultStats = new PhaseStats();
 
     public TaskAssignmentService(ResultMergeService resultMergeService,
                                  ApplicationEventPublisher eventPublisher,
@@ -69,6 +71,7 @@ public class TaskAssignmentService implements DisposableBean {
         taskQueue.start(job);
         resultMergeService.start();
         mergeSubmitted = false;
+        resultStats = new PhaseStats();
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }
@@ -201,7 +204,9 @@ public class TaskAssignmentService implements DisposableBean {
                 return;
             }
 
+            long insertStart = System.nanoTime();
             resultMergeService.addPartialResult(pending.task().taskId(), pending.result());
+            recordResultPhase("result-insert", System.nanoTime() - insertStart);
             pending.task().markCompleted();
             completeJobIfDone(pending.jobId());
         } catch (RuntimeException e) {
@@ -237,7 +242,9 @@ public class TaskAssignmentService implements DisposableBean {
         try {
             long t0 = System.nanoTime();
             resultMergeService.merge(job.combineSql());
-            mergeMs = (System.nanoTime() - t0) / 1_000_000;
+            long mergeNanos = System.nanoTime() - t0;
+            recordResultPhase("merge", mergeNanos);
+            mergeMs = mergeNanos / 1_000_000;
             job.markCompleted();
             log.info("Job {} marked completed after merge", shortId(job.jobId()));
         } catch (RuntimeException e) {
@@ -250,11 +257,18 @@ public class TaskAssignmentService implements DisposableBean {
         metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
 
         if (job.tasks().isEmpty()) return;
+        long baselineStart = System.nanoTime();
         long baselineMs = baselineBenchmarkService.runBaselineMs(
                 job.filePath(), job.schema(), job.tasks().get(0).perChunkSql());
+        recordResultPhase("baseline", System.nanoTime() - baselineStart);
         if (baselineMs >= 0) {
             metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
         }
+        metricsCollector.recordSourceResultComplete(resultStats);
+    }
+
+    private void recordResultPhase(String phase, long nanos) {
+        resultStats.recordPhase(phase, nanos);
     }
 
     private boolean isActiveJob(UUID jobId) {

@@ -38,6 +38,17 @@ public class PhaseStats {
           .append(" (local=").append(localCount)
           .append(" remote=").append(remoteCount).append(")");
 
+        appendPhaseSummary(sb);
+        return sb.toString();
+    }
+
+    public String phaseSummary() {
+        StringBuilder sb = new StringBuilder();
+        appendPhaseSummary(sb);
+        return sb.isEmpty() ? "no phases recorded" : sb.substring(3);
+    }
+
+    private void appendPhaseSummary(StringBuilder sb) {
         phases.forEach((phase, s) -> {
             if (s.getCount() == 0) return;
             long avg = s.getCount() > 0 ? s.getSum() / s.getCount() : 0;
@@ -46,6 +57,5 @@ public class PhaseStats {
               .append(" max=").append(s.getMax()).append("ms")
               .append(" total=").append(s.getSum()).append("ms");
         });
-        return sb.toString();
     }
 }
