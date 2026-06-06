@@ -101,7 +101,7 @@ public class TaskExecutionService implements DisposableBean {
                     long viewStart = System.nanoTime();
                     String path = escapeSqlPath(chunkFile);
                     statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
-                            + path + "', HEADER=true, columns=" + columnsMap(schema) + ")");
+                            + path + "', HEADER=true, AUTO_DETECT=false, columns=" + columnsMap(schema) + ")");
                     metricsCollector.recordTaskPhase(taskId, "duckdb-view", System.nanoTime() - viewStart, isLocal);
 
                     long queryStart = System.nanoTime();
