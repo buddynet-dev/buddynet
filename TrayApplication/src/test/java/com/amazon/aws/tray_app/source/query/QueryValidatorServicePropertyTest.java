@@ -34,7 +34,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 1: Invalid SQL Rejection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 1: Invalid SQL is rejected with InvalidSqlException")
     void invalidSqlIsRejected(
             @ForAll("invalidSqlQueries") String invalidSql,
@@ -69,7 +69,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 2: Invalid Column Reference Detection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 2: Invalid column references are detected")
     void invalidColumnReferencesAreDetected(
             @ForAll("validSchema") CsvSchema schema,
@@ -95,7 +95,7 @@ class QueryValidatorServicePropertyTest {
                 );
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 2b: Invalid column in WHERE clause is detected")
     void invalidColumnInWhereIsDetected(
             @ForAll("validSchema") CsvSchema schema,
@@ -133,7 +133,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 3: LIMIT/OFFSET Rejection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 3a: LIMIT clause is rejected")
     void limitClauseIsRejected(
             @ForAll("validSchema") CsvSchema schema,
@@ -148,7 +148,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 3b: OFFSET clause is rejected")
     void offsetClauseIsRejected(
             @ForAll("validSchema") CsvSchema schema,
@@ -163,7 +163,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 3c: LIMIT with OFFSET is rejected")
     void limitWithOffsetIsRejected(
             @ForAll("validSchema") CsvSchema schema,
@@ -181,7 +181,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 4: Window Function Rejection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 4a: ROW_NUMBER window function is rejected")
     void rowNumberWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -195,7 +195,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 4b: RANK window function is rejected")
     void rankWindowFunctionIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -208,7 +208,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 4c: LAG/LEAD window functions are rejected")
     void lagLeadWindowFunctionsAreRejected(
             @ForAll("validSchema") CsvSchema schema,
@@ -231,7 +231,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 5: DISTINCT without GROUP BY Rejection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 5a: DISTINCT without GROUP BY is rejected")
     void distinctWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -244,7 +244,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 5b: DISTINCT with multiple columns without GROUP BY is rejected")
     void distinctMultipleColumnsWithoutGroupByIsRejected(
             @ForAll("validSchemaWithMultipleColumns") CsvSchema schema) {
@@ -262,7 +262,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 5c: DISTINCT with WHERE but without GROUP BY is rejected")
     void distinctWithWhereWithoutGroupByIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -277,7 +277,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Property 6: Subquery Rejection ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 6a: Subquery in FROM clause is rejected")
     void subqueryInFromIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -289,7 +289,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 6b: Subquery in WHERE clause is rejected")
     void subqueryInWhereIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -302,7 +302,7 @@ class QueryValidatorServicePropertyTest {
                 .hasMessageContaining("not supported in distributed mode");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Property 6c: Subquery in SELECT clause is rejected")
     void subqueryInSelectIsRejected(@ForAll("validSchema") CsvSchema schema) {
         String validColumn = schema.columns().get(0).name();
@@ -317,7 +317,7 @@ class QueryValidatorServicePropertyTest {
     
     // ========== Additional Edge Cases ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Null or empty SQL is rejected")
     void nullOrEmptySqlIsRejected(
             @ForAll("validSchema") CsvSchema schema,
@@ -339,7 +339,7 @@ class QueryValidatorServicePropertyTest {
         );
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Non-SELECT statements are rejected")
     void nonSelectStatementsAreRejected(@ForAll("validSchema") CsvSchema schema) {
         List<String> nonSelectStatements = List.of(

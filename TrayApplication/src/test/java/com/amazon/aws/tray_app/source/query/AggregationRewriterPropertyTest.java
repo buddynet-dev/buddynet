@@ -32,7 +32,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== COUNT with GROUP BY Transformation ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("COUNT(*) per-chunk transformation preserves COUNT")
     void countStarPerChunkPreservesCount(@ForAll("validAlias") String alias) {
         Function countFunc = createCountStarFunction();
@@ -48,7 +48,7 @@ class AggregationRewriterPropertyTest {
         assertThat(item.getAlias().getName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("COUNT(column) per-chunk transformation preserves COUNT")
     void countColumnPerChunkPreservesCount(
             @ForAll("validColumnName") String columnName,
@@ -67,7 +67,7 @@ class AggregationRewriterPropertyTest {
         assertThat(item.getAlias().getName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("COUNT combine transformation converts to SUM")
     void countCombineConvertsToSum(@ForAll("validAlias") String alias) {
         Function countFunc = createCountStarFunction();
@@ -86,7 +86,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("COUNT transformation preserves original alias in combine")
     void countTransformationPreservesOriginalAlias(@ForAll("validAlias") String originalAlias) {
         Function countFunc = createCountStarFunction();
@@ -102,7 +102,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== SUM with GROUP BY Transformation ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("SUM per-chunk transformation preserves SUM")
     void sumPerChunkPreservesSum(
             @ForAll("validColumnName") String columnName,
@@ -121,7 +121,7 @@ class AggregationRewriterPropertyTest {
         assertThat(item.getAlias().getName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("SUM combine transformation converts to SUM of partial sums")
     void sumCombineConvertsToSumOfSums(@ForAll("validAlias") String alias) {
         Function sumFunc = createSumFunction("sales");
@@ -140,7 +140,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("SUM transformation preserves column reference")
     void sumTransformationPreservesColumnReference(
             @ForAll("validColumnName") String columnName,
@@ -159,7 +159,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== Multiple SUM Independence ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Multiple SUMs are transformed independently in per-chunk")
     void multipleSumsAreIndependentInPerChunk(
             @ForAll("validColumnName") String col1,
@@ -193,7 +193,7 @@ class AggregationRewriterPropertyTest {
         assertThat(column2.getColumnName()).isEqualTo(col2);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Multiple SUMs are transformed independently in combine")
     void multipleSumsAreIndependentInCombine(
             @ForAll("validAlias") String alias1,
@@ -222,7 +222,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== AVG with GROUP BY Transformation ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("AVG per-chunk transformation generates SUM and COUNT")
     void avgPerChunkGeneratesSumAndCount(
             @ForAll("validColumnName") String columnName,
@@ -250,7 +250,7 @@ class AggregationRewriterPropertyTest {
         assertThat(countItem.getAlias().getName()).isEqualTo(alias + "_count");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("AVG per-chunk SUM and COUNT reference same column")
     void avgPerChunkSumAndCountReferenceSameColumn(
             @ForAll("validColumnName") String columnName,
@@ -270,7 +270,7 @@ class AggregationRewriterPropertyTest {
         assertThat(countCol.getColumnName()).isEqualTo(columnName);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("AVG combine transformation generates division of SUMs")
     void avgCombineGeneratesDivision(@ForAll("validAlias") String alias) {
         Function avgFunc = createAvgFunction("sales");
@@ -298,7 +298,7 @@ class AggregationRewriterPropertyTest {
         assertThat(rightCol.getColumnName()).isEqualTo(alias + "_count");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("AVG transformation preserves original alias in combine")
     void avgTransformationPreservesOriginalAlias(@ForAll("validAlias") String originalAlias) {
         Function avgFunc = createAvgFunction("sales");
@@ -315,7 +315,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== Multiple AVG Independence ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("Multiple AVGs generate separate SUM/COUNT pairs")
     void multipleAvgsGenerateSeparatePairs(
             @ForAll("validColumnName") String col1,
@@ -351,7 +351,7 @@ class AggregationRewriterPropertyTest {
         assertThat(column2.getColumnName()).isEqualTo(col2);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("Multiple AVGs generate separate divisions in combine")
     void multipleAvgsGenerateSeparateDivisions(
             @ForAll("validAlias") String alias1,
@@ -385,7 +385,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col2.getColumnName()).isEqualTo(alias2 + "_sum");
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("AVG pairs do not interfere with each other")
     void avgPairsDoNotInterfere(
             @ForAll @IntRange(min = 2, max = 5) int numAvgs) {
@@ -411,7 +411,7 @@ class AggregationRewriterPropertyTest {
     
     // ========== MIN/MAX with GROUP BY Transformation ==========
     
-    @Property(tries = 10)
+    @Property
     @Label("MIN per-chunk transformation preserves MIN")
     void minPerChunkPreservesMin(
             @ForAll("validColumnName") String columnName,
@@ -434,7 +434,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(columnName);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("MAX per-chunk transformation preserves MAX")
     void maxPerChunkPreservesMax(
             @ForAll("validColumnName") String columnName,
@@ -457,7 +457,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(columnName);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("MIN combine transformation converts to MIN of partial mins")
     void minCombineConvertsToMinOfMins(@ForAll("validAlias") String alias) {
         Function minFunc = createMinFunction("price");
@@ -474,7 +474,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("MAX combine transformation converts to MAX of partial maxes")
     void maxCombineConvertsToMaxOfMaxes(@ForAll("validAlias") String alias) {
         Function maxFunc = createMaxFunction("price");
@@ -491,7 +491,7 @@ class AggregationRewriterPropertyTest {
         assertThat(col.getColumnName()).isEqualTo(alias);
     }
     
-    @Property(tries = 10)
+    @Property
     @Label("MIN and MAX transformations are independent")
     void minMaxTransformationsAreIndependent(
             @ForAll("validColumnName") String col1,

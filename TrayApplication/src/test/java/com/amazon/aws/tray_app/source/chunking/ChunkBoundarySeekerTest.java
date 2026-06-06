@@ -173,7 +173,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 1: First ChunkBoundary starts immediately after the header
     // **Validates: Requirements 1.5, 2.1**
-    @Property(tries = 10)
+    @Property
     void property1_firstChunkStartsAfterHeader(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
 
@@ -187,7 +187,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 2: Complete and contiguous data coverage
     // **Validates: Requirements 2.2, 2.3**
-    @Property(tries = 10)
+    @Property
     void property2_completeAndContiguousDataCoverage(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
         List<ChunkBoundary> chunks = result.chunks();
@@ -218,7 +218,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 3: ChunkBoundary start bytes follow a row boundary
     // **Validates: Requirements 3.1**
-    @Property(tries = 10)
+    @Property
     void property3_chunkStartBytesFollowRowBoundary(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
         List<ChunkBoundary> chunks = result.chunks();
@@ -250,7 +250,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 4: ChunkBoundary end bytes land on a newline or EOF
     // **Validates: Requirements 3.2**
-    @Property(tries = 10)
+    @Property
     void property4_chunkEndBytesLandOnNewlineOrEOF(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
         List<ChunkBoundary> chunks = result.chunks();
@@ -284,7 +284,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 5: Header boundary covers exactly the header row
     // **Validates: Requirements 5.2**
-    @Property(tries = 10)
+    @Property
     void property5_headerBoundaryCoversExactlyHeaderRow(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
         ChunkBoundary headerBoundary = result.headerBoundary();
@@ -316,7 +316,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 6: ChunkBoundary rejects invalid construction
     // **Validates: Requirements 6.2, 6.3**
-    @Property(tries = 10)
+    @Property
     void property6_ChunkRejectsInvalidConstruction(@ForAll("invalidBoundaryPair") InvalidBoundaryPair pair) {
         assertThatThrownBy(() -> new ChunkBoundary(pair.startByte, pair.endByte))
             .as("ChunkBoundary construction with startByte=%d, endByte=%d should throw IllegalArgumentException", 
@@ -326,7 +326,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 7: Non-positive ChunkBoundary size is rejected
     // **Validates: Requirements 4.2**
-    @Property(tries = 10)
+    @Property
     void property7_nonPositiveChunkSizeIsRejected(
             @ForAll("csvFileForValidation") Path csvFile,
             @ForAll("nonPositiveChunkSize") long chunkSize) {
@@ -339,7 +339,7 @@ class ChunkBoundarySeekerTest {
 
     // Feature: csv-ChunkBoundary-boundary-seeker, Property 8: Round-trip byte concatenation equals original data
     // **Validates: Requirements 7.1**
-    @Property(tries = 10)
+    @Property
     void property8_roundTripByteConcatenationEqualsOriginalData(@ForAll("csvFileWithChunkSize") CsvTestCase testCase) throws IOException {
         ChunkingResult result = seeker.computeBoundaries(testCase.filePath, testCase.chunkSize);
         List<ChunkBoundary> chunks = result.chunks();
