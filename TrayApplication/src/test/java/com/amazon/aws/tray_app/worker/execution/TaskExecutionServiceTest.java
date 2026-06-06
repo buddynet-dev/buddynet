@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker.execution;
 
+import com.amazon.aws.tray_app.instrumentation.NoOpTaskMetricsCollector;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
@@ -16,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TaskExecutionServiceTest {
 
-    private final TaskExecutionService taskExecutionService = new TaskExecutionService();
+    private final TaskExecutionService taskExecutionService =
+            new TaskExecutionService(new NoOpTaskMetricsCollector());
 
     @TempDir
     Path tempDir;

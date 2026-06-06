@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker.execution;
 
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
@@ -23,20 +24,33 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.UUID;
 
 /**
  * Executes a claimed task's CSV chunk with DuckDB.
+ *
+ * <p>When benchmarking is enabled, this records the three DuckDB sub-phases per task at
+ * DEBUG via the injected {@link TaskMetricsCollector}: {@code duckdb-init} (connection
+ * open), {@code duckdb-view} (CSV view creation), {@code duckdb-query} (query execution +
+ * result materialization). This reveals where time goes inside a task — cold-start
+ * overhead vs. actual query work.</p>
  */
 @Service
 public class TaskExecutionService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskExecutionService.class);
 
+    private final TaskMetricsCollector metricsCollector;
+
+    public TaskExecutionService(TaskMetricsCollector metricsCollector) {
+        this.metricsCollector = metricsCollector;
+    }
+
     public QueryResult executeLocal(LocalTaskAssignment task) {
         Path chunkFile = createLocalChunkFile(task);
 
         try {
-            return executeSql(chunkFile, task.schema(), task.perChunkSql());
+            return executeSql(task.taskId(), chunkFile, task.schema(), task.perChunkSql(), true);
         } finally {
             deleteTempFile(chunkFile);
         }
@@ -44,7 +58,7 @@ public class TaskExecutionService {
 
     public QueryResult executeRemote(WorkerTaskAssignment task) {
         try {
-            return executeSql(task.chunkFile(), task.schema(), task.perChunkSql());
+            return executeSql(task.taskId(), task.chunkFile(), task.schema(), task.perChunkSql(), false);
         } finally {
             deleteTempFile(task.chunkFile());
         }
@@ -68,15 +82,23 @@ public class TaskExecutionService {
         }
     }
 
-    private QueryResult executeSql(Path chunkFile, CsvSchema schema, String sql) {
+    private QueryResult executeSql(UUID taskId, Path chunkFile, CsvSchema schema, String sql, boolean isLocal) {
+        long initStart = System.nanoTime();
         try (Connection connection = DriverManager.getConnection("jdbc:duckdb:");
              Statement statement = connection.createStatement()) {
+            metricsCollector.recordTaskPhase(taskId, "duckdb-init", System.nanoTime() - initStart, isLocal);
+
+            long viewStart = System.nanoTime();
             String path = escapeSqlPath(chunkFile);
             statement.execute("CREATE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                     + path + "', HEADER=true, columns=" + columnsMap(schema) + ")");
+            metricsCollector.recordTaskPhase(taskId, "duckdb-view", System.nanoTime() - viewStart, isLocal);
 
+            long queryStart = System.nanoTime();
             try (ResultSet resultSet = statement.executeQuery(sql)) {
-                return QueryResult.from(resultSet);
+                QueryResult result = QueryResult.from(resultSet);
+                metricsCollector.recordTaskPhase(taskId, "duckdb-query", System.nanoTime() - queryStart, isLocal);
+                return result;
             }
         } catch (SQLException e) {
             log.warn("Task SQL failed for chunk {}: {}", chunkFile, e.getMessage());
