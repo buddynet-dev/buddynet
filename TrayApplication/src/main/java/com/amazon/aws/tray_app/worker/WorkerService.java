@@ -194,16 +194,13 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                 continue;
             }
 
-            long t0 = System.nanoTime();
             var task = claimTaskService.claimAndDownloadTask(sourceUrl);
-            long claimNanos = System.nanoTime() - t0;
 
             if (task.isEmpty()) {
                 continue;
             }
 
-            metricsCollector.recordTaskPhase(task.get().taskId(), "claim+download", claimNanos, false);
-            stats.recordPhase("claim+download", claimNanos);
+            recordRemoteTransferMetrics(task.get(), stats);
 
             executeAndReport(sourceUrl, task.get(), stats);
             requeueSourceIfStillAvailable(sourceUrl);
@@ -238,6 +235,15 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         }
 
         sourcePollingQueue.requeueIfAdvertisedSource(sourceUrl);
+    }
+
+    private void recordRemoteTransferMetrics(WorkerTaskAssignment task, PhaseStats stats) {
+        metricsCollector.recordTaskPhase(task.taskId(), "poll", task.pollNanos(), false);
+        metricsCollector.recordTaskPhase(task.taskId(), "download", task.downloadNanos(), false);
+        metricsCollector.recordTaskBytes(task.taskId(), "download", task.downloadedBytes(), false);
+        stats.recordPhase("poll", task.pollNanos());
+        stats.recordPhase("download", task.downloadNanos());
+        stats.recordBytes("download", task.downloadedBytes());
     }
 
     private void executeAndReport(String sourceUrl, WorkerTaskAssignment task, PhaseStats stats) {

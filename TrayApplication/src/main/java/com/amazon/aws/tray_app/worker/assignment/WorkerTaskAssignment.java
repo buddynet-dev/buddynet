@@ -13,6 +13,16 @@ public record WorkerTaskAssignment(
         UUID jobId,
         String perChunkSql,
         CsvSchema schema,
-        Path chunkFile
+        Path chunkFile,
+        long pollNanos,
+        long downloadNanos,
+        long downloadedBytes
 ) {
+    public WorkerTaskAssignment(UUID taskId,
+                                UUID jobId,
+                                String perChunkSql,
+                                CsvSchema schema,
+                                Path chunkFile) {
+        this(taskId, jobId, perChunkSql, schema, chunkFile, 0, 0, 0);
+    }
 }

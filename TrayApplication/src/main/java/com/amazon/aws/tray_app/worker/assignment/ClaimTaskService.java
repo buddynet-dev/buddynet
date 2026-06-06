@@ -43,17 +43,19 @@ public class ClaimTaskService {
 
     public Optional<WorkerTaskAssignment> claimAndDownloadTask(String sourceUrl) {
         try {
+            long pollStart = System.nanoTime();
             ResponseEntity<TaskAssignmentResponse> response = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/poll?workerId={workerId}", workerId)
                     .retrieve()
                     .toEntity(TaskAssignmentResponse.class);
+            long pollNanos = System.nanoTime() - pollStart;
 
             TaskAssignmentResponse task = response.getBody();
             if (task == null) {
                 return Optional.empty();
             }
 
-            return Optional.of(downloadChunk(sourceUrl, task));
+            return Optional.of(downloadChunk(sourceUrl, task, pollNanos));
         } catch (RestClientException e) {
             log.warn("Failed to claim task from {} as worker {}: {}",
                     sourceUrl, shortId(workerId), e.getMessage());
@@ -77,11 +79,12 @@ public class ClaimTaskService {
         }
     }
 
-    private WorkerTaskAssignment downloadChunk(String sourceUrl, TaskAssignmentResponse task) {
+    private WorkerTaskAssignment downloadChunk(String sourceUrl, TaskAssignmentResponse task, long pollNanos) {
         Path chunkFile = createChunkFile();
 
         try {
-            restClient.get()
+            long downloadStart = System.nanoTime();
+            long downloadedBytes = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/{taskId}/chunk?workerId={workerId}",
                             task.taskId(), workerId)
                     .exchange((request, response) -> {
@@ -92,19 +95,22 @@ public class ClaimTaskService {
 
                         try (InputStream input = response.getBody();
                              OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
-                            copyDownloadedChunk(input, output);
+                            return copyDownloadedChunk(input, output);
                         } catch (IOException e) {
                             throw new UncheckedIOException("Failed to write claimed task chunk", e);
                         }
-                        return null;
                     });
+            long downloadNanos = System.nanoTime() - downloadStart;
 
             return new WorkerTaskAssignment(
                     task.taskId(),
                     task.jobId(),
                     task.perChunkSql(),
                     task.schema(),
-                    chunkFile);
+                    chunkFile,
+                    pollNanos,
+                    downloadNanos,
+                    downloadedBytes);
         } catch (RuntimeException e) {
             log.warn("Deleting incomplete chunk file for task {} after download failure: {}",
                     shortId(task.taskId()), e.getMessage());

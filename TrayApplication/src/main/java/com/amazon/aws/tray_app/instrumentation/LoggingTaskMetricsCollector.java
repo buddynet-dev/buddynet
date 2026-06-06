@@ -26,6 +26,13 @@ public class LoggingTaskMetricsCollector implements TaskMetricsCollector {
     }
 
     @Override
+    public void recordTaskBytes(UUID taskId, String phase, long bytes, boolean isLocal) {
+        if (!config.isEnabled()) return;
+        log.debug("[{}] {}={}MB ({})",
+                shortId(taskId), phase, bytes / 1024 / 1024, isLocal ? "local" : "remote");
+    }
+
+    @Override
     public void recordDrainComplete(PhaseStats stats) {
         if (!config.isEnabled()) return;
         log.info("[benchmark] drain: {}", stats.summary());

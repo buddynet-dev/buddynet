@@ -68,6 +68,9 @@ class ClaimTaskServiceTest {
         assertThat(assignment).isPresent();
         assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        assertThat(assignment.get().pollNanos()).isGreaterThan(0);
+        assertThat(assignment.get().downloadNanos()).isGreaterThan(0);
+        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
         Files.deleteIfExists(assignment.get().chunkFile());
     }
 
