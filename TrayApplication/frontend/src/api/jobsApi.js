@@ -1,7 +1,7 @@
 // Jobs API — POST /jobs, GET /jobs/{id}
 import { apiGet, apiPost, BASE_URL } from "./apiClient";
 
-export async function createJob({ fileId, pipeline, chunkSizeBytes = 4194304 }) {
+export async function createJob({ fileId, pipeline, chunkSizeBytes = 268435456 }) {
   const formData = new FormData();
   formData.append("fileId", fileId);
   formData.append("pipeline", typeof pipeline === "string" ? pipeline : JSON.stringify(pipeline));
