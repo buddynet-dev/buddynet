@@ -3,6 +3,9 @@ package com.amazon.aws.tray_app.source.task.result;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -118,6 +121,37 @@ class ResultMergeServiceTest {
         assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("row value count");
+    }
+
+    @Test
+    void merge_preservesAppenderInsertedTypesAndNulls() {
+        resultMergeService.start();
+        LocalDateTime createdAt = LocalDateTime.of(2026, 6, 6, 17, 45);
+
+        resultMergeService.addPartialResult(UUID.randomUUID(), new QueryResult(
+                List.of("id", "score", "active", "name", "created_at"),
+                List.of("BIGINT", "DOUBLE", "BOOLEAN", "VARCHAR", "TIMESTAMP"),
+                List.of(
+                        List.of(1L, 2.5, true, "Alice", createdAt),
+                        Arrays.asList(2L, 3.5, false, null, createdAt.plusHours(1))
+                )));
+
+        QueryResult merged = resultMergeService.merge("""
+                SELECT
+                  SUM(id) AS id_sum,
+                  AVG(score) AS avg_score,
+                  COUNT(*) FILTER (WHERE active) AS active_count,
+                  COUNT(*) FILTER (WHERE name IS NULL) AS null_names,
+                  MIN(created_at) AS first_created_at
+                FROM partial_results
+                """);
+
+        List<Object> row = merged.rows().getFirst();
+        assertThat(((Number) row.get(0)).longValue()).isEqualTo(3L);
+        assertThat(((Number) row.get(1)).doubleValue()).isEqualTo(3.0);
+        assertThat(((Number) row.get(2)).longValue()).isEqualTo(1L);
+        assertThat(((Number) row.get(3)).longValue()).isEqualTo(1L);
+        assertThat(row.get(4)).isEqualTo(Timestamp.valueOf(createdAt));
     }
 
     private QueryResult result(int totalSales) {

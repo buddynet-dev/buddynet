@@ -1,6 +1,8 @@
 package com.amazon.aws.tray_app.source.task.result;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import org.duckdb.DuckDBAppender;
+import org.duckdb.DuckDBConnection;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
@@ -8,12 +10,14 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -160,35 +164,85 @@ public class ResultMergeService implements DisposableBean {
             return;
         }
 
-        try (PreparedStatement statement = partialResultsConnection.prepareStatement(insertSql(result.columns().size()))) {
+        DuckDBConnection duckDbConnection = partialResultsConnection.unwrap(DuckDBConnection.class);
+        try (DuckDBAppender appender = duckDbConnection.createAppender(
+                DuckDBConnection.DEFAULT_SCHEMA, "partial_results")) {
             for (List<Object> row : result.rows()) {
+                appender.beginRow();
                 for (int i = 0; i < row.size(); i++) {
-                    statement.setObject(i + 1, parameterValue(row.get(i)));
+                    appendValue(appender, result.columnTypes().get(i), row.get(i));
                 }
-                statement.addBatch();
+                appender.endRow();
             }
-            statement.executeBatch();
+            appender.flush();
         }
     }
 
-    private Object parameterValue(Object value) {
+    private void appendValue(DuckDBAppender appender, String columnType, Object value) throws SQLException {
+        if (value == null) {
+            appender.append((String) null);
+            return;
+        }
+
+        String normalizedType = baseType(columnType);
+        switch (normalizedType) {
+            case "BOOLEAN", "BOOL" -> appendBoolean(appender, value);
+            case "TINYINT", "UTINYINT", "SMALLINT", "USMALLINT" -> appender.append(asNumber(value).shortValue());
+            case "INTEGER", "INT", "INT4", "UINTEGER" -> appender.append(asNumber(value).intValue());
+            case "BIGINT", "INT8", "UBIGINT" -> appender.append(asNumber(value).longValue());
+            case "HUGEINT", "UHUGEINT", "DECIMAL", "NUMERIC" -> appender.appendBigDecimal(asBigDecimal(value));
+            case "FLOAT", "REAL" -> appender.append(asNumber(value).floatValue());
+            case "DOUBLE" -> appender.append(asNumber(value).doubleValue());
+            case "TIMESTAMP", "DATETIME" -> appender.appendLocalDateTime(asLocalDateTime(value));
+            default -> appender.append(String.valueOf(value));
+        }
+    }
+
+    private Number asNumber(Object value) {
+        if (value instanceof Number number) {
+            return number;
+        }
+        return new BigDecimal(String.valueOf(value));
+    }
+
+    private BigDecimal asBigDecimal(Object value) {
+        if (value instanceof BigDecimal bigDecimal) {
+            return bigDecimal;
+        }
         if (value instanceof BigInteger bigInteger) {
             return new BigDecimal(bigInteger);
         }
-
-        return value;
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        return new BigDecimal(String.valueOf(value));
     }
 
-    private String insertSql(int columnCount) {
-        StringBuilder sql = new StringBuilder("INSERT INTO partial_results VALUES (");
-        for (int i = 0; i < columnCount; i++) {
-            if (i > 0) {
-                sql.append(", ");
-            }
-            sql.append("?");
+    private void appendBoolean(DuckDBAppender appender, Object value) throws SQLException {
+        if (value instanceof Boolean bool) {
+            appender.append(bool);
+            return;
         }
-        sql.append(")");
-        return sql.toString();
+        appender.append(Boolean.parseBoolean(String.valueOf(value)));
+    }
+
+    private LocalDateTime asLocalDateTime(Object value) {
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return LocalDateTime.parse(String.valueOf(value));
+    }
+
+    private String baseType(String columnType) {
+        String normalized = columnType.toUpperCase(Locale.ROOT).trim();
+        int paren = normalized.indexOf('(');
+        if (paren >= 0) {
+            normalized = normalized.substring(0, paren).trim();
+        }
+        return normalized;
     }
 
     private String quoteIdentifier(String identifier) {
