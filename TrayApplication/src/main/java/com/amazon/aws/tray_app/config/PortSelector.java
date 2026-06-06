@@ -15,7 +15,7 @@ public class PortSelector implements WebServerFactoryCustomizer<ConfigurableWebS
 
     private static final Logger log = LoggerFactory.getLogger(PortSelector.class);
 
-    @Value("${node.port:8081}")
+    @Value("${node.port:8080}")
     private int basePort;
 
     private int selectedPort;
