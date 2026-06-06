@@ -206,16 +206,18 @@ public class ResultMergeService implements DisposableBean {
     }
 
     private BigDecimal asBigDecimal(Object value) {
+        BigDecimal decimal;
         if (value instanceof BigDecimal bigDecimal) {
-            return bigDecimal;
+            decimal = bigDecimal;
+        } else if (value instanceof BigInteger bigInteger) {
+            decimal = new BigDecimal(bigInteger);
+        } else if (value instanceof Number number) {
+            decimal = BigDecimal.valueOf(number.doubleValue());
+        } else {
+            decimal = new BigDecimal(String.valueOf(value));
         }
-        if (value instanceof BigInteger bigInteger) {
-            return new BigDecimal(bigInteger);
-        }
-        if (value instanceof Number number) {
-            return BigDecimal.valueOf(number.doubleValue());
-        }
-        return new BigDecimal(String.valueOf(value));
+
+        return decimal.scale() < 0 ? decimal.setScale(0) : decimal;
     }
 
     private void appendBoolean(DuckDBAppender appender, Object value) throws SQLException {

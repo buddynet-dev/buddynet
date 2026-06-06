@@ -256,6 +256,7 @@ public class TaskAssignmentService implements DisposableBean {
         long wallMs = Duration.between(job.startedAt(), Instant.now()).toMillis();
         BenchmarkConditions conditions = buildConditions(job);
         metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
+        eventPublisher.publishEvent(new JobCompletedEvent(job.jobId()));
 
         if (job.tasks().isEmpty()) return;
         long baselineStart = System.nanoTime();
@@ -266,7 +267,6 @@ public class TaskAssignmentService implements DisposableBean {
             metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
         }
         metricsCollector.recordSourceResultComplete(resultStats);
-        eventPublisher.publishEvent(new JobCompletedEvent(job.jobId()));
     }
 
     private void recordResultPhase(String phase, long nanos) {

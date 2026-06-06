@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.source.task.result;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.sql.Timestamp;
 import java.util.Arrays;
@@ -152,6 +153,22 @@ class ResultMergeServiceTest {
         assertThat(((Number) row.get(2)).longValue()).isEqualTo(1L);
         assertThat(((Number) row.get(3)).longValue()).isEqualTo(1L);
         assertThat(row.get(4)).isEqualTo(Timestamp.valueOf(createdAt));
+    }
+
+    @Test
+    void addPartialResult_normalizesNegativeScaleDecimalValues() {
+        resultMergeService.start();
+
+        resultMergeService.addPartialResult(UUID.randomUUID(), new QueryResult(
+                List.of("total_sales"),
+                List.of("DECIMAL"),
+                List.of(List.of(new BigDecimal("1E+3")))));
+
+        QueryResult merged = resultMergeService.merge(
+                "SELECT SUM(total_sales) AS total_sales FROM partial_results");
+
+        Number totalSales = (Number) merged.rows().getFirst().getFirst();
+        assertThat(totalSales.longValue()).isEqualTo(1000L);
     }
 
     private QueryResult result(int totalSales) {

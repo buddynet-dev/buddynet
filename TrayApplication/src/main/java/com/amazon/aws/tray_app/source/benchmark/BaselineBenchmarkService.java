@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.benchmark;
 
+import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
@@ -24,7 +25,17 @@ public class BaselineBenchmarkService {
 
     private static final Logger log = LoggerFactory.getLogger(BaselineBenchmarkService.class);
 
+    private final BenchmarkProperties benchmarkProperties;
+
+    public BaselineBenchmarkService(BenchmarkProperties benchmarkProperties) {
+        this.benchmarkProperties = benchmarkProperties;
+    }
+
     public long runBaselineMs(Path filePath, CsvSchema schema, String perChunkSql) {
+        if (!benchmarkProperties.isBaseline()) {
+            return -1;
+        }
+
         log.info("[benchmark] running baseline — full-file DuckDB on {}", filePath.getFileName());
         long t0 = System.nanoTime();
         try (Connection conn = DriverManager.getConnection("jdbc:duckdb:");
