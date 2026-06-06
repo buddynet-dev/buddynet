@@ -34,6 +34,9 @@ import java.util.List;
 public class QueryPlannerService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryPlannerService.class);
+    
+    private static final boolean ENABLE_WORKER_PRESORTING = 
+        Boolean.parseBoolean(System.getProperty("worker.presorting.enabled", "true"));
 
     private final QueryValidatorService queryValidatorService;
     private final AggregationRewriter aggregationRewriter;
@@ -42,6 +45,7 @@ public class QueryPlannerService {
                                AggregationRewriter aggregationRewriter) {
         this.queryValidatorService = queryValidatorService;
         this.aggregationRewriter = aggregationRewriter;
+        log.info("Worker pre-sorting: {}", ENABLE_WORKER_PRESORTING ? "ENABLED" : "DISABLED");
     }
 
     public PlanningResult plan(PlanningRequest request)
@@ -126,6 +130,9 @@ public class QueryPlannerService {
         perChunk.setSelectItems(new ArrayList<>(original.getSelectItems()));
         perChunk.setFromItem(new Table("input_table"));
         perChunk.setWhere(original.getWhere());
+        if (ENABLE_WORKER_PRESORTING && original.getOrderByElements() != null) {
+            perChunk.setOrderByElements(new ArrayList<>(original.getOrderByElements()));
+        }
         return perChunk;
     }
 
@@ -160,6 +167,9 @@ public class QueryPlannerService {
         perChunk.setFromItem(new Table("input_table"));
         perChunk.setWhere(original.getWhere());
         if (original.getGroupBy() != null) perChunk.setGroupByElement(original.getGroupBy());
+        if (ENABLE_WORKER_PRESORTING && original.getOrderByElements() != null) {
+            perChunk.setOrderByElements(new ArrayList<>(original.getOrderByElements()));
+        }
         return perChunk;
     }
 
