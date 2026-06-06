@@ -29,6 +29,7 @@ import java.util.UUID;
 public class ClaimTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimTaskService.class);
+    private static final int DOWNLOAD_BUFFER_BYTES = 1024 * 1024;
 
     private final UUID workerId;
     private final RestClient restClient;
@@ -91,7 +92,7 @@ public class ClaimTaskService {
 
                         try (InputStream input = response.getBody();
                              OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
-                            input.transferTo(output);
+                            copyDownloadedChunk(input, output);
                         } catch (IOException e) {
                             throw new UncheckedIOException("Failed to write claimed task chunk", e);
                         }
@@ -110,6 +111,17 @@ public class ClaimTaskService {
             deleteChunkFile(chunkFile);
             throw e;
         }
+    }
+
+    private long copyDownloadedChunk(InputStream input, OutputStream output) throws IOException {
+        byte[] buffer = new byte[DOWNLOAD_BUFFER_BYTES];
+        long bytesCopied = 0;
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            output.write(buffer, 0, read);
+            bytesCopied += read;
+        }
+        return bytesCopied;
     }
 
     private Path createChunkFile() {

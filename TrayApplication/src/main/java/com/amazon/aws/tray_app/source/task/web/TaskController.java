@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.web;
 
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.io.CsvChunkStreamWriter;
@@ -66,6 +67,7 @@ public class TaskController {
                     };
                     return ResponseEntity.ok()
                             .contentType(MediaType.parseMediaType("text/csv"))
+                            .contentLength(contentLength(assignment))
                             .body(body);
                 })
                 .orElseGet(() -> {
@@ -88,6 +90,14 @@ public class TaskController {
 
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
+    }
+
+    private long contentLength(AssignedTaskChunk assignment) {
+        return rangeLength(assignment.headerBoundary()) + rangeLength(assignment.chunkBoundary());
+    }
+
+    private long rangeLength(ChunkBoundary boundary) {
+        return boundary.endByte() - boundary.startByte();
     }
 
 }

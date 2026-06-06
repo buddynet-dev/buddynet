@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -20,6 +22,8 @@ import java.nio.file.StandardOpenOption;
 @Service
 public class CsvChunkStreamWriter {
 
+    private static final int STREAM_BUFFER_BYTES = 1024 * 1024;
+
     public void write(Path sourceFile,
                       ChunkBoundary headerBoundary,
                       ChunkBoundary chunkBoundary,
@@ -30,8 +34,9 @@ public class CsvChunkStreamWriter {
 
         try {
             try (FileChannel channel = FileChannel.open(sourceFile, StandardOpenOption.READ)) {
-                copyRange(channel, output, headerBoundary);
-                copyRange(channel, output, chunkBoundary);
+                WritableByteChannel outputChannel = Channels.newChannel(output);
+                copyRange(channel, outputChannel, headerBoundary);
+                copyRange(channel, outputChannel, chunkBoundary);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to stream CSV chunk", e);
@@ -39,9 +44,9 @@ public class CsvChunkStreamWriter {
     }
 
     private void copyRange(FileChannel channel,
-                           OutputStream output,
+                           WritableByteChannel output,
                            ChunkBoundary boundary) throws IOException {
-        ByteBuffer buffer = ByteBuffer.allocate(8192);
+        ByteBuffer buffer = ByteBuffer.allocateDirect(STREAM_BUFFER_BYTES);
         channel.position(boundary.startByte());
         long remaining = boundary.endByte() - boundary.startByte();
 
@@ -54,7 +59,10 @@ public class CsvChunkStreamWriter {
                 throw new EOFException("Source CSV ended before chunk boundary could be read");
             }
 
-            output.write(buffer.array(), 0, read);
+            buffer.flip();
+            while (buffer.hasRemaining()) {
+                output.write(buffer);
+            }
             remaining -= read;
         }
     }
