@@ -30,10 +30,12 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -280,6 +282,8 @@ class JobControllerTest {
         );
 
         assertThat(recorded).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(jobService.activeJob().status()).isEqualTo(JobStatus.COMPLETED));
     }
 
     private RegisteredLocalFile registerCsv(String fileName, String content) throws Exception {

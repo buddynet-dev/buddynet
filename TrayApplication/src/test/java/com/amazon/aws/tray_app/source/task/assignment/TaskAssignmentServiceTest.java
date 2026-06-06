@@ -25,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -69,6 +69,8 @@ class TaskAssignmentServiceTest {
         Task task = assignTask(workerId);
 
         boolean completed = taskAssignmentService.recordTaskResult(task.taskId(), workerId, queryResult(1));
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(task.status()).isEqualTo(TaskStatus.COMPLETED));
 
         assertThat(completed).isTrue();
         assertThat(task.status()).isEqualTo(TaskStatus.COMPLETED);
@@ -84,6 +86,8 @@ class TaskAssignmentServiceTest {
 
         assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
         assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(job.status()).isEqualTo(JobStatus.COMPLETED));
 
         assertThat(firstTask.status()).isEqualTo(TaskStatus.COMPLETED);
         assertThat(secondTask.status()).isEqualTo(TaskStatus.COMPLETED);
@@ -198,10 +202,9 @@ class TaskAssignmentServiceTest {
         Task secondTask = assignTask(failingJob, secondWorker);
 
         assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
-        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(
-                secondTask.taskId(), secondWorker, queryResult(2)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Failed to merge task results");
+        assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED));
         assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED);
     }
 
@@ -214,9 +217,9 @@ class TaskAssignmentServiceTest {
                 List.of("INTEGER"),
                 List.of(List.of(1, "west")));
 
-        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(task.taskId(), workerId, invalidResult))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("column type count");
+        assertThat(taskAssignmentService.recordTaskResult(task.taskId(), workerId, invalidResult)).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(job.status()).isEqualTo(JobStatus.FAILED));
         assertThat(job.status()).isEqualTo(JobStatus.FAILED);
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();

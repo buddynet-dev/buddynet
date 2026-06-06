@@ -17,6 +17,7 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,13 +30,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Coordinates task queue assignment, worker ownership checks, timeout retries,
  * and result recording for the active source job.
  */
 @Service
-public class TaskAssignmentService {
+public class TaskAssignmentService implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
@@ -45,6 +49,9 @@ public class TaskAssignmentService {
     private final TaskMetricsCollector metricsCollector;
     private final BaselineBenchmarkService baselineBenchmarkService;
     private final Duration taskTimeout;
+    private final ExecutorService resultRecorder = Executors.newSingleThreadExecutor(namedThreadFactory("result-recorder"));
+
+    private boolean mergeSubmitted;
 
     public TaskAssignmentService(ResultMergeService resultMergeService,
                                  ApplicationEventPublisher eventPublisher,
@@ -61,6 +68,7 @@ public class TaskAssignmentService {
     public synchronized void start(Job job) {
         taskQueue.start(job);
         resultMergeService.start();
+        mergeSubmitted = false;
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }
@@ -111,21 +119,15 @@ public class TaskAssignmentService {
     }
 
     public synchronized boolean recordTaskResult(UUID taskId, UUID workerId, QueryResult result) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty()) {
+            return false;
+        }
+
         return releaseAssignedTask(taskId, workerId)
                 .map(task -> {
-                    try {
-                        resultMergeService.addPartialResult(taskId, result);
-                        task.markCompleted();
-                        completeJobIfDone();
-                    } catch (RuntimeException e) {
-                        Optional<Job> activeJob = taskQueue.activeJob();
-                        if (activeJob.isPresent()) {
-                            log.warn("Marking job {} failed because task {} result could not be recorded: {}",
-                                    shortId(activeJob.get().jobId()), shortId(taskId), e.getMessage());
-                            activeJob.get().markFailed();
-                        }
-                        throw e;
-                    }
+                    UUID jobId = activeJob.get().jobId();
+                    resultRecorder.execute(() -> recordPendingResult(new PendingResult(jobId, task, workerId, result)));
                     return true;
                 })
                 .orElse(false);
@@ -186,40 +188,91 @@ public class TaskAssignmentService {
         );
     }
 
-    private void completeJobIfDone() {
-        Optional<Job> job = taskQueue.activeJob();
-        if (job.isEmpty()
-                || job.get().tasks().isEmpty()
-                || resultMergeService.partialResultCount() != job.get().tasks().size()) {
-            return;
+    @Override
+    public void destroy() {
+        resultRecorder.shutdownNow();
+    }
+
+    private void recordPendingResult(PendingResult pending) {
+        try {
+            if (!isActiveJob(pending.jobId())) {
+                log.warn("Ignoring result for task {} from worker {} because job {} is no longer active",
+                        shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
+                return;
+            }
+
+            resultMergeService.addPartialResult(pending.task().taskId(), pending.result());
+            pending.task().markCompleted();
+            completeJobIfDone(pending.jobId());
+        } catch (RuntimeException e) {
+            markActiveJobFailed(pending.jobId(), "task " + shortId(pending.task().taskId())
+                    + " result could not be recorded", e);
+        }
+    }
+
+    private void completeJobIfDone(UUID jobId) {
+        Job jobToMerge;
+        synchronized (this) {
+            Optional<Job> job = taskQueue.activeJob();
+            if (job.isEmpty()
+                    || !jobId.equals(job.get().jobId())
+                    || job.get().tasks().isEmpty()
+                    || job.get().status() != JobStatus.RUNNING
+                    || mergeSubmitted
+                    || resultMergeService.partialResultCount() != job.get().tasks().size()) {
+                return;
+            }
+
+            mergeSubmitted = true;
+            jobToMerge = job.get();
         }
 
-        Job j = job.get();
         log.info("All {} partial result(s) received for job {}; starting merge",
-                j.tasks().size(), shortId(j.jobId()));
+                jobToMerge.tasks().size(), shortId(jobToMerge.jobId()));
+        mergeCompletedJob(jobToMerge);
+    }
 
+    private void mergeCompletedJob(Job job) {
         long mergeMs;
         try {
             long t0 = System.nanoTime();
-            resultMergeService.merge(j.combineSql());
+            resultMergeService.merge(job.combineSql());
             mergeMs = (System.nanoTime() - t0) / 1_000_000;
-            j.markCompleted();
-            log.info("Job {} marked completed after merge", shortId(j.jobId()));
+            job.markCompleted();
+            log.info("Job {} marked completed after merge", shortId(job.jobId()));
         } catch (RuntimeException e) {
-            log.warn("Merge failed for job {}: {}", shortId(j.jobId()), e.getMessage());
-            j.markFailed();
-            throw e;
+            markActiveJobFailed(job.jobId(), "merge failed", e);
+            return;
         }
 
-        long wallMs = Duration.between(j.startedAt(), Instant.now()).toMillis();
-        BenchmarkConditions conditions = buildConditions(j);
+        long wallMs = Duration.between(job.startedAt(), Instant.now()).toMillis();
+        BenchmarkConditions conditions = buildConditions(job);
         metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
 
-        if (j.tasks().isEmpty()) return;
+        if (job.tasks().isEmpty()) return;
         long baselineMs = baselineBenchmarkService.runBaselineMs(
-                j.filePath(), j.schema(), j.tasks().get(0).perChunkSql());
+                job.filePath(), job.schema(), job.tasks().get(0).perChunkSql());
         if (baselineMs >= 0) {
             metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
+        }
+    }
+
+    private boolean isActiveJob(UUID jobId) {
+        synchronized (this) {
+            return taskQueue.activeJob()
+                    .map(job -> jobId.equals(job.jobId()))
+                    .orElse(false);
+        }
+    }
+
+    private void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
+        synchronized (this) {
+            Optional<Job> activeJob = taskQueue.activeJob();
+            if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
+                log.warn("Marking job {} failed because {}: {}",
+                        shortId(jobId), reason, e.getMessage());
+                activeJob.get().markFailed();
+            }
         }
     }
 
@@ -237,5 +290,15 @@ public class TaskAssignmentService {
     private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
     }
+
+    private static ThreadFactory namedThreadFactory(String threadName) {
+        return runnable -> {
+            Thread thread = new Thread(runnable, threadName);
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    private record PendingResult(UUID jobId, Task task, UUID workerId, QueryResult result) {}
 
 }
