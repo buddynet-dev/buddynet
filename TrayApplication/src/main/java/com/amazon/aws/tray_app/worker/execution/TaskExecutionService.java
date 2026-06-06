@@ -61,10 +61,6 @@ public class TaskExecutionService implements DisposableBean {
         this.metricsCollector = metricsCollector;
     }
 
-    public QueryResult executeLocal(LocalTaskAssignment task) {
-        return executeLocal(task, null);
-    }
-
     public QueryResult executeLocal(LocalTaskAssignment task, PhaseStats stats) {
         long copyStart = System.nanoTime();
         Path chunkFile = createLocalChunkFile(task, stats);

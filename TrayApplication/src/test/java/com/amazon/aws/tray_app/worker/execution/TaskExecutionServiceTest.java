@@ -38,7 +38,7 @@ class TaskExecutionServiceTest {
                 schema(),
                 csv);
 
-        QueryResult result = taskExecutionService.executeRemote(task);
+        QueryResult result = taskExecutionService.executeRemote(task, null);
 
         assertThat(result.columns()).containsExactly("total_sales");
         assertThat(result.rows()).hasSize(1);
