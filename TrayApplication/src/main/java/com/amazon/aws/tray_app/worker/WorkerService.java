@@ -266,6 +266,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                         shortId(task.taskId()));
             }
         } finally {
+            taskExecutionService.cleanupRemoteTaskFile(task);
             workerStatusTracker.finishTask();
         }
     }

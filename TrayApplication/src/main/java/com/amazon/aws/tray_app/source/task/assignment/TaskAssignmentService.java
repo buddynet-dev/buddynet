@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -265,6 +266,7 @@ public class TaskAssignmentService implements DisposableBean {
             metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
         }
         metricsCollector.recordSourceResultComplete(resultStats);
+        eventPublisher.publishEvent(new JobCompletedEvent(job.jobId()));
     }
 
     private void recordResultPhase(String phase, long nanos) {

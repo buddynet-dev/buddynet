@@ -8,12 +8,14 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.time.Duration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class TaskExecutionServiceTest {
 
@@ -40,7 +42,12 @@ class TaskExecutionServiceTest {
 
         assertThat(result.columns()).containsExactly("total_sales");
         assertThat(result.rows()).hasSize(1);
-        assertThat(csv).doesNotExist();
+        assertThat(csv).exists();
+
+        taskExecutionService.cleanupRemoteTaskFile(task);
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(csv).doesNotExist());
     }
 
     private static CsvSchema schema() {

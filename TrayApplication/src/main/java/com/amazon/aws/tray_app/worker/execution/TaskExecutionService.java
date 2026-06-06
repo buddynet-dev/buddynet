@@ -2,6 +2,7 @@ package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
@@ -11,6 +12,7 @@ import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import org.springframework.beans.factory.DisposableBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.io.EOFException;
@@ -26,7 +28,12 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Executes a claimed task's CSV chunk with DuckDB.
@@ -45,6 +52,9 @@ public class TaskExecutionService implements DisposableBean {
 
     private final TaskMetricsCollector metricsCollector;
     private final Object duckDbLock = new Object();
+    private final Queue<Path> deferredLocalTempFiles = new ConcurrentLinkedQueue<>();
+    private final ExecutorService tempCleanupExecutor = Executors.newSingleThreadExecutor(
+            namedThreadFactory("local-temp-cleanup"));
     private Connection duckDbConnection;
 
     public TaskExecutionService(TaskMetricsCollector metricsCollector) {
@@ -63,24 +73,21 @@ public class TaskExecutionService implements DisposableBean {
         try {
             return executeSql(task.taskId(), chunkFile, task.schema(), task.perChunkSql(), true, stats);
         } finally {
-            long deleteStart = System.nanoTime();
-            deleteTempFile(chunkFile);
-            recordPhase(task.taskId(), stats, "temp-delete", System.nanoTime() - deleteStart, true);
+            deferredLocalTempFiles.add(chunkFile);
         }
-    }
-
-    public QueryResult executeRemote(WorkerTaskAssignment task) {
-        return executeRemote(task, null);
     }
 
     public QueryResult executeRemote(WorkerTaskAssignment task, PhaseStats stats) {
-        try {
-            return executeSql(task.taskId(), task.chunkFile(), task.schema(), task.perChunkSql(), false, stats);
-        } finally {
-            long deleteStart = System.nanoTime();
+        return executeSql(task.taskId(), task.chunkFile(), task.schema(), task.perChunkSql(), false, stats);
+    }
+
+    public void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
+        tempCleanupExecutor.execute(() -> {
+            long started = System.nanoTime();
             deleteTempFile(task.chunkFile());
-            recordPhase(task.taskId(), stats, "temp-delete", System.nanoTime() - deleteStart, false);
-        }
+            log.info("Deleted remote task chunk file for task {} after report in {}ms",
+                    shortId(task.taskId()), (System.nanoTime() - started) / 1_000_000);
+        });
     }
 
     private Path createLocalChunkFile(LocalTaskAssignment task, PhaseStats stats) {
@@ -154,6 +161,26 @@ public class TaskExecutionService implements DisposableBean {
         return duckDbConnection;
     }
 
+    @EventListener
+    public void onJobCompleted(JobCompletedEvent event) {
+        tempCleanupExecutor.execute(this::cleanupDeferredLocalTempFiles);
+    }
+
+    private void cleanupDeferredLocalTempFiles() {
+        Path file;
+        int deleted = 0;
+        long started = System.nanoTime();
+        while ((file = deferredLocalTempFiles.poll()) != null) {
+            deleteTempFile(file);
+            deleted++;
+        }
+
+        if (deleted > 0) {
+            log.info("Deleted {} deferred local task chunk file(s) after job completion in {}ms",
+                    deleted, (System.nanoTime() - started) / 1_000_000);
+        }
+    }
+
     private void copyRange(FileChannel source,
                            FileChannel output,
                            ChunkBoundary boundary,
@@ -213,8 +240,23 @@ public class TaskExecutionService implements DisposableBean {
         }
     }
 
+    private static ThreadFactory namedThreadFactory(String threadName) {
+        return runnable -> {
+            Thread thread = new Thread(runnable, threadName);
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
+    }
+
     @Override
     public void destroy() {
+        tempCleanupExecutor.shutdownNow();
+        cleanupDeferredLocalTempFiles();
+
         synchronized (duckDbLock) {
             if (duckDbConnection == null) {
                 return;
