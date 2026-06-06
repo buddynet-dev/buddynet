@@ -1,5 +1,8 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
+import com.amazon.aws.tray_app.instrumentation.BenchmarkConditions;
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
@@ -19,6 +22,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -37,13 +42,19 @@ public class TaskAssignmentService {
     private final InMemoryTaskQueue taskQueue = new InMemoryTaskQueue();
     private final ResultMergeService resultMergeService;
     private final ApplicationEventPublisher eventPublisher;
+    private final TaskMetricsCollector metricsCollector;
+    private final BaselineBenchmarkService baselineBenchmarkService;
     private final Duration taskTimeout;
 
     public TaskAssignmentService(ResultMergeService resultMergeService,
                                  ApplicationEventPublisher eventPublisher,
+                                 TaskMetricsCollector metricsCollector,
+                                 BaselineBenchmarkService baselineBenchmarkService,
                                  @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
         this.resultMergeService = resultMergeService;
         this.eventPublisher = eventPublisher;
+        this.metricsCollector = metricsCollector;
+        this.baselineBenchmarkService = baselineBenchmarkService;
         this.taskTimeout = taskTimeout;
     }
 
@@ -177,21 +188,50 @@ public class TaskAssignmentService {
 
     private void completeJobIfDone() {
         Optional<Job> job = taskQueue.activeJob();
-        if (job.isPresent()
-                && !job.get().tasks().isEmpty()
-                && resultMergeService.partialResultCount() == job.get().tasks().size()) {
-            try {
-                log.info("All {} partial result(s) received for job {}; starting merge",
-                        job.get().tasks().size(), shortId(job.get().jobId()));
-                resultMergeService.merge(job.get().combineSql());
-                job.get().markCompleted();
-                log.info("Job {} marked completed after merge", shortId(job.get().jobId()));
-            } catch (RuntimeException e) {
-                log.warn("Merge failed for job {}: {}", shortId(job.get().jobId()), e.getMessage());
-                job.get().markFailed();
-                throw e;
-            }
+        if (job.isEmpty()
+                || job.get().tasks().isEmpty()
+                || resultMergeService.partialResultCount() != job.get().tasks().size()) {
+            return;
         }
+
+        Job j = job.get();
+        log.info("All {} partial result(s) received for job {}; starting merge",
+                j.tasks().size(), shortId(j.jobId()));
+
+        long mergeMs;
+        try {
+            long t0 = System.nanoTime();
+            resultMergeService.merge(j.combineSql());
+            mergeMs = (System.nanoTime() - t0) / 1_000_000;
+            j.markCompleted();
+            log.info("Job {} marked completed after merge", shortId(j.jobId()));
+        } catch (RuntimeException e) {
+            log.warn("Merge failed for job {}: {}", shortId(j.jobId()), e.getMessage());
+            j.markFailed();
+            throw e;
+        }
+
+        long wallMs = Duration.between(j.startedAt(), Instant.now()).toMillis();
+        BenchmarkConditions conditions = buildConditions(j);
+        metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
+
+        if (j.tasks().isEmpty()) return;
+        long baselineMs = baselineBenchmarkService.runBaselineMs(
+                j.filePath(), j.schema(), j.tasks().get(0).perChunkSql());
+        if (baselineMs >= 0) {
+            metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
+        }
+    }
+
+    private BenchmarkConditions buildConditions(Job job) {
+        long fileSizeBytes = 0;
+        try { fileSizeBytes = Files.size(job.filePath()); } catch (IOException ignored) {}
+        String query = job.combineSql().length() > 80
+                ? job.combineSql().substring(0, 80) + "..."
+                : job.combineSql();
+        return new BenchmarkConditions(
+                job.filePath(), fileSizeBytes, job.chunkSizeBytes(),
+                job.tasks().size(), 0, 0, query);
     }
 
     private String shortId(UUID id) {

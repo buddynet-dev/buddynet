@@ -1,5 +1,7 @@
 package com.amazon.aws.tray_app.worker;
 
+import com.amazon.aws.tray_app.instrumentation.PhaseStats;
+import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.job.JobService;
@@ -40,6 +42,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     private final TaskExecutionService taskExecutionService;
     private final TaskAssignmentService taskAssignmentService;
     private final JobService jobService;
+    private final TaskMetricsCollector metricsCollector;
     private final UUID workerId;
 
     private Thread workerThread;
@@ -49,13 +52,15 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                          TaskAssignmentService taskAssignmentService,
                          JobService jobService,
                          WorkerStatusTracker workerStatusTracker,
-                         NodeIdentityService nodeIdentityService) {
+                         NodeIdentityService nodeIdentityService,
+                         TaskMetricsCollector metricsCollector) {
         this.claimTaskService = claimTaskService;
         this.taskExecutionService = taskExecutionService;
         this.taskAssignmentService = taskAssignmentService;
         this.jobService = jobService;
         this.workerId = nodeIdentityService.getNodeId();
         this.workerStatusTracker = workerStatusTracker;
+        this.metricsCollector = metricsCollector;
     }
 
     @Override
@@ -120,7 +125,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     }
 
     /**
-     * Drains all work that is currently safe to run.
+     * Drains all work that is currently safe to run, then emits a timing summary.
      *
      * <p>Local jobs take priority because this node owns their source file and must keep
      * progressing them before helping other source nodes. If there is no local job, the
@@ -128,20 +133,31 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
      * other nodes.</p>
      */
     void drainAvailableWork() {
+        PhaseStats stats = new PhaseStats();
+        try {
+            drainLoop(stats);
+        } finally {
+            if (stats.hasData()) {
+                metricsCollector.recordDrainComplete(stats);
+            }
+        }
+    }
+
+    private void drainLoop(PhaseStats stats) {
         while (!Thread.currentThread().isInterrupted()) {
             if (!workerStatusTracker.isEnabled()) {
                 return;
             }
 
             if (jobService.hasRunningJob()) {
-                if (executeLocalTasksIfAvailable()) {
+                if (executeLocalTasksIfAvailable(stats)) {
                     continue;
                 }
                 return;
             }
 
             if (sourcePollingQueue.hasQueuedSources()) {
-                pullAndExecuteWorkerTask();
+                pullAndExecuteWorkerTask(stats);
                 continue;
             }
 
@@ -149,7 +165,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         }
     }
 
-    private boolean executeLocalTasksIfAvailable() {
+    private boolean executeLocalTasksIfAvailable(PhaseStats stats) {
         boolean executedTask = false;
         while (jobService.hasRunningJob()) {
             var task = taskAssignmentService.assignNextLocalTask(workerId);
@@ -157,7 +173,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                 return executedTask;
             }
 
-            executeAndCompleteLocalTask(task.get());
+            executeAndCompleteLocalTask(task.get(), stats);
             executedTask = true;
         }
         return executedTask;
@@ -167,7 +183,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
      * Claims and executes tasks from source nodes until this node gets local work or the
      * advertised sources have no more work available.
      */
-    private void pullAndExecuteWorkerTask() {
+    private void pullAndExecuteWorkerTask(PhaseStats stats) {
         while (!jobService.hasRunningJob()) {
             String sourceUrl = sourcePollingQueue.poll();
             if (sourceUrl == null) {
@@ -178,12 +194,18 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                 continue;
             }
 
+            long t0 = System.nanoTime();
             var task = claimTaskService.claimAndDownloadTask(sourceUrl);
+            long claimNanos = System.nanoTime() - t0;
+
             if (task.isEmpty()) {
                 continue;
             }
 
-            executeAndReport(sourceUrl, task.get());
+            metricsCollector.recordTaskPhase(task.get().taskId(), "claim+download", claimNanos, false);
+            stats.recordPhase("claim+download", claimNanos);
+
+            executeAndReport(sourceUrl, task.get(), stats);
             requeueSourceIfStillAvailable(sourceUrl);
         }
     }
@@ -218,11 +240,25 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         sourcePollingQueue.requeueIfAdvertisedSource(sourceUrl);
     }
 
-    private void executeAndReport(String sourceUrl, WorkerTaskAssignment task) {
+    private void executeAndReport(String sourceUrl, WorkerTaskAssignment task, PhaseStats stats) {
         workerStatusTracker.startTask(task.taskId(), sourceUrl);
         try {
+            long t0 = System.nanoTime();
             QueryResult result = taskExecutionService.executeRemote(task);
-            if (claimTaskService.reportTaskCompleted(sourceUrl, task, result)) {
+            long executeNanos = System.nanoTime() - t0;
+
+            metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, false);
+            stats.recordPhase("execute", executeNanos);
+
+            long t1 = System.nanoTime();
+            boolean accepted = claimTaskService.reportTaskCompleted(sourceUrl, task, result);
+            long reportNanos = System.nanoTime() - t1;
+
+            metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
+            stats.recordPhase("report", reportNanos);
+            stats.recordTask(false);
+
+            if (accepted) {
                 workerStatusTracker.markTaskCompleted(task.taskId());
                 log.info("Worker task {} finished and source node accepted the result", shortId(task.taskId()));
             } else {
@@ -234,10 +270,17 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         }
     }
 
-    private void executeAndCompleteLocalTask(LocalTaskAssignment task) {
+    private void executeAndCompleteLocalTask(LocalTaskAssignment task, PhaseStats stats) {
         workerStatusTracker.startTask(task.taskId(), "local");
         try {
+            long t0 = System.nanoTime();
             QueryResult result = taskExecutionService.executeLocal(task);
+            long executeNanos = System.nanoTime() - t0;
+
+            metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, true);
+            stats.recordPhase("execute", executeNanos);
+            stats.recordTask(true);
+
             if (taskAssignmentService.recordTaskResult(task.taskId(), workerId, result)) {
                 workerStatusTracker.markTaskCompleted(task.taskId());
                 log.info("Local task {} finished and result was recorded", shortId(task.taskId()));

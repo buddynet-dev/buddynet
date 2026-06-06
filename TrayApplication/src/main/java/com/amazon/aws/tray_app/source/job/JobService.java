@@ -80,7 +80,8 @@ public class JobService {
                     localFile.schema(),
                     plan.combineSql(),
                     JobStatus.RUNNING,
-                    tasks);
+                    tasks,
+                    chunkSizeBytes);
             taskAssignmentService.start(job);
             activeJob = job;
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
