@@ -27,33 +27,42 @@ function makeLocalFile(name = "data.csv") {
 
 async function selectCsv(user, localFile = makeLocalFile()) {
   selectLocalFile.mockResolvedValue(localFile);
-  await user.click(screen.getByRole("button", { name: /select csv/i }));
+  await user.click(screen.getByRole("button", { name: /select file/i }));
+}
+
+// "count" needs no column config, so it's the simplest way to get a
+// non-empty, valid pipeline for the dispatch-flow tests.
+async function addCountStep(user) {
+  await user.click(screen.getByRole("button", { name: /\+ add step/i }));
+  await user.click(screen.getByRole("button", { name: /^count$/i }));
 }
 
 test("local CSV selection button is rendered", () => {
   render(<CreateJobForm onJobCreated={() => {}} />);
-  expect(screen.getByRole("button", { name: /select csv/i })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /select file/i })).toBeTruthy();
 });
 
-test("pipeline canvas is rendered", () => {
-  render(<CreateJobForm onJobCreated={() => {}} />);
-  const canvas = screen.getByText(/drag operations from the sidebar/i);
-  expect(canvas).toBeTruthy();
-});
-
-test("submit button is labelled Create Job", () => {
-  render(<CreateJobForm onJobCreated={() => {}} />);
-  expect(screen.getByRole("button", { name: /create job/i })).toBeTruthy();
-});
-
-test("submitting without a selected CSV shows a validation error and does not call the API", async () => {
+test("pipeline builder is locked until a CSV file is selected", async () => {
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  expect(screen.getByText(/select a csv file to unlock pipeline builder/i)).toBeTruthy();
 
-  expect(screen.getByText("Please select a CSV file.")).toBeTruthy();
-  expect(createJob).not.toHaveBeenCalled();
+  await selectCsv(user);
+
+  expect(screen.queryByText(/select a csv file to unlock pipeline builder/i)).toBeNull();
+  expect(screen.getByRole("button", { name: /\+ add step/i })).toBeTruthy();
+});
+
+test("submit button is labelled dispatch", () => {
+  render(<CreateJobForm onJobCreated={() => {}} />);
+  expect(screen.getByRole("button", { name: /dispatch/i })).toBeTruthy();
+});
+
+test("dispatch button is disabled until a CSV file is selected", () => {
+  render(<CreateJobForm onJobCreated={() => {}} />);
+
+  expect(screen.getByRole("button", { name: /dispatch/i }).disabled).toBe(true);
 });
 
 test("submitting with an empty pipeline shows a validation error and does not call the API", async () => {
@@ -62,13 +71,13 @@ test("submitting with an empty pipeline shows a validation error and does not ca
 
   await selectCsv(user);
 
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
   expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
   expect(createJob).not.toHaveBeenCalled();
 });
 
-test("button is disabled and shows Submitting while the request is in flight", async () => {
+test("button is disabled and shows dispatching… while the request is in flight", async () => {
   const user = userEvent.setup();
 
   // Promise that stays pending until the assertion is complete.
@@ -81,16 +90,13 @@ test("button is disabled and shows Submitting while the request is in flight", a
   render(<CreateJobForm onJobCreated={() => {}} />);
 
   await selectCsv(user);
+  await addCountStep(user);
 
-  // Note: With visual pipeline, we can't easily add operations in tests yet
-  // This test would need to be updated once we have operation management working
-  // For now, skip the pipeline requirement to test the loading state
-  
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
-  // Should show validation error since pipeline is empty
-  expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
-  expect(createJob).not.toHaveBeenCalled();
+  const button = screen.getByRole("button", { name: /dispatching/i });
+  expect(button.disabled).toBe(true);
+  expect(createJob).toHaveBeenCalledTimes(1);
 
   // Resolve inside act so the resulting state update is part of this test.
   await act(async () => {
@@ -99,41 +105,41 @@ test("button is disabled and shows Submitting while the request is in flight", a
   });
 });
 
-test("button is re-enabled and shows Create Job after the request completes", async () => {
+test("calls onJobCreated and shows a success message after the request completes", async () => {
   const user = userEvent.setup();
+  const onJobCreated = vi.fn();
   createJob.mockResolvedValue("job-abc");
 
-  render(<CreateJobForm onJobCreated={() => {}} />);
+  render(<CreateJobForm onJobCreated={onJobCreated} />);
 
   await selectCsv(user);
+  await addCountStep(user);
 
-  // Note: With visual pipeline, we can't easily add operations in tests yet
-  // This test would need to be updated once we have operation management working
-  
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
-  // Should show validation error since pipeline is empty
-  expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
-  
-  const button = screen.getByRole("button", { name: /create job/i });
-  expect(button.disabled).toBe(false);
+  expect(await screen.findByText(/job dispatched — id: job-abc/i)).toBeTruthy();
+  expect(onJobCreated).toHaveBeenCalledWith("job-abc");
+
+  // A successful dispatch resets the form (clears the selected file and
+  // pipeline), so the dispatch button goes back to its "no file selected"
+  // disabled state, ready for the next job.
+  const button = screen.getByRole("button", { name: /dispatch/i });
+  expect(button.disabled).toBe(true);
 });
 
-test("a server error response shows a generic error message", async () => {
+test("a server error response shows the error message", async () => {
   const user = userEvent.setup();
   createJob.mockRejectedValue(new Error("Server error. Please try again."));
 
   render(<CreateJobForm onJobCreated={() => {}} />);
 
   await selectCsv(user);
+  await addCountStep(user);
 
-  // Note: With visual pipeline, we can't easily add operations in tests yet
-  // This test would need to be updated once we have operation management working
-  
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
-  // Should show validation error since pipeline is empty, not server error
-  expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
+  expect(await screen.findByText("Server error. Please try again.")).toBeTruthy();
+  expect(createJob).toHaveBeenCalledTimes(1);
 });
 
 test("a network failure shows a connection error message", async () => {
@@ -143,12 +149,9 @@ test("a network failure shows a connection error message", async () => {
   render(<CreateJobForm onJobCreated={() => {}} />);
 
   await selectCsv(user);
+  await addCountStep(user);
 
-  // Note: With visual pipeline, we can't easily add operations in tests yet
-  // This test would need to be updated once we have operation management working
-  
-  await user.click(screen.getByRole("button", { name: /create job/i }));
+  await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
-  // Should show validation error since pipeline is empty, not network error
-  expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
+  expect(await screen.findByText("network error — check your connection")).toBeTruthy();
 });

@@ -518,3 +518,17 @@
   transform: translateY(1px);
   box-shadow: var(--bevel-pressed), 0 2px 8px rgba(17, 72, 143, 0.28);
 }
+
+/* ── Accessibility: disable all motion for users who prefer it ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .fish,
+  .fish__img,
+  .mesh-empty::before,
+  .monitor__screen--pulse,
+  .monitor__screen--source,
+  .mesh-line--running,
+  .mesh-progress__fill {
+    animation: none;
+  }
+}

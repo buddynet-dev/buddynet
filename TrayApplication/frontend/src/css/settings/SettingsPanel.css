@@ -192,3 +192,9 @@
   padding: 1px 4px;
   border-radius: var(--radius-sm);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-gear svg {
+    animation: none;
+  }
+}
