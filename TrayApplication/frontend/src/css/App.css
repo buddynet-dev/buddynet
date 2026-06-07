@@ -126,18 +126,7 @@ body {
   opacity: 1;
 }
 
-/* ── Section card ────────────────────────────────────── */
-
-.section-card {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--color-border-subtle);
-  padding: var(--space-lg);
-}
-
-.section-card:last-child {
-  border-bottom: none;
-}
+/* ── Section title (used by CreateJobForm's panel heading) ──────── */
 
 .section-card__title {
   display: flex;

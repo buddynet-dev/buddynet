@@ -7,24 +7,28 @@ import SettingsGear from "./components/settings/SettingsGear.jsx";
 import SettingsPanel from "./components/settings/SettingsPanel.jsx";
 
 const ACTIVE_JOB_ID_KEY = "tray-app.activeJobId";
+const ACTIVE_JOB_STATE_KEY = "tray-app.activeJobState";
 
 export default function App() {
-  // A persisted jobId means a job was mid-flight when the page last closed —
-  // resume in 'running' and let MeshPanel's progress poll settle it into
-  // 'done' (or clear it via onNotFound) on the first tick.
+  // Persisting both jobId and appState means a reload can restore the exact
+  // state the job was in (including 'done') instead of guessing 'running'
+  // and flashing the progress UI until the next poll corrects it.
   const [jobId, setJobId] = useState(() => localStorage.getItem(ACTIVE_JOB_ID_KEY));
-  const [appState, setAppState] = useState(() => (
-    localStorage.getItem(ACTIVE_JOB_ID_KEY) ? 'running' : 'idle'
-  ));
+  const [appState, setAppState] = useState(() => {
+    if (!localStorage.getItem(ACTIVE_JOB_ID_KEY)) return 'idle';
+    return localStorage.getItem(ACTIVE_JOB_STATE_KEY) === 'done' ? 'done' : 'running';
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (jobId) {
       localStorage.setItem(ACTIVE_JOB_ID_KEY, jobId);
+      localStorage.setItem(ACTIVE_JOB_STATE_KEY, appState);
     } else {
       localStorage.removeItem(ACTIVE_JOB_ID_KEY);
+      localStorage.removeItem(ACTIVE_JOB_STATE_KEY);
     }
-  }, [jobId]);
+  }, [jobId, appState]);
 
   const handleJobCreated = useCallback((id) => {
     setJobId(id);

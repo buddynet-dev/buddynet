@@ -47,8 +47,8 @@ function isConfigured(op) {
       return config.column && isSupportedOperator(config.operator) &&
         config.value !== undefined && config.value !== null && config.value !== '';
     case 'count': return true;
-    case 'min': case 'max': case 'average': return config.column?.trim() !== '';
-    case 'orderBy': return config.column?.trim() !== '' && !!config.direction;
+    case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
+    case 'orderBy': return !!(config.column && config.column.trim() !== '') && !!config.direction;
     default: return false;
   }
 }
@@ -99,7 +99,19 @@ export default function StepBuilder({
                 key={op.id}
                 className={`step-row${isSelected ? ' step-row--open' : ''}${!ok ? ' step-row--incomplete' : ''}`}
               >
-                <div className="step-row__bar" onClick={() => onSelectOperation(op.id)}>
+                <div
+                  className="step-row__bar"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isSelected}
+                  onClick={() => onSelectOperation(op.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectOperation(op.id);
+                    }
+                  }}
+                >
                   <span className="step-row__num">{index + 1}</span>
                   <span className="step-row__type">{typeLabel}</span>
                   {!isSelected && summary && (

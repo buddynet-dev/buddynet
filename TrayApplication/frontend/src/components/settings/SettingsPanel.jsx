@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import '../../css/settings/SettingsPanel.css';
 
 const CONFIG_PATH = '~/.config/tray-app/application.properties';
@@ -16,6 +16,19 @@ export default function SettingsPanel({ open, onClose }) {
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState(null);
   const [loading, setLoading] = useState(true);
+  const closeRef = useRef(null);
+
+  // Close on Escape, and move focus into the popover when it opens
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   // Load current settings from backend
   useEffect(() => {
@@ -78,10 +91,10 @@ export default function SettingsPanel({ open, onClose }) {
       />
 
       {/* Drawer */}
-      <div className={`settings-drawer${open ? ' settings-drawer--open' : ''}`} role="dialog" aria-label="Settings">
+      <div className={`settings-drawer${open ? ' settings-drawer--open' : ''}`} role="dialog" aria-modal="true" aria-label="Settings">
         <div className="settings-drawer__header">
           <span className="settings-drawer__title">settings</span>
-          <button className="settings-drawer__close" onClick={onClose} aria-label="Close settings">✕</button>
+          <button ref={closeRef} className="settings-drawer__close" onClick={onClose} aria-label="Close settings">✕</button>
         </div>
 
         <div className="settings-drawer__body">

@@ -1,14 +1,27 @@
+import { useEffect, useRef } from 'react';
 import '../../css/settings/SettingsPanel.css';
 
 /**
  * Animated gear icon for the header. Spins on hover.
  */
 export default function SettingsGear({ onClick, active }) {
+  const buttonRef = useRef(null);
+  const wasActive = useRef(active);
+
+  // Restore focus to the gear when the popover closes (it moved into the popover on open)
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      buttonRef.current?.focus();
+    }
+    wasActive.current = active;
+  }, [active]);
+
   return (
     <button
+      ref={buttonRef}
       className={`settings-gear${active ? ' settings-gear--active' : ''}`}
       onClick={onClick}
-      aria-label="Open settings"
+      aria-label={active ? 'Close settings' : 'Open settings'}
       aria-expanded={active}
       title="Settings"
     >
