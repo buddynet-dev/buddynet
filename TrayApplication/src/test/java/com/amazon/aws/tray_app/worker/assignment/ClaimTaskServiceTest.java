@@ -8,6 +8,7 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import net.jpountz.lz4.LZ4FrameOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,7 +75,29 @@ class ClaimTaskServiceTest {
         assertThat(assignment.get().wireBytes()).isEqualTo(5);
         Files.deleteIfExists(assignment.get().chunkFile());
         source.verify(getRequestedFor(urlPathEqualTo("/jobs/tasks/claim-chunk"))
-                .withHeader("Accept-Encoding", equalTo("gzip")));
+                .withHeader("Accept-Encoding", equalTo("lz4, gzip")));
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenSourceReturnsLz4_decompressesChunkFile() throws Exception {
+        TaskAssignmentResponse task = taskAssignment();
+        byte[] lz4Chunk = lz4("id\n1\n");
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "text/csv")
+                        .withHeader("Content-Encoding", "lz4")
+                        .withHeaders(taskHeaders(task))
+                        .withBody(lz4Chunk)));
+
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+
+        assertThat(assignment).isPresent();
+        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
+        assertThat(assignment.get().wireBytes()).isEqualTo(lz4Chunk.length);
+        Files.deleteIfExists(assignment.get().chunkFile());
     }
 
     @Test
@@ -167,6 +190,14 @@ class ClaimTaskServiceTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (GZIPOutputStream gzip = new GZIPOutputStream(output)) {
             gzip.write(value.getBytes());
+        }
+        return output.toByteArray();
+    }
+
+    private static byte[] lz4(String value) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (LZ4FrameOutputStream lz4 = new LZ4FrameOutputStream(output)) {
+            lz4.write(value.getBytes());
         }
         return output.toByteArray();
     }

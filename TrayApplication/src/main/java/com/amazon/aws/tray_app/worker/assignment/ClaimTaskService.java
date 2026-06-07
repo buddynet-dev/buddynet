@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.source.task.web.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import net.jpountz.lz4.LZ4FrameInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -56,7 +57,7 @@ public class ClaimTaskService {
             long downloadStart = System.nanoTime();
             WorkerTaskAssignment taskAssignment = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/claim-chunk?workerId={workerId}", workerId)
-                    .header(HttpHeaders.ACCEPT_ENCODING, "gzip")
+                    .header(HttpHeaders.ACCEPT_ENCODING, "lz4, gzip")
                     .exchange((request, response) -> {
                         long claimResponseNanos = System.nanoTime() - downloadStart;
                         if (response.getStatusCode().value() == 204) {
@@ -111,25 +112,40 @@ public class ClaimTaskService {
     }
 
     private InputStream decodedChunkInput(ClientHttpResponse response, InputStream encodedInput) throws IOException {
-        PushbackInputStream input = new PushbackInputStream(encodedInput, 2);
-        byte[] signature = input.readNBytes(2);
+        PushbackInputStream input = new PushbackInputStream(encodedInput, 4);
+        byte[] signature = input.readNBytes(4);
         if (signature.length > 0) {
             input.unread(signature);
         }
 
         String contentEncoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
+        if (isLz4ContentEncoding(contentEncoding) || isLz4FrameSignature(signature)) {
+            return new LZ4FrameInputStream(input);
+        }
         if (isGzipContentEncoding(contentEncoding) || isGzipSignature(signature)) {
             return new GZIPInputStream(input, DOWNLOAD_BUFFER_BYTES);
         }
         return input;
     }
 
+    private boolean isLz4ContentEncoding(String contentEncoding) {
+        return contentEncoding != null && contentEncoding.toLowerCase(Locale.ROOT).contains("lz4");
+    }
+
     private boolean isGzipContentEncoding(String contentEncoding) {
         return contentEncoding != null && contentEncoding.toLowerCase(Locale.ROOT).contains("gzip");
     }
 
+    private boolean isLz4FrameSignature(byte[] signature) {
+        return signature.length >= 4
+                && (signature[0] & 0xff) == 0x04
+                && (signature[1] & 0xff) == 0x22
+                && (signature[2] & 0xff) == 0x4d
+                && (signature[3] & 0xff) == 0x18;
+    }
+
     private boolean isGzipSignature(byte[] signature) {
-        return signature.length == 2
+        return signature.length >= 2
                 && (signature[0] & 0xff) == 0x1f
                 && (signature[1] & 0xff) == 0x8b;
     }

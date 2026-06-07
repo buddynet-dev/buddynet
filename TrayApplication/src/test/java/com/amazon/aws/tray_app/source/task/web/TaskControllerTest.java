@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -51,8 +52,11 @@ class TaskControllerTest {
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
 
-        mockMvc.perform(get("/jobs/tasks/claim-chunk")
+        var result = mockMvc.perform(get("/jobs/tasks/claim-chunk")
                         .param("workerId", workerId.toString()))
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
                 .andExpect(header().string(ClaimedTaskChunkHeaders.TASK_ID, taskId.toString()))
                 .andExpect(header().string(ClaimedTaskChunkHeaders.JOB_ID, jobId.toString()))
@@ -68,7 +72,7 @@ class TaskControllerTest {
     }
 
     @Test
-    void claimAndDownloadChunk_whenWorkerAcceptsGzip_returnsCompressedStream() throws Exception {
+    void claimAndDownloadChunk_whenWorkerAcceptsLz4_returnsLz4Stream() throws Exception {
         UUID workerId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
@@ -82,11 +86,14 @@ class TaskControllerTest {
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
 
-        mockMvc.perform(get("/jobs/tasks/claim-chunk")
+        var result = mockMvc.perform(get("/jobs/tasks/claim-chunk")
                         .param("workerId", workerId.toString())
-                        .header("Accept-Encoding", "gzip"))
+                        .header("Accept-Encoding", "lz4, gzip"))
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Encoding", "gzip"))
+                .andExpect(header().string("Content-Encoding", "lz4"))
                 .andExpect(header().string("Vary", "Accept-Encoding"))
                 .andExpect(header().doesNotExist("Content-Length"));
 
@@ -95,6 +102,33 @@ class TaskControllerTest {
                 eq(chunk.headerBoundary()),
                 eq(chunk.chunkBoundary()),
                 any());
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenWorkerAcceptsOnlyGzip_returnsGzipStream() throws Exception {
+        UUID workerId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        TaskAssignmentResponse response = new TaskAssignmentResponse(
+                taskId, jobId, "SELECT * FROM input_table", schema());
+        AssignedTaskChunk chunk = new AssignedTaskChunk(
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 8),
+                new ChunkBoundary(8, 16));
+
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
+
+        var result = mockMvc.perform(get("/jobs/tasks/claim-chunk")
+                        .param("workerId", workerId.toString())
+                        .header("Accept-Encoding", "gzip"))
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Encoding", "gzip"))
+                .andExpect(header().string("Vary", "Accept-Encoding"))
+                .andExpect(header().doesNotExist("Content-Length"));
     }
 
     @Test
