@@ -52,6 +52,7 @@ public class ClaimTaskService {
             WorkerTaskAssignment taskAssignment = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/claim-chunk?workerId={workerId}", workerId)
                     .exchange((request, response) -> {
+                        long claimResponseNanos = System.nanoTime() - downloadStart;
                         if (response.getStatusCode().value() == 204) {
                             return null;
                         }
@@ -60,11 +61,19 @@ public class ClaimTaskService {
                                     "Claim and chunk download failed with status " + response.getStatusCode());
                         }
 
+                        long metadataDecodeStart = System.nanoTime();
                         TaskAssignmentResponse task = decodeTaskAssignment(response);
+                        long metadataDecodeNanos = System.nanoTime() - metadataDecodeStart;
+
+                        long tempCreateStart = System.nanoTime();
                         Path chunkFile = createChunkFile();
+                        long remoteTempCreateNanos = System.nanoTime() - tempCreateStart;
+
                         try (InputStream input = response.getBody();
                              OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
+                            long chunkCopyStart = System.nanoTime();
                             long downloadedBytes = copyDownloadedChunk(input, output);
+                            long remoteChunkCopyNanos = System.nanoTime() - chunkCopyStart;
                             long downloadNanos = System.nanoTime() - downloadStart;
                             return new WorkerTaskAssignment(
                                     task.taskId(),
@@ -74,7 +83,11 @@ public class ClaimTaskService {
                                     chunkFile,
                                     0,
                                     downloadNanos,
-                                    downloadedBytes);
+                                    downloadedBytes,
+                                    claimResponseNanos,
+                                    metadataDecodeNanos,
+                                    remoteTempCreateNanos,
+                                    remoteChunkCopyNanos);
                         } catch (IOException e) {
                             deleteChunkFile(chunkFile);
                             throw new UncheckedIOException("Failed to write claimed task chunk", e);
