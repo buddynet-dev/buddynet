@@ -3,8 +3,9 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
  * SelectConfig - Configuration component for select operations
- * Allows specifying which columns to include (comma-separated or multi-select)
- * 
+ * Allows specifying which columns to include (comma-separated text, or
+ * tappable chips when the source schema is known)
+ *
  * @param {{
  *   config: { columns?: string[] },
  *   onChange: (config: object) => void,
@@ -15,7 +16,6 @@ export default function SelectConfig({ config, onChange, columnOptions = [] }) {
   const [columnsText, setColumnsText] = useState(
     config.columns ? config.columns.join(', ') : ''
   );
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const selectedColumns = config.columns || [];
   const hasColumnOptions = columnOptions.length > 0;
 
@@ -39,57 +39,35 @@ export default function SelectConfig({ config, onChange, columnOptions = [] }) {
     onChange({ columns });
   };
 
-  const handleSelectedColumnsChange = (e) => {
-    const { value, checked } = e.target;
-    const columns = checked
-      ? [...selectedColumns, value]
-      : selectedColumns.filter(column => column !== value);
-
+  const toggleColumn = (column) => {
+    const columns = selectedColumns.includes(column)
+      ? selectedColumns.filter(c => c !== column)
+      : [...selectedColumns, column];
     onChange({ columns });
   };
-
-  const handleDropdownBlur = (e) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) {
-      setDropdownOpen(false);
-    }
-  };
-
-  const selectedColumnsLabel = selectedColumns.length > 0
-    ? selectedColumns.join(', ')
-    : 'Select columns';
 
   return (
     <div className="config-card">
       {hasColumnOptions ? (
         <div className="config-field">
           <span className="config-label">Columns to Select</span>
-          <div className="config-multi-select" onBlur={handleDropdownBlur}>
-            <button
-              type="button"
-              className="config-multi-select__trigger"
-              onClick={() => setDropdownOpen(open => !open)}
-              aria-expanded={dropdownOpen}
-            >
-              <span>{selectedColumnsLabel}</span>
-              <span className="config-multi-select__chevron">v</span>
-            </button>
-
-            {dropdownOpen && (
-              <div className="config-multi-select__menu">
-                {columnOptions.map((column) => (
-                  <label key={column} className="config-checkbox-option">
-                    <input
-                      type="checkbox"
-                      value={column}
-                      checked={selectedColumns.includes(column)}
-                      onChange={handleSelectedColumnsChange}
-                    />
-                    {column}
-                  </label>
-                ))}
-              </div>
-            )}
+          <div className="config-chip-row">
+            {columnOptions.map((column) => (
+              <button
+                key={column}
+                type="button"
+                className={`config-chip${selectedColumns.includes(column) ? ' config-chip--selected' : ''}`}
+                onClick={() => toggleColumn(column)}
+              >
+                {column}
+              </button>
+            ))}
           </div>
+          <p className="config-hint">
+            {selectedColumns.length > 0
+              ? `${selectedColumns.length} column${selectedColumns.length === 1 ? '' : 's'} selected`
+              : 'tap columns to include in the result'}
+          </p>
         </div>
       ) : (
         <label>

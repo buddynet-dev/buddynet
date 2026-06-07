@@ -1,67 +1,78 @@
-/* Active Nodes Table Styles */
-
-.nodes-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
+.node-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
 }
 
-.nodes-table thead {
-  background-color: var(--color-bg);
-  border-bottom: 2px solid var(--color-border);
+.node-cards__empty {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
-.nodes-table th {
-  padding: 0.75rem 0.5rem;
-  text-align: left;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
+.node-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.node-card--local {
+  border-color: var(--color-accent);
+  background: var(--color-accent-dim);
+}
+
+.node-card__icon-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.node-card__icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.node-card__you {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.nodes-table td {
-  padding: 0.75rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  word-break: break-word;
-}
-
-.nodes-table tbody tr:hover {
-  background-color: var(--color-bg);
-}
-
-.nodes-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-/* Make Node ID column narrower and show shortened UUID */
-.nodes-table th:first-child,
-.nodes-table td:first-child {
-  max-width: 140px;
-  font-size: 0.8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  padding: 0 3px;
+  border: 1px solid var(--color-accent);
+  border-radius: 2px;
   white-space: nowrap;
 }
 
-/* IP Address column */
-.nodes-table th:nth-child(2),
-.nodes-table td:nth-child(2) {
-  min-width: 80px;
+.node-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-/* Port column */
-.nodes-table th:nth-child(3),
-.nodes-table td:nth-child(3) {
-  min-width: 50px;
-  text-align: center;
+.node-card__id {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
 }
 
-/* Last Seen column */
-.nodes-table th:nth-child(4),
-.nodes-table td:nth-child(4) {
-  min-width: 100px;
-  font-size: 0.75rem;
+.node-card__addr {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.node-card__seen {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }

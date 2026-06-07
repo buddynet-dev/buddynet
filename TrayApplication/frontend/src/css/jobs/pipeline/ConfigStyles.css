@@ -1,16 +1,15 @@
 .config-card {
-  background: var(--color-surface);
-  border: 1px solid #e5e7eb;
-  border-radius: var(--radius-lg);
-  padding: var(--space-md);
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 
 .config-card label {
   display: block;
-  margin-bottom: 12px;
-  color: var(--color-text-primary);
+  margin-bottom: var(--space-sm);
+  color: var(--color-text-secondary);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--font-size-sm);
 }
 
 .config-card label:last-of-type {
@@ -18,7 +17,7 @@
 }
 
 .config-field {
-  margin-bottom: 12px;
+  margin-bottom: var(--space-sm);
 }
 
 .config-field:last-child {
@@ -27,13 +26,14 @@
 
 .config-label {
   display: block;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-xs);
 }
 
 .required {
-  color: #dc2626;
+  color: var(--color-err);
   margin-left: 2px;
 }
 
@@ -41,21 +41,20 @@
 .config-select {
   display: block;
   width: 100%;
-  margin-top: var(--radius-md);
-  padding: 10px 12px;
-  background: var(--color-surface);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-surface-2);
   color: var(--color-text-primary);
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-lg);
-  font-size: 14px;
-  font-family: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-ui);
   outline: none;
 }
 
 .config-input:focus,
 .config-select:focus {
-  border-color: var(--color-border-hover);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-dim);
 }
 
 .config-select {
@@ -63,26 +62,24 @@
 }
 
 .config-hint {
-  margin: 12px 0 0;
-  padding: var(--space-sm) 12px;
-  background: var(--color-bg);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-secondary);
-  font-size: 13px;
+  margin-top: var(--space-xs);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
   font-style: italic;
 }
 
 .radio-group {
   display: flex;
   gap: var(--space-md);
-  margin-top: var(--space-sm);
+  margin-top: var(--space-xs);
 }
 
 .radio-label {
   display: flex;
   align-items: center;
-  gap: var(--radius-md);
+  gap: var(--space-xs);
   font-weight: 400;
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 
@@ -92,81 +89,34 @@
   cursor: pointer;
 }
 
-.config-multi-select {
-  position: relative;
-  margin-top: var(--radius-md);
-}
-
-.config-multi-select__trigger {
+.config-chip-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 10px 12px;
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-lg);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.config-multi-select__trigger span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.config-multi-select__trigger:focus {
-  outline: none;
-  border-color: var(--color-border-hover);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-
-.config-multi-select__chevron {
-  flex: 0 0 auto;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-
-.config-multi-select__menu {
-  position: absolute;
-  z-index: 20;
-  display: grid;
+  flex-wrap: wrap;
   gap: var(--space-xs);
-  width: 100%;
-  max-height: 180px;
-  margin-top: var(--space-xs);
-  padding: var(--radius-md);
-  overflow: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-text-muted);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
 }
 
-.config-checkbox-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 6px 8px;
-  border-radius: var(--radius-md);
-  color: var(--color-text-primary);
-  font-weight: 400;
+.config-chip {
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   cursor: pointer;
+  opacity: 1;
+  transition: background var(--transition-micro), border-color var(--transition-micro), color var(--transition-micro);
 }
 
-.config-checkbox-option:hover {
-  background: #f3f4f6;
+.config-chip:hover {
+  border-color: var(--color-border-hover);
+  color: var(--color-text-primary);
 }
 
-.config-checkbox-option input {
-  width: auto;
-  margin: 0;
+.config-chip--selected,
+.config-chip--selected:hover {
+  background: var(--color-accent-dim);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }

@@ -77,25 +77,37 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-md) var(--space-lg);
-  border-bottom: 1px solid var(--color-border);
+  padding: 5px var(--space-sm) 5px var(--space-md);
+  background: linear-gradient(90deg, var(--titlebar-from) 0%, var(--titlebar-to) 100%);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.18);
 }
 
 .settings-drawer__title {
   font-weight: 700;
   font-size: var(--font-size-md);
-  color: var(--color-text-primary);
+  color: var(--titlebar-text);
   letter-spacing: 0.04em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
 }
 
 .settings-drawer__close {
-  background: none;
+  background: var(--color-surface);
   border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lg);
+  box-shadow: var(--bevel-raised);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
   cursor: pointer;
-  padding: var(--space-xs);
+  width: 22px;
+  height: 20px;
   line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-drawer__close:active {
+  box-shadow: var(--bevel-pressed);
 }
 
 .settings-drawer__close:hover {

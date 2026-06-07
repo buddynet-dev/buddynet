@@ -1,0 +1,236 @@
+.step-builder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* ── Step list ─────────────────────────────────── */
+
+.step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.step-row {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+
+.step-row--open {
+  border-color: var(--color-accent);
+  background: var(--color-surface);
+}
+
+.step-row--incomplete .step-row__bar {
+  border-left: 3px solid var(--color-warn);
+}
+
+/* ── Step bar ──────────────────────────────────── */
+
+.step-row__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-md);
+  cursor: pointer;
+  user-select: none;
+  min-height: 48px;
+}
+
+.step-row__bar:hover {
+  background: var(--color-accent-dim);
+}
+
+.step-row--open .step-row__bar {
+  background: var(--color-accent-dim);
+}
+
+.step-row__num {
+  flex-shrink: 0;
+  width: 22px;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.step-row__type {
+  flex-shrink: 0;
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: 0.02em;
+  min-width: 72px;
+}
+
+.step-row__summary {
+  flex: 1;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-row__warn {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 900;
+  color: var(--color-warn);
+}
+
+.step-row__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.step-row__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: none;
+  opacity: 1;
+}
+
+.step-row__btn:hover:not(:disabled) {
+  background: var(--color-border-subtle);
+  opacity: 1;
+}
+
+.step-row__btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.step-row__btn--remove {
+  border-color: transparent;
+  color: var(--color-text-muted);
+}
+
+.step-row__btn--remove:hover:not(:disabled) {
+  color: var(--color-err);
+  background: transparent;
+  border-color: var(--color-err);
+}
+
+/* ── Step config panel ─────────────────────────── */
+
+.step-row__config {
+  padding: var(--space-md);
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.step-row__done {
+  align-self: flex-end;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 1;
+}
+
+.step-row__done:hover {
+  background: var(--color-border-subtle);
+  opacity: 1;
+}
+
+/* ── Add step ──────────────────────────────────── */
+
+.step-add-btn {
+  align-self: flex-start;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 1;
+  transition: none;
+}
+
+.step-add-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-dim);
+  opacity: 1;
+}
+
+/* ── Type picker ───────────────────────────────── */
+
+.step-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+
+.step-picker__opt {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 1;
+}
+
+.step-picker__opt:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-dim);
+  opacity: 1;
+}
+
+.step-picker__cancel {
+  padding: var(--space-xs) var(--space-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  opacity: 1;
+  margin-left: auto;
+}
+
+.step-picker__cancel:hover {
+  color: var(--color-text-primary);
+  background: var(--color-border-subtle);
+  opacity: 1;
+}

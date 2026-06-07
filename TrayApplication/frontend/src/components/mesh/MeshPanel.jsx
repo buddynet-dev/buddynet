@@ -1,0 +1,347 @@
+import { useEffect, useRef, useState } from 'react';
+import { useActiveNodes } from '../../hooks/useActiveNodes.js';
+import { useNodeStatus } from '../../hooks/useNodeStatus.js';
+import { useWorkerStatus } from '../../hooks/useWorkerStatus.js';
+import { useJobProgress } from '../../hooks/useJobProgress.js';
+import { getJobResultUrl } from '../../api/jobsApi.js';
+import { parseCsvLine } from '../../utils/parseCsvLine.js';
+import '../../css/mesh/MeshPanel.css';
+
+const RADIUS_PCT = 46;
+const ICONS = { source: '/icon_yellow.png', working: '/icon_blue.png', idle: '/icon_green.png' };
+const ROLE_LABELS = { source: 'source', working: 'working', idle: 'idle' };
+
+const FISH_SPRITES = ['/fish/clownfish.png', '/fish/solarfish.png', '/fish/salmon.png'];
+
+function shortId(uuid) {
+  return (uuid ?? '').substring(0, 8) || '—';
+}
+
+function SchoolOfFish({ active, fast }) {
+  const [fish] = useState(() =>
+    Array.from({ length: 6 }, (_, i) => ({
+      sprite: FISH_SPRITES[i % FISH_SPRITES.length],
+      top: 10 + (i / 6) * 76 + Math.random() * 10,
+      size: 34 + Math.round(Math.random() * 18),
+      duration: 14 + Math.random() * 8,
+      delay: -Math.random() * 18,
+      wave: 14 + Math.random() * 16,
+      flip: Math.random() > 0.5,
+    }))
+  );
+
+  const [bubbles] = useState(() =>
+    Array.from({ length: 9 }, () => ({
+      left: Math.random() * 100,
+      size: 5 + Math.round(Math.random() * 9),
+      duration: 5 + Math.random() * 6,
+      delay: -Math.random() * 14,
+      drift: -10 + Math.random() * 20,
+    }))
+  );
+
+  return (
+    <div className={`fish-school${active ? ' fish-school--active' : ''}`} aria-hidden="true">
+      {bubbles.map((b, i) => (
+        <span
+          key={`b${i}`}
+          className="bubble"
+          style={{
+            left: `${b.left}%`,
+            '--bubble-size': `${b.size}px`,
+            '--rise-duration': `${b.duration}s`,
+            '--rise-delay': `${b.delay}s`,
+            '--drift': `${b.drift}px`,
+          }}
+        />
+      ))}
+      {fish.map((f, i) => (
+        <span
+          key={i}
+          className={`fish${f.flip ? ' fish--rtl' : ''}${fast ? ' fish--fast' : ''}`}
+          style={{
+            top: `${f.top}%`,
+            '--fish-size': `${f.size}px`,
+            '--swim-duration': `${f.duration}s`,
+            '--swim-delay': `${f.delay}s`,
+            '--wave': `${f.wave}px`,
+          }}
+        >
+          <img src={f.sprite} alt="" className="fish__img" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ringPosition(index, total, radiusPct) {
+  const angle = -90 + (360 / total) * index;
+  const rad = (angle * Math.PI) / 180;
+  return { angle, x: 50 + radiusPct * Math.cos(rad), y: 50 + radiusPct * Math.sin(rad) };
+}
+
+// ── Node monitor card ─────────────────────────────────────────────────────────
+
+function NodeMonitor({ node, role, isLocal, phase, isDone }) {
+  const screenClass =
+    role === 'source' ? ' monitor__screen--source' :
+    role === 'working' ? ' monitor__screen--pulse' : '';
+
+  // Nodes pull chunks from a shared queue rather than an even pre-split, and
+  // the source also processes chunks locally — so "active" isn't exclusive to
+  // worker role. Show a generic pulled-from-queue indicator instead of a
+  // fabricated per-node count/progress that would misrepresent how work is
+  // actually distributed.
+  const isActive = phase === 'running' && (role === 'working' || role === 'source');
+
+  return (
+    <div className={`monitor monitor--${role}`}>
+      <div className={`monitor__screen${screenClass}`}>
+        <img src={ICONS[role]} alt="" className="monitor__icon" aria-hidden="true" />
+      </div>
+      <span className="monitor__id">{shortId(node.nodeId)}</span>
+      {isLocal && <span className="monitor__you">you</span>}
+      <span className="monitor__status">{isDone ? 'done' : ROLE_LABELS[role]}</span>
+      {isActive && (
+        <span className="monitor__activity" aria-label="pulling chunks">
+          <span className="monitor__dot" />
+          <span className="monitor__dot" />
+          <span className="monitor__dot" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ── Dashed line radiating from the hub out to a node ─────────────────────────
+
+function FlowLine({ angle, length, phase }) {
+  return (
+    <div
+      className={[
+        'mesh-line',
+        phase === 'running' && 'mesh-line--running',
+        phase === 'done' && 'mesh-line--done',
+      ].filter(Boolean).join(' ')}
+      style={{ width: `${length}%`, transform: `rotate(${angle}deg)` }}
+    />
+  );
+}
+
+function ResultsPanel({ jobId, visible }) {
+  const [data, setData] = useState(null);
+  // Pure derivation — getJobResultUrl is a simple string interpolation
+  const resultUrl = jobId ? getJobResultUrl(jobId) : null;
+
+  useEffect(() => {
+    if (!visible || !resultUrl) return;
+    let cancelled = false;
+    fetch(resultUrl)
+      .then(r => (r.ok ? r.text() : Promise.reject()))
+      .then(text => {
+        if (cancelled) return;
+        const lines = text.trim().split('\n').filter(Boolean);
+        if (!lines.length) { setData({ headers: [], rows: [] }); return; }
+        const headers = parseCsvLine(lines[0]);
+        const rows = lines.slice(1, 26).map(parseCsvLine);
+        setData({ headers, rows });
+      })
+      .catch(() => { if (!cancelled) setData({ headers: [], rows: [] }); });
+    return () => { cancelled = true; };
+  }, [visible, resultUrl]);
+
+  return (
+    <div className={`results-panel${visible ? ' results-panel--visible' : ''}`}>
+      <div className="results-panel__hd">
+        <span className="results-panel__title">query output</span>
+        {resultUrl && (
+          <a className="results-panel__dl" href={resultUrl} download>
+            ↓ download csv
+          </a>
+        )}
+      </div>
+      <div className="results-panel__body">
+        {!data ? (
+          <span className="results-panel__msg">loading…</span>
+        ) : data.headers.length === 0 ? (
+          <span className="results-panel__msg">no results</span>
+        ) : (
+          <div className="results-table-wrap">
+            <table className="results-table">
+              <thead>
+                <tr>{data.headers.map((h, i) => <th key={i}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {data.rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => <td key={ci}>{cell}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── MeshPanel ─────────────────────────────────────────────────────────────────
+
+export default function MeshPanel({ appState, jobId, onComplete, onNotFound }) {
+  const { nodes } = useActiveNodes();
+  const { status: localStatus } = useNodeStatus();
+  const { status: workerStatus } = useWorkerStatus();
+  const localNodeId = localStatus?.nodeId ?? null;
+
+  const { progress } = useJobProgress(appState !== 'idle' ? jobId : null, { onNotFound });
+
+  const startRef = useRef(null);
+  const [etaStr, setEtaStr] = useState('');
+
+  useEffect(() => {
+    if (appState === 'running') {
+      startRef.current = Date.now();
+    }
+  }, [appState]);
+
+  const totalTasks = progress?.totalTasks ?? 0;
+  const completedTasks = progress?.completed ?? 0;
+  const pct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+  useEffect(() => {
+    if (appState !== 'running' || pct <= 2 || pct >= 100 || !startRef.current) {
+      setEtaStr('');
+      return;
+    }
+    const elapsed = (Date.now() - startRef.current) / 1000;
+    const secs = Math.round((elapsed * (100 - pct)) / pct);
+    setEtaStr(secs >= 60 ? `~${Math.round(secs / 60)}m left` : `~${secs}s left`);
+  }, [appState, pct]);
+
+  useEffect(() => {
+    if (
+      appState === 'running' &&
+      (progress?.status === 'COMPLETED' || progress?.status === 'FAILED')
+    ) {
+      onComplete?.();
+    }
+  }, [appState, progress?.status, onComplete]);
+
+  const myJobRunning = appState === 'running';
+  const myJobDone = appState === 'done';
+
+  // A source is either my own running job, or whoever I'm currently pulling chunks from as a worker.
+  const remoteSourceId =
+    workerStatus?.state === 'RUNNING' &&
+    workerStatus?.currentSourceNode &&
+    workerStatus.currentSourceNode !== localNodeId
+      ? workerStatus.currentSourceNode
+      : null;
+
+  const sourceIds = new Set([
+    ...(myJobRunning || myJobDone ? [localNodeId] : []),
+    ...(remoteSourceId ? [remoteSourceId] : []),
+  ].filter(Boolean));
+  const sourceNodes = nodes.filter((n) => sourceIds.has(n.nodeId));
+  const workerNodes = nodes.filter((n) => !sourceIds.has(n.nodeId));
+  const hasHub = sourceNodes.length > 0;
+
+  const meshPhase = myJobRunning || remoteSourceId ? 'running' : myJobDone ? 'done' : 'idle';
+  const meshActive = meshPhase !== 'idle';
+
+  return (
+    <aside className={`mesh-panel mesh-panel--${meshPhase}`}>
+
+      {/* ── Node visualization ── */}
+      <div className="mesh-body">
+        <SchoolOfFish active={meshActive} fast={meshPhase === 'running' && pct > 0 && pct < 100} />
+        {nodes.length === 0 ? (
+          <p className="mesh-empty">no nodes online</p>
+        ) : hasHub ? (
+          <div className="mesh-wheel">
+            {workerNodes.map((node, i) => {
+              const { angle } = ringPosition(i, workerNodes.length, RADIUS_PCT);
+              return (
+                <FlowLine key={node.nodeId} angle={angle} length={RADIUS_PCT} phase={meshPhase} />
+              );
+            })}
+
+            <div className="mesh-hub">
+              {sourceNodes.map((node, i) => (
+                <div
+                  key={node.nodeId}
+                  className="mesh-hub__slot"
+                  style={sourceNodes.length > 1
+                    ? { '--offset': `${(i - (sourceNodes.length - 1) / 2) * 64}px` }
+                    : undefined}
+                >
+                  <NodeMonitor
+                    node={node}
+                    role="source"
+                    isLocal={node.nodeId === localNodeId}
+                    phase={meshPhase}
+                    isDone={myJobDone && node.nodeId === localNodeId}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {workerNodes.map((node, i) => {
+              const { x, y } = ringPosition(i, workerNodes.length, RADIUS_PCT);
+              return (
+                <div key={node.nodeId} className="mesh-spoke" style={{ left: `${x}%`, top: `${y}%` }}>
+                  <NodeMonitor
+                    node={node}
+                    role="working"
+                    isLocal={node.nodeId === localNodeId}
+                    phase={meshPhase}
+                    isDone={false}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mesh-grid">
+            {nodes.map((node) => (
+              <NodeMonitor
+                key={node.nodeId}
+                node={node}
+                role="idle"
+                isLocal={node.nodeId === localNodeId}
+                phase={meshPhase}
+                isDone={false}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ── Idle footer ── */}
+      <div className={`mesh-idle-hint${meshPhase === 'idle' ? ' mesh-idle-hint--visible' : ''}`}>
+        {nodes.length} node{nodes.length !== 1 ? 's' : ''} ready
+        <span className="mesh-idle-hint__sep">·</span>
+        submit query to distribute
+      </div>
+
+      {/* ── Running progress bar ── */}
+      <div className={`mesh-progress${myJobRunning ? ' mesh-progress--visible' : ''}`}>
+        <div className="mesh-progress__hd">
+          <span>overall progress</span>
+          <span className="mesh-progress__pct">{pct}%</span>
+        </div>
+        <div className="mesh-progress__bar">
+          <div className="mesh-progress__fill" style={{ width: `${pct}%` }} />
+        </div>
+        <div className="mesh-progress__ft">
+          <span>{totalTasks > 0 ? `${totalTasks} chunks` : 'preparing…'}</span>
+          <span>{etaStr}</span>
+        </div>
+      </div>
+
+      {/* ── Done results ── */}
+      <ResultsPanel jobId={jobId} visible={myJobDone} />
+    </aside>
+  );
+}
