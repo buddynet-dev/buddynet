@@ -8,13 +8,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
+/**
+ * Provides the stable node id used when this process registers with the registry.
+ */
 @Service
 public class NodeIdentityService {
 
     private final UUID nodeId;
 
     public NodeIdentityService() {
-        this(Path.of(System.getProperty("user.dir"), "node-id"));
+        this(Path.of(System.getProperty("user.home"), ".config", "tray-app", "node-id"));
     }
 
     NodeIdentityService(Path nodeIdPath) {
@@ -50,6 +53,7 @@ public class NodeIdentityService {
     private static UUID generateAndPersistNodeId(Path path) {
         UUID generated = UUID.randomUUID();
         try {
+            Files.createDirectories(path.getParent());
             Files.writeString(path, generated.toString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

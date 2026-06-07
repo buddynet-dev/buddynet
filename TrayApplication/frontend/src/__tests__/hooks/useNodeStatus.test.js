@@ -25,6 +25,7 @@ test('successful fetch updates status and sets loading false', async () => {
     nodeId: 'node-abc123',
     ip: '192.168.1.42',
     port: 8080,
+    lifecycleState: 'REGISTERED',
     registeredAt: '2026-05-12T09:00:00.000Z',
   };
 
@@ -59,6 +60,7 @@ test('refetch updates status', async () => {
     nodeId: 'node-1',
     ip: '192.168.1.1',
     port: 8080,
+    lifecycleState: 'REGISTERED',
     registeredAt: '2026-05-12T09:00:00.000Z',
   };
 
@@ -66,6 +68,7 @@ test('refetch updates status', async () => {
     nodeId: 'node-2',
     ip: '192.168.1.2',
     port: 8081,
+    lifecycleState: 'HEARTBEAT_FAILED',
     registeredAt: '2026-05-12T10:00:00.000Z',
   };
 

@@ -1,0 +1,165 @@
+/* CreateJobForm - Visual pipeline builder layout */
+
+.create-job-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.create-job-form label {
+  display: block;
+  margin-bottom: 16px;
+  color: #1f2937;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.csv-source-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.csv-source-label {
+  margin-bottom: 0;
+}
+
+.csv-file-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.csv-file-control:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.csv-file-control__button {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid #9ca3af;
+  border-radius: 4px;
+  background: #f9fafb;
+  color: #111827;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.csv-file-control__button:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.csv-file-control__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.csv-file-control__name {
+  min-width: 0;
+  color: #111827;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csv-source-panel__schema {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.csv-source-panel__schema span {
+  padding: 4px 8px;
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Pipeline builder layout with sidebars */
+.pipeline-builder-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 300px;
+  position: relative;
+  align-items: stretch;
+}
+
+.pipeline-builder-layout > .pipeline-canvas {
+  flex: 1;
+  margin: 0;
+}
+
+.create-job-form .error {
+  color: #dc2626;
+  font-size: 14px;
+  padding: 12px;
+  background: #fef2f2;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.create-job-form .success {
+  color: #16a34a;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px;
+  background: #f0fdf4;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.create-job-form button[type="submit"] {
+  display: inline-block;
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+  margin-top: 8px;
+}
+
+.create-job-form button[type="submit"]:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.create-job-form button[type="submit"]:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.create-job-form button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Responsive behavior */
+@media (max-width: 768px) {
+  .create-job-form {
+    gap: 16px;
+  }
+  
+  .pipeline-builder-layout {
+    flex-direction: column;
+  }
+  
+  .create-job-form button[type="submit"] {
+    width: 100%;
+  }
+}

@@ -1,13 +1,13 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
@@ -409,7 +409,7 @@ class QueryPlannerServicePropertyTest {
     // ========== Property 21: ORDER BY Placement ==========
     
     @Property
-    @Label("Property 21a: ORDER BY only in combine, not in per-chunk")
+    @Label("Property 21a: ORDER BY appears in both per-chunk and combine")
     void orderByOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String column) throws Exception {
@@ -419,8 +419,8 @@ class QueryPlannerServicePropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // Per-chunk should have ORDER BY (workers pre-sort)
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -428,7 +428,7 @@ class QueryPlannerServicePropertyTest {
     }
     
     @Property
-    @Label("Property 21b: ORDER BY with aggregation only in combine")
+    @Label("Property 21b: ORDER BY with aggregation appears in both per-chunk and combine")
     void orderByWithAggregationOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String groupCol,
@@ -442,7 +442,7 @@ class QueryPlannerServicePropertyTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
     }
     

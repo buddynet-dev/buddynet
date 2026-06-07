@@ -17,7 +17,7 @@ public class TrayProperties {
      * Default: /icons/tray-icon.png
      */
     @NotBlank(message = "Icon path must not be blank")
-    private String iconPath = "/icons/tray-icon.png";
+    private String iconPath = "/icons/icon_green.png";
 
     /**
      * React frontend application URL. A not blank constraint is added. The default URL must always be provided.

@@ -4,10 +4,8 @@ import dorkbox.systemTray.SystemTray;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-
 @Configuration
 public class TrayConfiguration {
-
 
     /**
      * Obtains the system tray instance.
@@ -18,8 +16,14 @@ public class TrayConfiguration {
      */
     @Bean
     public SystemTray systemTray() {
+        // Force AppIndicator on Linux — required for KDE Plasma and other non-GNOME desktops.
+        // Dorkbox auto-detect often picks GtkStatusIcon which does not work on modern KDE.
+        if (System.getProperty("os.name", "").toLowerCase().contains("linux")) {
+            SystemTray.FORCE_TRAY_TYPE = SystemTray.TrayType.AppIndicator;
+        }
+
         SystemTray systray = SystemTray.get();
-        if(systray == null) {
+        if (systray == null) {
             throw new IllegalStateException("The application is not supported in this platform.");
         }
         return systray;

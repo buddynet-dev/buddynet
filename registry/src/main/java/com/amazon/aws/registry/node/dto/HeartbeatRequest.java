@@ -10,5 +10,6 @@ import java.util.UUID;
 public record HeartbeatRequest(
         @NotNull UUID nodeId,
         @NotBlank String ip,
-        @Min(1) @Max(65535) int port
+        @Min(1) @Max(65535) int port,
+        boolean hasJob
 ) {}

@@ -1,18 +1,18 @@
 package com.amazon.aws.tray_app.tray;
 
 import com.amazon.aws.tray_app.config.PortSelector;
-import com.amazon.aws.tray_app.config.TrayProperties;
-import dorkbox.systemTray.Checkbox;
+import com.amazon.aws.tray_app.worker.WorkerService;
+import com.amazon.aws.tray_app.worker.status.WorkerState;
+import com.amazon.aws.tray_app.worker.status.WorkerStatus;
 import dorkbox.systemTray.Menu;
+import dorkbox.systemTray.MenuItem;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
-import wiremock.org.apache.hc.core5.net.Ports;
 
 import java.io.InputStream;
 
@@ -26,26 +26,28 @@ class TrayManagerTest {
     @Mock private SystemTray systemTray;
     @Mock private Menu menu;
     @Mock private PortSelector portSelector;
+    @Mock private WorkerService workerService;
+    @Mock private TrayStateResolver stateResolver;
 
-    private TrayProperties trayProperties;
     private TrayManager trayManager;
 
     @BeforeEach
     void setUp() {
-        trayProperties = new TrayProperties();
-        trayManager = new TrayManager(context, trayProperties, systemTray, portSelector);
+        lenient().when(workerService.status()).thenReturn(workerStatus(true));
+        lenient().when(stateResolver.state()).thenReturn(TrayState.WORKER_ON);
+        lenient().when(stateResolver.progress()).thenReturn(0f);
+        lenient().when(stateResolver.statusText()).thenReturn("Active");
+        trayManager = new TrayManager(context, systemTray, portSelector, workerService, stateResolver);
     }
 
     // -------------------------------------------------------------------------
     // Constructor
     // -------------------------------------------------------------------------
 
-    // Although this should never happen with TrayConfiguration already handling this case,
-    // it is worth keeping since the app should never initialize if system tray is not supported.
     @Test
     void constructor_throwsIllegalStateException_whenSystemTrayIsNull() {
         assertThrows(IllegalStateException.class,
-                () -> new TrayManager(context, trayProperties, null, portSelector));
+                () -> new TrayManager(context, null, portSelector, workerService, stateResolver));
     }
 
     // -------------------------------------------------------------------------
@@ -90,7 +92,7 @@ class TrayManagerTest {
 
         trayManager.createTrayIcon();
 
-        verify(systemTray).setTooltip(any());
+        verify(systemTray).setTooltip("BuddyNet");
     }
 
     @Test
@@ -112,7 +114,48 @@ class TrayManagerTest {
     }
 
     // -------------------------------------------------------------------------
-    // buildMenu() — only the Exit handler has behavior worth testing right now
+    // Worker toggle
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onWorkerToggleClicked_disablesWorkerWhenCurrentlyEnabled() {
+        trayManager.workerMenuItem = mock(MenuItem.class);
+        when(workerService.status()).thenReturn(workerStatus(true));
+
+        trayManager.onWorkerToggleClicked();
+
+        verify(workerService).setWorkerEnabled(false);
+        verify(trayManager.workerMenuItem).setText("Resume Worker");
+    }
+
+    @Test
+    void onWorkerToggleClicked_enablesWorkerWhenCurrentlyDisabled() {
+        trayManager.workerMenuItem = mock(MenuItem.class);
+        when(workerService.status()).thenReturn(workerStatus(false));
+
+        trayManager.onWorkerToggleClicked();
+
+        verify(workerService).setWorkerEnabled(true);
+        verify(trayManager.workerMenuItem).setText("Pause Worker");
+    }
+
+    @Test
+    void syncMenuItems_updatesMenuWhenStatusChanges() {
+        trayManager.workerMenuItem = mock(MenuItem.class);
+        trayManager.statusMenuItem = mock(MenuItem.class);
+        trayManager.initialized = true;
+        when(stateResolver.state()).thenReturn(TrayState.WORKER_OFF);
+        when(stateResolver.statusText()).thenReturn("Idle");
+        when(workerService.status()).thenReturn(workerStatus(false));
+
+        trayManager.syncMenuItems();
+
+        verify(trayManager.statusMenuItem).setText("Idle");
+        verify(trayManager.workerMenuItem).setText("Resume Worker");
+    }
+
+    // -------------------------------------------------------------------------
+    // Exit / shutdown
     // -------------------------------------------------------------------------
 
     @Test
@@ -121,10 +164,6 @@ class TrayManagerTest {
 
         verify(systemTray).shutdown();
     }
-
-    // -------------------------------------------------------------------------
-    // shutdown()
-    // -------------------------------------------------------------------------
 
     @Test
     void shutdown_shutsDownSystemTray() {
@@ -140,40 +179,22 @@ class TrayManagerTest {
         verify(context, timeout(500)).close();
     }
 
-    @Test
-    void onCheckboxClicked_togglesCorrectlyAcrossMultipleClicks() {
-        trayManager.toggleCheckbox = mock(Checkbox.class);
-        trayManager.nodeEnabled = true;
-
-        trayManager.onCheckboxClicked();
-        trayManager.onCheckboxClicked();
-        trayManager.onCheckboxClicked();
-
-        InOrder inOrder = inOrder(trayManager.toggleCheckbox);
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: ON");
-        inOrder.verify(trayManager.toggleCheckbox).setText("Node: OFF");
-    }
+    // -------------------------------------------------------------------------
+    // Open Dashboard
+    // -------------------------------------------------------------------------
 
     @Test
-    void onSubmitJobClicked_firstCall_setsBrowserOpenedFlag() {
-        trayManager.browserOpened = false;
-
-        trayManager.onSubmitJobClicked();
-
-        assertTrue(trayManager.browserOpened);
-    }
-
-    @Test
-    void onSubmitJobClicked_subsequentCalls_browserOpenedOnlyOnce() {
+    void onOpenDashboardClicked_opensBrowserWithCorrectPort() {
+        when(portSelector.getAvailablePort()).thenReturn(8080);
         TrayManager spyManager = spy(trayManager);
-        spyManager.browserOpened = false;
+        doNothing().when(spyManager).openBrowser(anyString());
 
-        spyManager.onSubmitJobClicked();
-        spyManager.onSubmitJobClicked();
+        spyManager.onOpenDashboardClicked();
 
-        verify(spyManager, times(1)).openBrowser(anyString());
+        verify(spyManager).openBrowser("http://localhost:8080");
     }
 
-
+    private WorkerStatus workerStatus(boolean enabled) {
+        return new WorkerStatus(enabled, WorkerState.IDLE, null, null, null, null);
+    }
 }
