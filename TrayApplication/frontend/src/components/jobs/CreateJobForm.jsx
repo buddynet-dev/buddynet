@@ -13,9 +13,18 @@ import "../../css/jobs/CreateJobForm.css";
 /**
  * @param {{ onJobCreated: (jobId: string) => void }} props
  */
+const CHUNK_SIZE_PRESETS = [
+  { label: "4 MB", bytes: 4 * 1024 * 1024 },
+  { label: "16 MB", bytes: 16 * 1024 * 1024 },
+  { label: "64 MB (default)", bytes: 64 * 1024 * 1024 },
+  { label: "256 MB", bytes: 256 * 1024 * 1024 }
+];
+const DEFAULT_CHUNK_SIZE_BYTES = 64 * 1024 * 1024;
+
 export default function CreateJobForm({ onJobCreated }) {
   const [operations, setOperations] = useState([]);
   const [selectedOperationId, setSelectedOperationId] = useState(null);
+  const [chunkSizeBytes, setChunkSizeBytes] = useState(DEFAULT_CHUNK_SIZE_BYTES);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
@@ -90,7 +99,7 @@ export default function CreateJobForm({ onJobCreated }) {
 
     try {
       const pipeline = pipelineToSql(operations);
-      const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
+      const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline, chunkSizeBytes });
       
       // Display success message
       setSuccessMessage(`Job created successfully! Job ID: ${jobId}`);
@@ -142,6 +151,25 @@ export default function CreateJobForm({ onJobCreated }) {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="chunk-size-panel">
+          <label htmlFor="chunk-size-select" className="chunk-size-panel__label">
+            Chunk size
+          </label>
+          <select
+            id="chunk-size-select"
+            className="chunk-size-panel__select"
+            value={chunkSizeBytes}
+            onChange={(e) => setChunkSizeBytes(Number(e.target.value))}
+          >
+            {CHUNK_SIZE_PRESETS.map(({ label, bytes }) => (
+              <option key={bytes} value={bytes}>{label}</option>
+            ))}
+          </select>
+          <span className="chunk-size-panel__hint">
+            Smaller chunks start faster and pipeline better; larger chunks reduce per-task overhead.
+          </span>
         </div>
 
         <div className="pipeline-builder-layout">
