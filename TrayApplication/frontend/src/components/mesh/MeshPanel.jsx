@@ -4,7 +4,6 @@ import { useNodeStatus } from '../../hooks/useNodeStatus.js';
 import { useWorkerStatus } from '../../hooks/useWorkerStatus.js';
 import { useJobProgress } from '../../hooks/useJobProgress.js';
 import { getJobResultUrl } from '../../api/jobsApi.js';
-import { parseCsvLine } from '../../utils/parseCsvLine.js';
 import '../../css/mesh/MeshPanel.css';
 
 const RADIUS_PCT = 46;
@@ -129,59 +128,16 @@ function FlowLine({ angle, length, phase }) {
 }
 
 function ResultsPanel({ jobId, visible }) {
-  const [data, setData] = useState(null);
-  // Pure derivation — getJobResultUrl is a simple string interpolation
   const resultUrl = jobId ? getJobResultUrl(jobId) : null;
-
-  useEffect(() => {
-    if (!visible || !resultUrl) return;
-    let cancelled = false;
-    fetch(resultUrl)
-      .then(r => (r.ok ? r.text() : Promise.reject()))
-      .then(text => {
-        if (cancelled) return;
-        const lines = text.trim().split('\n').filter(Boolean);
-        if (!lines.length) { setData({ headers: [], rows: [] }); return; }
-        const headers = parseCsvLine(lines[0]);
-        const rows = lines.slice(1, 26).map(parseCsvLine);
-        setData({ headers, rows });
-      })
-      .catch(() => { if (!cancelled) setData({ headers: [], rows: [] }); });
-    return () => { cancelled = true; };
-  }, [visible, resultUrl]);
 
   return (
     <div className={`results-panel${visible ? ' results-panel--visible' : ''}`}>
-      <div className="results-panel__hd">
-        <span className="results-panel__title">query output</span>
-        {resultUrl && (
-          <a className="results-panel__dl" href={resultUrl} download>
-            ↓ download csv
-          </a>
-        )}
-      </div>
-      <div className="results-panel__body">
-        {!data ? (
-          <span className="results-panel__msg">loading…</span>
-        ) : data.headers.length === 0 ? (
-          <span className="results-panel__msg">no results</span>
-        ) : (
-          <div className="results-table-wrap">
-            <table className="results-table">
-              <thead>
-                <tr>{data.headers.map((h, i) => <th key={i}>{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row, ri) => (
-                  <tr key={ri}>
-                    {row.map((cell, ci) => <td key={ci}>{cell}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <span className="results-panel__msg">job complete — your results are ready</span>
+      {resultUrl && (
+        <a className="results-panel__dl" href={resultUrl} download>
+          ↓ download results csv
+        </a>
+      )}
     </div>
   );
 }
