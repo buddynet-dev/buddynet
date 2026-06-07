@@ -750,9 +750,9 @@ class QueryPlannerServiceTest {
 
         PlanningResult result = planner.plan(request);
 
-        // Per-chunk should have GROUP BY but drop the ORDER BY
+        // Per-chunk should have GROUP BY and ORDER BY
         assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
 
         // Combine should have both GROUP BY and ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
