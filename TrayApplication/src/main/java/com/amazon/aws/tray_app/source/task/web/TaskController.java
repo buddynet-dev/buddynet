@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,7 +39,9 @@ public class TaskController {
     }
 
     @GetMapping(value = "/claim-chunk", produces = "text/csv")
-    public ResponseEntity<StreamingResponseBody> claimAndDownloadChunk(@RequestParam UUID workerId) {
+    public ResponseEntity<StreamingResponseBody> claimAndDownloadChunk(
+            @RequestParam UUID workerId,
+            @RequestHeader(value = "Accept-Encoding", required = false) String acceptEncoding) {
         Optional<TaskAssignmentResponse> task = taskAssignmentService.assignNextRemoteTask(workerId);
         if (task.isEmpty()) {
             return ResponseEntity.noContent().build();
@@ -46,7 +49,7 @@ public class TaskController {
 
         UUID taskId = task.get().taskId();
         return taskAssignmentService.assignedTaskChunk(taskId, workerId)
-                .map(assignment -> chunkResponseFactory.ok(task.get(), workerId, assignment))
+                .map(assignment -> chunkResponseFactory.ok(task.get(), workerId, assignment, acceptEncoding))
                 .orElseGet(() -> {
                     log.warn("Claimed task {} for worker {} but chunk could not be resolved",
                             shortId(taskId), shortId(workerId));

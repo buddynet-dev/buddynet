@@ -17,6 +17,7 @@ public record WorkerTaskAssignment(
         long pollNanos,
         long downloadNanos,
         long downloadedBytes,
+        long wireBytes,
         long claimResponseNanos,
         long metadataDecodeNanos,
         long remoteTempCreateNanos,
@@ -27,6 +28,6 @@ public record WorkerTaskAssignment(
                                 String perChunkSql,
                                 CsvSchema schema,
                                 Path chunkFile) {
-        this(taskId, jobId, perChunkSql, schema, chunkFile, 0, 0, 0, 0, 0, 0, 0);
+        this(taskId, jobId, perChunkSql, schema, chunkFile, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }

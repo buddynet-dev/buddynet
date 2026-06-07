@@ -7,6 +7,7 @@ import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -14,16 +15,20 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.io.IOException;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Claims task assignments from source nodes and downloads their CSV chunks for local execution.
@@ -51,6 +56,7 @@ public class ClaimTaskService {
             long downloadStart = System.nanoTime();
             WorkerTaskAssignment taskAssignment = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/claim-chunk?workerId={workerId}", workerId)
+                    .header(HttpHeaders.ACCEPT_ENCODING, "gzip")
                     .exchange((request, response) -> {
                         long claimResponseNanos = System.nanoTime() - downloadStart;
                         if (response.getStatusCode().value() == 204) {
@@ -69,10 +75,12 @@ public class ClaimTaskService {
                         Path chunkFile = createChunkFile();
                         long remoteTempCreateNanos = System.nanoTime() - tempCreateStart;
 
-                        try (InputStream input = response.getBody();
+                        try (CountingInputStream encodedInput = new CountingInputStream(response.getBody());
+                             InputStream input = decodedChunkInput(response, encodedInput);
                              OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
                             long chunkCopyStart = System.nanoTime();
                             long downloadedBytes = copyDownloadedChunk(input, output);
+                            long wireBytes = encodedInput.bytesRead();
                             long remoteChunkCopyNanos = System.nanoTime() - chunkCopyStart;
                             long downloadNanos = System.nanoTime() - downloadStart;
                             return new WorkerTaskAssignment(
@@ -84,6 +92,7 @@ public class ClaimTaskService {
                                     0,
                                     downloadNanos,
                                     downloadedBytes,
+                                    wireBytes,
                                     claimResponseNanos,
                                     metadataDecodeNanos,
                                     remoteTempCreateNanos,
@@ -99,6 +108,30 @@ public class ClaimTaskService {
                     sourceUrl, shortId(workerId), e.getMessage());
             return Optional.empty();
         }
+    }
+
+    private InputStream decodedChunkInput(ClientHttpResponse response, InputStream encodedInput) throws IOException {
+        PushbackInputStream input = new PushbackInputStream(encodedInput, 2);
+        byte[] signature = input.readNBytes(2);
+        if (signature.length > 0) {
+            input.unread(signature);
+        }
+
+        String contentEncoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
+        if (isGzipContentEncoding(contentEncoding) || isGzipSignature(signature)) {
+            return new GZIPInputStream(input, DOWNLOAD_BUFFER_BYTES);
+        }
+        return input;
+    }
+
+    private boolean isGzipContentEncoding(String contentEncoding) {
+        return contentEncoding != null && contentEncoding.toLowerCase(Locale.ROOT).contains("gzip");
+    }
+
+    private boolean isGzipSignature(byte[] signature) {
+        return signature.length == 2
+                && (signature[0] & 0xff) == 0x1f
+                && (signature[1] & 0xff) == 0x8b;
     }
 
     private TaskAssignmentResponse decodeTaskAssignment(ClientHttpResponse response) {
@@ -164,6 +197,37 @@ public class ClaimTaskService {
 
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
+    }
+
+    private static final class CountingInputStream extends FilterInputStream {
+
+        private long bytesRead;
+
+        private CountingInputStream(InputStream input) {
+            super(input);
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value != -1) {
+                bytesRead++;
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int read = super.read(buffer, offset, length);
+            if (read > 0) {
+                bytesRead += read;
+            }
+            return read;
+        }
+
+        private long bytesRead() {
+            return bytesRead;
+        }
     }
 
 }

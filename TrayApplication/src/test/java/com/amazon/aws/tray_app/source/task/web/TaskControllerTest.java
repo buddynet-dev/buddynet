@@ -68,6 +68,36 @@ class TaskControllerTest {
     }
 
     @Test
+    void claimAndDownloadChunk_whenWorkerAcceptsGzip_returnsCompressedStream() throws Exception {
+        UUID workerId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        TaskAssignmentResponse response = new TaskAssignmentResponse(
+                taskId, jobId, "SELECT * FROM input_table", schema());
+        AssignedTaskChunk chunk = new AssignedTaskChunk(
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 8),
+                new ChunkBoundary(8, 16));
+
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
+
+        mockMvc.perform(get("/jobs/tasks/claim-chunk")
+                        .param("workerId", workerId.toString())
+                        .header("Accept-Encoding", "gzip"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Encoding", "gzip"))
+                .andExpect(header().string("Vary", "Accept-Encoding"))
+                .andExpect(header().doesNotExist("Content-Length"));
+
+        verify(csvChunkStreamWriter).write(
+                eq(chunk.sourceFile()),
+                eq(chunk.headerBoundary()),
+                eq(chunk.chunkBoundary()),
+                any());
+    }
+
+    @Test
     void claimAndDownloadChunk_whenNoTaskAvailable_returns204() throws Exception {
         UUID workerId = UUID.randomUUID();
 

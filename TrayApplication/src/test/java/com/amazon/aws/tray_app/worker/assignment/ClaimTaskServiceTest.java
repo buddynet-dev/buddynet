@@ -13,14 +13,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -68,6 +71,31 @@ class ClaimTaskServiceTest {
         assertThat(assignment.get().pollNanos()).isZero();
         assertThat(assignment.get().downloadNanos()).isGreaterThan(0);
         assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
+        assertThat(assignment.get().wireBytes()).isEqualTo(5);
+        Files.deleteIfExists(assignment.get().chunkFile());
+        source.verify(getRequestedFor(urlPathEqualTo("/jobs/tasks/claim-chunk"))
+                .withHeader("Accept-Encoding", equalTo("gzip")));
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenSourceReturnsGzip_decompressesChunkFile() throws Exception {
+        TaskAssignmentResponse task = taskAssignment();
+        byte[] gzippedChunk = gzip("id\n1\n");
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "text/csv")
+                        .withHeader("Content-Encoding", "gzip")
+                        .withHeaders(taskHeaders(task))
+                        .withBody(gzippedChunk)));
+
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+
+        assertThat(assignment).isPresent();
+        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
+        assertThat(assignment.get().wireBytes()).isEqualTo(gzippedChunk.length);
         Files.deleteIfExists(assignment.get().chunkFile());
     }
 
@@ -133,6 +161,14 @@ class ClaimTaskServiceTest {
                 .map(entry -> new com.github.tomakehurst.wiremock.http.HttpHeader(entry.getKey(), entry.getValue()))
                 .toList();
         return new com.github.tomakehurst.wiremock.http.HttpHeaders(wireMockHeaders);
+    }
+
+    private static byte[] gzip(String value) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(output)) {
+            gzip.write(value.getBytes());
+        }
+        return output.toByteArray();
     }
 
     private static CsvSchema schema() {
