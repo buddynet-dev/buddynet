@@ -247,6 +247,15 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     }
 
     private void recordRemoteTransferMetrics(WorkerTaskAssignment task, PhaseStats stats) {
+        log.info("[benchmark] remote transfer detail task={} claimResponse={}ms metadataDecode={}ms "
+                        + "tempCreate={}ms chunkCopy={}ms download={}ms bytes={}MB",
+                shortId(task.taskId()),
+                task.claimResponseNanos() / 1_000_000,
+                task.metadataDecodeNanos() / 1_000_000,
+                task.remoteTempCreateNanos() / 1_000_000,
+                task.remoteChunkCopyNanos() / 1_000_000,
+                task.downloadNanos() / 1_000_000,
+                task.downloadedBytes() / 1024 / 1024);
         metricsCollector.recordTaskPhase(task.taskId(), "poll", task.pollNanos(), false);
         metricsCollector.recordTaskPhase(task.taskId(), "claim-response", task.claimResponseNanos(), false);
         metricsCollector.recordTaskPhase(task.taskId(), "metadata-decode", task.metadataDecodeNanos(), false);
