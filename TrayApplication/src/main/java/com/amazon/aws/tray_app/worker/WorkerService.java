@@ -24,7 +24,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -50,6 +52,8 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     private final UUID workerId;
     private final ExecutorService remoteResultReporter = Executors.newSingleThreadExecutor(
             namedThreadFactory("remote-result-reporter"));
+    private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor(
+            namedThreadFactory("worker-prefetch"));
 
     private Thread workerThread;
 
@@ -87,6 +91,11 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         remoteResultReporter.shutdown();
         if (!remoteResultReporter.awaitTermination(5, TimeUnit.SECONDS)) {
             remoteResultReporter.shutdownNow();
+        }
+
+        prefetchExecutor.shutdownNow();
+        if (!prefetchExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+            log.warn("Prefetch executor did not terminate within 5s of shutdown");
         }
     }
 
@@ -191,29 +200,85 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     /**
      * Claims and executes tasks from source nodes until this node gets local work or the
      * advertised sources have no more work available.
+     *
+     * <p>Pipelined: while the current chunk executes, the next chunk's claim+download is
+     * already running on {@link #prefetchExecutor}. This overlaps network I/O (the
+     * dominant cost — see [benchmark] claim+download vs execute timings) with DuckDB
+     * execution so the worker is never idle waiting on the wire between chunks.</p>
      */
     private void pullAndExecuteWorkerTask(PhaseStats stats) {
-        while (!jobService.hasRunningJob()) {
-            String sourceUrl = sourcePollingQueue.poll();
-            if (sourceUrl == null) {
-                return;
+        CompletableFuture<PrefetchedChunk> prefetch = null;
+        try {
+            while (!jobService.hasRunningJob()) {
+                String sourceUrl;
+                WorkerTaskAssignment task;
+
+                if (prefetch != null) {
+                    PrefetchedChunk prefetched = prefetch.join();
+                    prefetch = null;
+                    if (prefetched.task().isEmpty()) {
+                        continue;
+                    }
+                    sourceUrl = prefetched.sourceUrl();
+                    task = prefetched.task().get();
+                } else {
+                    sourceUrl = sourcePollingQueue.poll();
+                    if (sourceUrl == null) {
+                        return;
+                    }
+                    if (!sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
+                        continue;
+                    }
+
+                    var claimed = claimTaskService.claimAndDownloadChunk(sourceUrl);
+                    if (claimed.isEmpty()) {
+                        continue;
+                    }
+                    task = claimed.get();
+                }
+
+                recordRemoteTransferMetrics(task, stats);
+
+                // Start downloading the next chunk now, concurrently with executing this one.
+                if (!jobService.hasRunningJob() && sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
+                    prefetch = startPrefetch(sourceUrl);
+                }
+
+                executeAndReport(sourceUrl, task, stats);
+
+                // The prefetch claim already tells us whether the source has more work for
+                // us, so an explicit requeue here would just trigger a redundant claim.
+                if (prefetch == null) {
+                    requeueSourceIfStillAvailable(sourceUrl);
+                }
             }
-
-            if (!sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
-                continue;
-            }
-
-            var task = claimTaskService.claimAndDownloadChunk(sourceUrl);
-
-            if (task.isEmpty()) {
-                continue;
-            }
-
-            recordRemoteTransferMetrics(task.get(), stats);
-
-            executeAndReport(sourceUrl, task.get(), stats);
-            requeueSourceIfStillAvailable(sourceUrl);
+        } finally {
+            // A pending prefetch has already claimed a chunk from the source — finishing it
+            // (rather than discarding it) avoids leaking the downloaded file and avoids
+            // stalling that chunk on the source's assignment timeout until it is requeued.
+            drainPendingPrefetch(prefetch, stats);
         }
+    }
+
+    private CompletableFuture<PrefetchedChunk> startPrefetch(String sourceUrl) {
+        return CompletableFuture.supplyAsync(
+                () -> new PrefetchedChunk(sourceUrl, claimTaskService.claimAndDownloadChunk(sourceUrl)),
+                prefetchExecutor);
+    }
+
+    private void drainPendingPrefetch(CompletableFuture<PrefetchedChunk> prefetch, PhaseStats stats) {
+        if (prefetch == null) {
+            return;
+        }
+
+        PrefetchedChunk prefetched = prefetch.join();
+        prefetched.task().ifPresent(task -> {
+            recordRemoteTransferMetrics(task, stats);
+            executeAndReport(prefetched.sourceUrl(), task, stats);
+        });
+    }
+
+    private record PrefetchedChunk(String sourceUrl, Optional<WorkerTaskAssignment> task) {
     }
 
     /**
