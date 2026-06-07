@@ -2,24 +2,33 @@
 
 .settings-gear {
   margin-left: auto;
-  background: none;
-  border: none;
-  padding: var(--space-xs);
-  cursor: pointer;
+  flex-shrink: 0;
+  width: 58px;
+  height: 58px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-muted);
-  transition: color var(--transition-micro);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--bevel-raised);
+  color: var(--titlebar-from);
+  cursor: pointer;
+  transition: background var(--transition-micro), box-shadow var(--transition-micro), color var(--transition-micro);
 }
 
 .settings-gear:hover {
   color: var(--color-accent);
 }
 
+.settings-gear--active {
+  box-shadow: var(--bevel-pressed);
+  color: var(--color-accent);
+}
+
 .settings-gear svg {
-  width: 18px;
-  height: 18px;
+  width: 44px;
+  height: 44px;
   animation: gear-spin 8s linear infinite;
   animation-play-state: paused;
 }
@@ -33,36 +42,37 @@
   to { transform: rotate(360deg); }
 }
 
-/* ── Backdrop ───────────────────────────────────────── */
+/* ── Click-away catcher (invisible — closes the popover on outside click) ── */
 
 .settings-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.25);
+  background: transparent;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--transition-state);
   z-index: 100;
 }
 
 .settings-backdrop--visible {
-  opacity: 1;
   pointer-events: auto;
 }
 
-/* ── Drawer ─────────────────────────────────────────── */
+/* ── Popover — drops down from the gear ─────────────── */
 
 .settings-drawer {
-  position: fixed;
-  top: 0;
+  position: absolute;
+  top: calc(100% + var(--space-sm));
   right: 0;
-  bottom: 0;
-  width: 340px;
-  max-width: 90vw;
+  width: 320px;
+  max-width: calc(100vw - 2 * var(--space-lg));
+  max-height: min(70vh, 560px);
   background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
-  transform: translateX(100%);
-  transition: transform var(--transition-layout);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--bevel-raised), 0 16px 44px rgba(17, 72, 143, 0.30);
+  transform-origin: top right;
+  transform: scale(0.95) translateY(-6px);
+  opacity: 0;
+  transition: transform 0.18s ease, opacity 0.18s ease;
   z-index: 101;
   display: flex;
   flex-direction: column;
@@ -70,7 +80,8 @@
 }
 
 .settings-drawer--open {
-  transform: translateX(0);
+  transform: scale(1) translateY(0);
+  opacity: 1;
 }
 
 .settings-drawer__header {

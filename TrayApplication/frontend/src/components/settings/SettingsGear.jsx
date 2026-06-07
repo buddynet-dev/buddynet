@@ -3,12 +3,13 @@ import '../../css/settings/SettingsPanel.css';
 /**
  * Animated gear icon for the header. Spins on hover.
  */
-export default function SettingsGear({ onClick }) {
+export default function SettingsGear({ onClick, active }) {
   return (
     <button
-      className="settings-gear"
+      className={`settings-gear${active ? ' settings-gear--active' : ''}`}
       onClick={onClick}
       aria-label="Open settings"
+      aria-expanded={active}
       title="Settings"
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

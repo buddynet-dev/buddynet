@@ -33,11 +33,10 @@ public class SettingsController {
     public SettingsController(
             RegistryProperties registryProperties,
             @Value("${node.ip:}") String nodeIp,
-            @Value("${server.port:8080}") int serverPort,
-            @Value("${local.server.port:#{null}}") Integer localServerPort) {
+            @Value("${node.port:8080}") int nodePort) {
         this.currentRegistryUrl = registryProperties.url();
         this.currentNodeIp = nodeIp;
-        this.currentServerPort = localServerPort != null ? localServerPort : serverPort;
+        this.currentServerPort = nodePort;
     }
 
     /**
@@ -110,7 +109,7 @@ public class SettingsController {
                 }
             }
             if (request.serverPort() > 0) {
-                props.put("server.port", String.valueOf(request.serverPort()));
+                props.put("node.port", String.valueOf(request.serverPort()));
             }
 
             // Write back

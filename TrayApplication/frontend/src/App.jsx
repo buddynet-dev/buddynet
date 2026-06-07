@@ -52,10 +52,9 @@ export default function App() {
         <span className="app-header__name">BUDDYNET</span>
         <span className="app-header__sep">//</span>
         <span className="app-header__subtitle">distributed csv processor</span>
-        <SettingsGear onClick={() => setSettingsOpen(true)} />
+        <SettingsGear onClick={() => setSettingsOpen((v) => !v)} active={settingsOpen} />
+        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </header>
-
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       <div className="dashboard-stack">
         <main className="dashboard-main">
