@@ -25,7 +25,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Coordinates worker-side task claiming, execution, and result reporting.
@@ -44,6 +48,8 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     private final JobService jobService;
     private final TaskMetricsCollector metricsCollector;
     private final UUID workerId;
+    private final ExecutorService remoteResultReporter = Executors.newSingleThreadExecutor(
+            namedThreadFactory("remote-result-reporter"));
 
     private Thread workerThread;
 
@@ -73,12 +79,15 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
 
     @Override
     public void destroy() throws InterruptedException {
-        if (workerThread == null) {
-            return;
+        if (workerThread != null) {
+            workerThread.interrupt();
+            workerThread.join(5000);
         }
 
-        workerThread.interrupt();
-        workerThread.join(5000);
+        remoteResultReporter.shutdown();
+        if (!remoteResultReporter.awaitTermination(5, TimeUnit.SECONDS)) {
+            remoteResultReporter.shutdownNow();
+        }
     }
 
     @EventListener
@@ -256,24 +265,36 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, false);
             stats.recordPhase("execute", executeNanos);
 
-            long t1 = System.nanoTime();
+            long enqueueStart = System.nanoTime();
+            remoteResultReporter.execute(() -> reportRemoteResult(sourceUrl, task, result));
+            long enqueueNanos = System.nanoTime() - enqueueStart;
+
+            metricsCollector.recordTaskPhase(task.taskId(), "report-enqueue", enqueueNanos, false);
+            stats.recordPhase("report-enqueue", enqueueNanos);
+            stats.recordTask(false);
+        } finally {
+            workerStatusTracker.finishTask();
+        }
+    }
+
+    private void reportRemoteResult(String sourceUrl, WorkerTaskAssignment task, QueryResult result) {
+        try {
+            long reportStart = System.nanoTime();
             boolean accepted = claimTaskService.reportTaskCompleted(sourceUrl, task, result);
-            long reportNanos = System.nanoTime() - t1;
+            long reportNanos = System.nanoTime() - reportStart;
 
             metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
-            stats.recordPhase("report", reportNanos);
-            stats.recordTask(false);
 
             if (accepted) {
                 workerStatusTracker.markTaskCompleted(task.taskId());
-                log.info("Worker task {} finished and source node accepted the result", shortId(task.taskId()));
+                log.info("Worker task {} report accepted by source node in {}ms",
+                        shortId(task.taskId()), reportNanos / 1_000_000);
             } else {
-                log.warn("Worker task {} finished locally but source node did not accept the result",
-                        shortId(task.taskId()));
+                log.warn("Worker task {} finished locally but source node did not accept the result after {}ms",
+                        shortId(task.taskId()), reportNanos / 1_000_000);
             }
         } finally {
             taskExecutionService.cleanupRemoteTaskFile(task);
-            workerStatusTracker.finishTask();
         }
     }
 
@@ -309,6 +330,14 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
 
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
+    }
+
+    private static ThreadFactory namedThreadFactory(String threadName) {
+        return runnable -> {
+            Thread thread = new Thread(runnable, threadName);
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 
 }

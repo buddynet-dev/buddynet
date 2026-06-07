@@ -16,6 +16,7 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.status.WorkerState;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import com.amazon.aws.tray_app.worker.status.WorkerStatus;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +69,11 @@ class WorkerServiceTest {
         clearInvocations(claimTaskService);
     }
 
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        workerService.destroy();
+    }
+
     @Test
     void drainAvailableWork_claimsExecutesAndCompletesLocalTask() {
         LocalTaskAssignment task = localTaskAssignment();
@@ -115,7 +121,7 @@ class WorkerServiceTest {
     }
 
     @Test
-    void drainAvailableWork_drainsSameActiveJobSourceUntilNoTaskIsAvailable() {
+    void drainAvailableWork_drainsSameActiveJobSourceUntilNoTaskIsAvailable() throws InterruptedException {
         WorkerTaskAssignment firstTask = workerTaskAssignment();
         WorkerTaskAssignment secondTask = workerTaskAssignment();
         QueryResult result = queryResult();
@@ -128,6 +134,7 @@ class WorkerServiceTest {
         when(claimTaskService.reportTaskCompleted(sourceUrl, secondTask, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
+        workerService.destroy();
 
         verify(claimTaskService, times(3)).claimAndDownloadTask(sourceUrl);
         verify(taskExecutionService).executeRemote(eq(firstTask), any());
@@ -138,7 +145,7 @@ class WorkerServiceTest {
     }
 
     @Test
-    void drainAvailableWork_whenRemoteCompletionIsRejected_doesNotMarkTaskCompleted() {
+    void drainAvailableWork_whenRemoteCompletionIsRejected_doesNotMarkTaskCompleted() throws InterruptedException {
         WorkerTaskAssignment task = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
@@ -147,6 +154,7 @@ class WorkerServiceTest {
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
         workerService.drainAvailableWork();
+        workerService.destroy();
 
         verify(taskExecutionService).executeRemote(eq(task), any());
         verify(claimTaskService).reportTaskCompleted(sourceUrl, task, result);
