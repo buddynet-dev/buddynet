@@ -91,11 +91,19 @@ body {
 /* ── Left panel state transitions ────────────────────── */
 
 .builder-wrap {
-  transition: opacity 0.4s ease;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
 }
 
-.builder-wrap--dim {
-  opacity: 0.35;
+.builder-wrap > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.builder-wrap--collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
   pointer-events: none;
 }
 

@@ -118,7 +118,10 @@ test("calls onJobCreated and shows a success message after the request completes
   await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
   expect(await screen.findByText(/job dispatched — id: job-abc/i)).toBeTruthy();
-  expect(onJobCreated).toHaveBeenCalledWith("job-abc");
+  expect(onJobCreated).toHaveBeenCalledWith(
+    "job-abc",
+    expect.objectContaining({ fileName: "data.csv", steps: "count(*)", startedAt: expect.any(Number) })
+  );
 
   // A successful dispatch resets the form (clears the selected file and
   // pipeline), so the dispatch button goes back to its "no file selected"

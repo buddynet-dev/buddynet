@@ -6,52 +6,8 @@ import MinConfig from './config/MinConfig.jsx';
 import MaxConfig from './config/MaxConfig.jsx';
 import AverageConfig from './config/AverageConfig.jsx';
 import OrderByConfig from './config/OrderByConfig.jsx';
-import { isSupportedOperator, operatorLabel } from '../../../utils/pipelineToSql.js';
+import { OPERATION_TYPES, configSummary, isConfigured } from '../../../utils/pipelineDescription.js';
 import '../../../css/jobs/pipeline/StepBuilder.css';
-
-const OPERATION_TYPES = [
-  { type: 'select', label: 'select' },
-  { type: 'filter', label: 'filter' },
-  { type: 'count', label: 'count' },
-  { type: 'min', label: 'min' },
-  { type: 'max', label: 'max' },
-  { type: 'average', label: 'average' },
-  { type: 'orderBy', label: 'order by' },
-];
-
-function configSummary(op) {
-  const { type, config } = op;
-  if (!config) return '';
-  switch (type) {
-    case 'select': return config.columns?.length ? config.columns.join(', ') : '';
-    case 'filter':
-      return config.column && config.operator && config.value !== undefined
-        ? `${config.column} ${operatorLabel(config.operator)} ${config.value}`
-        : '';
-    case 'count': return config.column ? `count(${config.column})` : 'count(*)';
-    case 'min': return config.column ? `min(${config.column})` : '';
-    case 'max': return config.column ? `max(${config.column})` : '';
-    case 'average': return config.column ? `avg(${config.column})` : '';
-    case 'orderBy':
-      return config.column && config.direction ? `${config.column} ${config.direction}` : '';
-    default: return '';
-  }
-}
-
-function isConfigured(op) {
-  const { type, config } = op;
-  if (!config) return false;
-  switch (type) {
-    case 'select': return config.columns && config.columns.length > 0;
-    case 'filter':
-      return config.column && isSupportedOperator(config.operator) &&
-        config.value !== undefined && config.value !== null && config.value !== '';
-    case 'count': return true;
-    case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
-    case 'orderBy': return !!(config.column && config.column.trim() !== '') && !!config.direction;
-    default: return false;
-  }
-}
 
 function ConfigPanel({ operation, onUpdateConfig, columnOptions }) {
   const props = { config: operation.config, onChange: onUpdateConfig, columnOptions };

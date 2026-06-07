@@ -5,6 +5,7 @@ import CreateJobForm from "./components/jobs/CreateJobForm.jsx";
 import MeshPanel from "./components/mesh/MeshPanel.jsx";
 import SettingsGear from "./components/settings/SettingsGear.jsx";
 import SettingsPanel from "./components/settings/SettingsPanel.jsx";
+import { tabIcon, tabTitle } from "./utils/tabStatus.js";
 
 const ACTIVE_JOB_ID_KEY = "tray-app.activeJobId";
 const ACTIVE_JOB_STATE_KEY = "tray-app.activeJobState";
@@ -19,6 +20,8 @@ export default function App() {
     return localStorage.getItem(ACTIVE_JOB_STATE_KEY) === 'done' ? 'done' : 'running';
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [jobSummary, setJobSummary] = useState(null);
+  const [progressPct, setProgressPct] = useState(null);
 
   useEffect(() => {
     if (jobId) {
@@ -30,23 +33,40 @@ export default function App() {
     }
   }, [jobId, appState]);
 
-  const handleJobCreated = useCallback((id) => {
+  useEffect(() => {
+    document.title = tabTitle(appState, progressPct);
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = tabIcon(appState);
+  }, [appState, progressPct]);
+
+  const handleJobCreated = useCallback((id, summary) => {
     setJobId(id);
     setAppState('running');
+    setJobSummary(summary);
+    setProgressPct(null);
   }, []);
 
   const handleJobComplete = useCallback(() => {
     setAppState('done');
+    setProgressPct(null);
   }, []);
 
   const handleJobNotFound = useCallback(() => {
     setJobId(null);
     setAppState('idle');
+    setJobSummary(null);
+    setProgressPct(null);
   }, []);
 
   const handleRunAnother = useCallback(() => {
     setJobId(null);
     setAppState('idle');
+    setJobSummary(null);
+    setProgressPct(null);
+  }, []);
+
+  const handleProgress = useCallback((pct) => {
+    setProgressPct(pct);
   }, []);
 
   return (
@@ -62,7 +82,7 @@ export default function App() {
 
       <div className="dashboard-stack">
         <main className="dashboard-main">
-          <div className={`builder-wrap${appState !== 'idle' ? ' builder-wrap--dim' : ''}`}>
+          <div className={`builder-wrap${appState !== 'idle' ? ' builder-wrap--collapsed' : ''}`}>
             <CreateJobForm onJobCreated={handleJobCreated} />
           </div>
           <div className={`run-another${appState === 'done' ? ' run-another--visible' : ''}`}>
@@ -75,8 +95,10 @@ export default function App() {
         <MeshPanel
           appState={appState}
           jobId={jobId}
+          jobSummary={jobSummary}
           onComplete={handleJobComplete}
           onNotFound={handleJobNotFound}
+          onProgress={handleProgress}
         />
       </div>
     </div>

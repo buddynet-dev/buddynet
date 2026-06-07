@@ -4,6 +4,7 @@ import { useNodeStatus } from '../../hooks/useNodeStatus.js';
 import { useWorkerStatus } from '../../hooks/useWorkerStatus.js';
 import { useJobProgress } from '../../hooks/useJobProgress.js';
 import { getJobResultUrl } from '../../api/jobsApi.js';
+import { formatDate } from '../../utils/formatDate.js';
 import '../../css/mesh/MeshPanel.css';
 
 const RADIUS_PCT = 46;
@@ -127,6 +128,18 @@ function FlowLine({ angle, length, phase }) {
   );
 }
 
+function JobSummaryCard({ summary, visible }) {
+  if (!summary) return null;
+
+  return (
+    <div className={`job-summary${visible ? ' job-summary--visible' : ''}`}>
+      <span className="job-summary__file">{summary.fileName}</span>
+      {summary.steps && <span className="job-summary__steps">{summary.steps}</span>}
+      <span className="job-summary__time">started {formatDate(summary.startedAt)}</span>
+    </div>
+  );
+}
+
 function ResultsPanel({ jobId, visible }) {
   const resultUrl = jobId ? getJobResultUrl(jobId) : null;
 
@@ -144,7 +157,7 @@ function ResultsPanel({ jobId, visible }) {
 
 // ── MeshPanel ─────────────────────────────────────────────────────────────────
 
-export default function MeshPanel({ appState, jobId, onComplete, onNotFound }) {
+export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onNotFound, onProgress }) {
   const { nodes } = useActiveNodes();
   const { status: localStatus } = useNodeStatus();
   const { status: workerStatus } = useWorkerStatus();
@@ -164,6 +177,10 @@ export default function MeshPanel({ appState, jobId, onComplete, onNotFound }) {
   const totalTasks = progress?.totalTasks ?? 0;
   const completedTasks = progress?.completed ?? 0;
   const pct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+  useEffect(() => {
+    onProgress?.(appState === 'running' && totalTasks > 0 ? pct : null);
+  }, [appState, totalTasks, pct, onProgress]);
 
   useEffect(() => {
     if (appState !== 'running' || pct <= 2 || pct >= 100 || !startRef.current) {
@@ -208,6 +225,9 @@ export default function MeshPanel({ appState, jobId, onComplete, onNotFound }) {
 
   return (
     <aside className={`mesh-panel mesh-panel--${meshPhase}`}>
+
+      {/* ── Job summary placard ── */}
+      <JobSummaryCard summary={jobSummary} visible={myJobRunning || myJobDone} />
 
       {/* ── Node visualization ── */}
       <div className="mesh-body">

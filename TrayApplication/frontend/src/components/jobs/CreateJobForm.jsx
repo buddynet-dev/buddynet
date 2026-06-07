@@ -4,6 +4,7 @@ import { createJob } from "../../api/jobsApi.js";
 import { useLocalFileSelection } from "../../hooks/useLocalFileSelection.js";
 import { validatePipeline } from "../../utils/pipelineSerializer.js";
 import { pipelineToSql } from "../../utils/pipelineToSql.js";
+import { describePipeline } from "../../utils/pipelineDescription.js";
 import "../../css/jobs/CreateJobForm.css";
 
 export default function CreateJobForm({ onJobCreated }) {
@@ -79,10 +80,11 @@ export default function CreateJobForm({ onJobCreated }) {
       const pipeline = pipelineToSql(operations);
       const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
       setSuccessMessage(`job dispatched — id: ${jobId}`);
+      const summary = { fileName: selectedLocalFile.fileName, steps: describePipeline(operations), startedAt: Date.now() };
       setOperations([]);
       setSelectedOperationId(null);
       clearSelectedFile();
-      onJobCreated(jobId);
+      onJobCreated(jobId, summary);
     } catch (err) {
       setError(err instanceof TypeError ? "network error — check your connection" : err.message);
       setSuccessMessage(null);

@@ -135,7 +135,51 @@
 
 .mesh-panel--running,
 .mesh-panel--done {
-  min-height: 480px;
+  min-height: 600px;
+}
+
+/* ── Job summary placard — floats over the top-left corner ── */
+
+.job-summary {
+  position: absolute;
+  top: var(--space-md);
+  left: var(--space-md);
+  max-width: min(380px, calc(100% - 2 * var(--space-md)));
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(6px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--bevel-raised);
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 3;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.job-summary--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.job-summary__file {
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+}
+
+.job-summary__steps {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.job-summary__time {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
 /* ── Node body ──────────────────────────────────────────── */
@@ -186,7 +230,7 @@
 
 .mesh-panel--running .mesh-wheel,
 .mesh-panel--done .mesh-wheel {
-  width: min(100%, 440px);
+  width: min(100%, 560px);
 }
 
 /* ── Grid — calm row of nodes when there's no source to ring ───── */
@@ -273,6 +317,12 @@
   align-items: center;
   gap: 6px;
   width: 104px;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor,
+.mesh-panel--done .monitor {
+  width: 124px;
 }
 
 .monitor__screen {
@@ -282,6 +332,13 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-md);
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor__screen,
+.mesh-panel--done .monitor__screen {
+  width: 92px;
+  height: 92px;
 }
 
 .monitor__screen--pulse {
@@ -298,6 +355,13 @@
   height: 62px;
   object-fit: contain;
   display: block;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor__icon,
+.mesh-panel--done .monitor__icon {
+  width: 76px;
+  height: 76px;
 }
 
 .monitor__id {
