@@ -3,7 +3,6 @@ package com.amazon.aws.tray_app.source.benchmark;
 import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -12,6 +11,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -44,13 +44,26 @@ public class BaselineBenchmarkService {
             stmt.execute("CREATE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                     + path + "', HEADER=true, AUTO_DETECT=false, columns=" + columnsMap(schema) + ")");
             try (ResultSet rs = stmt.executeQuery(perChunkSql)) {
-                QueryResult.from(rs); // consume fully so DuckDB does the work
+                consumeFully(rs);
             }
         } catch (SQLException e) {
             log.warn("[benchmark] baseline query failed: {}", e.getMessage());
             return -1;
         }
         return (System.nanoTime() - t0) / 1_000_000;
+    }
+
+    private void consumeFully(ResultSet rs) throws SQLException {
+        ResultSetMetaData metadata = rs.getMetaData();
+        int columnCount = metadata.getColumnCount();
+        long rows = 0;
+        while (rs.next()) {
+            for (int i = 1; i <= columnCount; i++) {
+                rs.getObject(i);
+            }
+            rows++;
+        }
+        log.info("[benchmark] baseline consumed {} row(s)", rows);
     }
 
     private String columnsMap(CsvSchema schema) {
