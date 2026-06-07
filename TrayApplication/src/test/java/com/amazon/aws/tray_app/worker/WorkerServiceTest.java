@@ -126,7 +126,7 @@ class WorkerServiceTest {
         WorkerTaskAssignment secondTask = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadTask(sourceUrl))
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl))
                 .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
         when(taskExecutionService.executeRemote(eq(firstTask), any())).thenReturn(result);
         when(taskExecutionService.executeRemote(eq(secondTask), any())).thenReturn(result);
@@ -136,7 +136,7 @@ class WorkerServiceTest {
         workerService.drainAvailableWork();
         workerService.destroy();
 
-        verify(claimTaskService, times(3)).claimAndDownloadTask(sourceUrl);
+        verify(claimTaskService, times(3)).claimAndDownloadChunk(sourceUrl);
         verify(taskExecutionService).executeRemote(eq(firstTask), any());
         verify(taskExecutionService).executeRemote(eq(secondTask), any());
         verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
@@ -149,7 +149,7 @@ class WorkerServiceTest {
         WorkerTaskAssignment task = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadTask(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
         when(taskExecutionService.executeRemote(eq(task), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
@@ -174,7 +174,7 @@ class WorkerServiceTest {
         workerService.drainAvailableWork();
 
         verify(taskAssignmentService, atLeastOnce()).assignNextLocalTask(workerId);
-        verify(claimTaskService, never()).claimAndDownloadTask(sourceUrl);
+        verify(claimTaskService, never()).claimAndDownloadChunk(sourceUrl);
     }
 
     @Test

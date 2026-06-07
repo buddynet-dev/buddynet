@@ -203,7 +203,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                 continue;
             }
 
-            var task = claimTaskService.claimAndDownloadTask(sourceUrl);
+            var task = claimTaskService.claimAndDownloadChunk(sourceUrl);
 
             if (task.isEmpty()) {
                 continue;

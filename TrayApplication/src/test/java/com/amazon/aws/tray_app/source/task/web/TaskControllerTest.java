@@ -1,8 +1,10 @@
 package com.amazon.aws.tray_app.source.task.web;
 
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.io.CsvChunkStreamWriter;
 import org.junit.jupiter.api.Test;
@@ -11,15 +13,17 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 import java.util.Optional;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class TaskControllerTest {
@@ -27,36 +31,49 @@ class TaskControllerTest {
     private final TaskAssignmentService taskAssignmentService = mock(TaskAssignmentService.class);
     private final CsvChunkStreamWriter csvChunkStreamWriter = mock(CsvChunkStreamWriter.class);
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new TaskController(taskAssignmentService, csvChunkStreamWriter))
+            .standaloneSetup(new TaskController(
+                    taskAssignmentService,
+                    new ClaimedTaskChunkResponseFactory(csvChunkStreamWriter)))
             .build();
 
     @Test
-    void pollTask_whenTaskAvailable_returnsAssignment() throws Exception {
+    void claimAndDownloadChunk_whenTaskAvailable_streamsChunkWithAssignmentMetadata() throws Exception {
         UUID workerId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         TaskAssignmentResponse response = new TaskAssignmentResponse(
                 taskId, jobId, "SELECT * FROM input_table", schema());
+        AssignedTaskChunk chunk = new AssignedTaskChunk(
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 8),
+                new ChunkBoundary(8, 16));
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
 
-        mockMvc.perform(get("/jobs/tasks/poll")
+        mockMvc.perform(get("/jobs/tasks/claim-chunk")
                         .param("workerId", workerId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.taskId").value(taskId.toString()))
-                .andExpect(jsonPath("$.jobId").value(jobId.toString()))
-                .andExpect(jsonPath("$.perChunkSql").value("SELECT * FROM input_table"))
-                .andExpect(jsonPath("$.schema.columns[0].name").value("id"))
-                .andExpect(jsonPath("$.schema.columns[0].type").value("BIGINT"));
+                .andExpect(header().string(ClaimedTaskChunkHeaders.TASK_ID, taskId.toString()))
+                .andExpect(header().string(ClaimedTaskChunkHeaders.JOB_ID, jobId.toString()))
+                .andExpect(header().exists(ClaimedTaskChunkHeaders.PER_CHUNK_SQL))
+                .andExpect(header().exists(ClaimedTaskChunkHeaders.SCHEMA))
+                .andExpect(header().longValue("Content-Length", 16));
+
+        verify(csvChunkStreamWriter).write(
+                eq(chunk.sourceFile()),
+                eq(chunk.headerBoundary()),
+                eq(chunk.chunkBoundary()),
+                any());
     }
 
     @Test
-    void pollTask_whenNoTaskAvailable_returns204() throws Exception {
+    void claimAndDownloadChunk_whenNoTaskAvailable_returns204() throws Exception {
         UUID workerId = UUID.randomUUID();
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/jobs/tasks/poll")
+        mockMvc.perform(get("/jobs/tasks/claim-chunk")
                         .param("workerId", workerId.toString()))
                 .andExpect(status().isNoContent());
     }

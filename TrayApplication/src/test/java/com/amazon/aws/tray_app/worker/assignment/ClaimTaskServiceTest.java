@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.worker.assignment;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.web.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -10,6 +11,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 
 import java.nio.file.Files;
 import java.util.Optional;
@@ -48,38 +50,33 @@ class ClaimTaskServiceTest {
     }
 
     @Test
-    void claimAndDownloadTask_whenSourceReturnsTask_returnsTaskAssignment() throws Exception {
+    void claimAndDownloadChunk_whenSourceReturnsTask_returnsTaskAssignment() throws Exception {
         TaskAssignmentResponse task = taskAssignment();
-        source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
-                .withQueryParam("workerId", equalTo(workerId.toString()))
-                .willReturn(aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody(taskJson(task))));
-        source.stubFor(get(urlPathMatching("/jobs/tasks/" + task.taskId() + "/chunk"))
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
                 .withQueryParam("workerId", equalTo(workerId.toString()))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "text/csv")
+                        .withHeaders(taskHeaders(task))
                         .withBody("id\n1\n")));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadTask(source.baseUrl());
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
 
         assertThat(assignment).isPresent();
         assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        assertThat(assignment.get().pollNanos()).isGreaterThan(0);
+        assertThat(assignment.get().pollNanos()).isZero();
         assertThat(assignment.get().downloadNanos()).isGreaterThan(0);
         assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
         Files.deleteIfExists(assignment.get().chunkFile());
     }
 
     @Test
-    void claimAndDownloadTask_whenSourceHasNoTask_returnsEmpty() {
-        source.stubFor(get(urlPathEqualTo("/jobs/tasks/poll"))
+    void claimAndDownloadChunk_whenSourceHasNoTask_returnsEmpty() {
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
                 .willReturn(aResponse().withStatus(204)));
 
-        assertThat(claimTaskService.claimAndDownloadTask(source.baseUrl())).isEmpty();
+        assertThat(claimTaskService.claimAndDownloadChunk(source.baseUrl())).isEmpty();
     }
 
     @Test
@@ -130,22 +127,12 @@ class ClaimTaskServiceTest {
                 List.of(List.of(30)));
     }
 
-    private static String taskJson(TaskAssignmentResponse task) {
-        return """
-                {
-                  "taskId": "%s",
-                  "jobId": "%s",
-                  "perChunkSql": "%s",
-                  "schema": {
-                    "columns": [
-                      {"name": "id", "type": "BIGINT"}
-                    ]
-                  }
-                }
-                """.formatted(
-                task.taskId(),
-                task.jobId(),
-                task.perChunkSql());
+    private static com.github.tomakehurst.wiremock.http.HttpHeaders taskHeaders(TaskAssignmentResponse task) {
+        HttpHeaders sourceHeaders = ClaimedTaskChunkHeaders.from(task);
+        List<com.github.tomakehurst.wiremock.http.HttpHeader> wireMockHeaders = sourceHeaders.headerSet().stream()
+                .map(entry -> new com.github.tomakehurst.wiremock.http.HttpHeader(entry.getKey(), entry.getValue()))
+                .toList();
+        return new com.github.tomakehurst.wiremock.http.HttpHeaders(wireMockHeaders);
     }
 
     private static CsvSchema schema() {
