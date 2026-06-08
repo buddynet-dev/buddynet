@@ -6,9 +6,12 @@ import org.slf4j.LoggerFactory;
 import java.io.InputStream;
 
 
-public class IconResourceLoader {
+public final class IconResourceLoader {
 
     private static final Logger logger = LoggerFactory.getLogger(IconResourceLoader.class);
+
+    private IconResourceLoader() {
+    }
 
     /**
      * Loads an icon from the classpath resource path.

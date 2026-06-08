@@ -106,6 +106,20 @@ class TaskAssignmentServiceTest {
     }
 
     @Test
+    void releaseTask_requeuesAssignedTaskForAnotherWorker() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        assertThat(taskAssignmentService.releaseTask(task.taskId(), workerId)).isTrue();
+
+        assertThat(task.status()).isEqualTo(TaskStatus.PENDING);
+        TaskAssignmentResponse reassigned = taskAssignmentService.assignNextRemoteTask(UUID.randomUUID()).orElseThrow();
+        assertThat(reassigned.taskId()).isNotEqualTo(task.taskId());
+        TaskAssignmentResponse retried = taskAssignmentService.assignNextRemoteTask(UUID.randomUUID()).orElseThrow();
+        assertThat(retried.taskId()).isEqualTo(task.taskId());
+    }
+
+    @Test
     void requeueTasksAssignedBefore_requeuesExpiredAssignedTasks() {
         Task task = assignTask(UUID.randomUUID());
 

@@ -17,6 +17,7 @@ public class Task {
     private volatile TaskStatus status;
     private volatile UUID assignedWorkerId;
     private volatile Instant assignedAt;
+    private volatile boolean assignedLocally;
 
     public Task(UUID taskId, ChunkBoundary chunkBoundary, String perChunkSql) {
         this.taskId = taskId;
@@ -25,6 +26,7 @@ public class Task {
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
+        this.assignedLocally = false;
     }
 
     public UUID taskId() { return taskId; }
@@ -33,17 +35,24 @@ public class Task {
     public TaskStatus status() { return status; }
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
+    public boolean assignedLocally() { return assignedLocally; }
 
     public void markAssigned(UUID workerId, Instant assignedAt) {
+        markAssigned(workerId, assignedAt, false);
+    }
+
+    public void markAssigned(UUID workerId, Instant assignedAt, boolean local) {
         this.status = TaskStatus.ASSIGNED;
         this.assignedWorkerId = workerId;
         this.assignedAt = assignedAt;
+        this.assignedLocally = local;
     }
 
     public void markPending() {
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
+        this.assignedLocally = false;
     }
 
     public void markCompleted() {

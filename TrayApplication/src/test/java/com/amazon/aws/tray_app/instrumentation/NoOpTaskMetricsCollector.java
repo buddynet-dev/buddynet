@@ -15,11 +15,6 @@ public class NoOpTaskMetricsCollector implements TaskMetricsCollector {
     }
 
     @Override
-    public void recordTaskBytes(UUID taskId, String phase, long bytes, boolean isLocal) {
-        // no-op
-    }
-
-    @Override
     public void recordDrainComplete(PhaseStats stats) {
         // no-op
     }

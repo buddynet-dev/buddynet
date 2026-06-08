@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -61,12 +62,12 @@ public class TaskAssignmentService {
     }
 
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
-        return reserveNextTask(workerId)
+        return reserveNextTask(workerId, true)
                 .map(assignedTask -> toLocalAssignment(assignedTask.job(), assignedTask.task()));
     }
 
     public synchronized Optional<TaskAssignmentResponse> assignNextRemoteTask(UUID workerId) {
-        return reserveNextTask(workerId)
+        return reserveNextTask(workerId, false)
                 .map(assignedTask -> toRemoteAssignment(assignedTask.job(), assignedTask.task()));
     }
 
@@ -120,6 +121,21 @@ public class TaskAssignmentService {
                 .orElse(false);
     }
 
+    /**
+     * Returns a claimed task to the pending queue when a remote worker yields it
+     * before execution.
+     */
+    public synchronized boolean releaseTask(UUID taskId, UUID workerId) {
+        Optional<Task> releasedTask = releaseAssignedTask(taskId, workerId);
+        if (releasedTask.isEmpty()) {
+            return false;
+        }
+
+        taskQueue.requeueReleasedTask(releasedTask.get());
+        eventPublisher.publishEvent(new LocalWorkAvailableEvent());
+        return true;
+    }
+
     @Scheduled(fixedDelayString = "${source.task.assignment.retry-delay-ms}")
     public void resetTimedOutTasks() {
         int requeuedTasks = requeueTasksAssignedBefore(Instant.now().minus(taskTimeout));
@@ -136,14 +152,14 @@ public class TaskAssignmentService {
         return requeuedTasks.size();
     }
 
-    private Optional<AssignedTask> reserveNextTask(UUID workerId) {
+    private Optional<AssignedTask> reserveNextTask(UUID workerId, boolean local) {
         if (taskQueue.activeJob()
                 .map(job -> job.status() != JobStatus.RUNNING)
                 .orElse(false)) {
             return Optional.empty();
         }
 
-        return taskQueue.reserveNextTask(workerId, Instant.now());
+        return taskQueue.reserveNextTask(workerId, Instant.now(), local);
     }
 
     private LocalTaskAssignment toLocalAssignment(Job job, Task task) {
@@ -216,8 +232,20 @@ public class TaskAssignmentService {
         if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
             log.warn("Marking job {} failed because {}: {}",
                     shortId(jobId), reason, e.getMessage());
-            activeJob.get().markFailed();
+            failActiveJob(reason + ": " + e.getMessage());
         }
+    }
+
+    private void failActiveJob(String reason) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty() || activeJob.get().status() != JobStatus.RUNNING) {
+            return;
+        }
+
+        Job job = activeJob.get();
+        job.markFailed();
+        log.warn("Job {} marked failed: {}", shortId(job.jobId()), reason);
+        eventPublisher.publishEvent(new JobFailedEvent(job.jobId()));
     }
 
     private String shortId(UUID id) {

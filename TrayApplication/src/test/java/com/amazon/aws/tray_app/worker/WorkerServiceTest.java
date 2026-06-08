@@ -29,7 +29,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -191,6 +195,99 @@ class WorkerServiceTest {
 
         verify(claimTaskService, times(2)).claimAndDownloadChunk(sourceUrl);
         verify(taskExecutionService).executeRemote(eq(task), any());
+    }
+
+    @Test
+    void drainAvailableWork_releasesClaimWhenLocalJobAppearsDuringDownload() {
+        WorkerTaskAssignment task = workerTaskAssignment();
+        AtomicBoolean localJobRunning = new AtomicBoolean();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(jobService.hasRunningJob()).thenAnswer(invocation -> localJobRunning.get());
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+            localJobRunning.set(true);
+            return Optional.of(task);
+        });
+        when(claimTaskService.releaseTask(sourceUrl, task)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(claimTaskService).releaseTask(sourceUrl, task);
+        verify(taskExecutionService).discardRemote(task);
+        verify(taskExecutionService, never()).executeRemote(eq(task), any());
+    }
+
+    @Test
+    void drainAvailableWork_releasesPrefetchedTaskWhenLocalJobAppears() throws Exception {
+        WorkerTaskAssignment currentTask = workerTaskAssignment();
+        WorkerTaskAssignment prefetchedTask = workerTaskAssignment();
+        QueryResult result = queryResult();
+        AtomicBoolean localJobRunning = new AtomicBoolean();
+        CountDownLatch prefetchStarted = new CountDownLatch(1);
+        AtomicInteger claimCount = new AtomicInteger();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(jobService.hasRunningJob()).thenAnswer(invocation -> localJobRunning.get());
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+            if (claimCount.incrementAndGet() == 1) {
+                return Optional.of(currentTask);
+            }
+            prefetchStarted.countDown();
+            return Optional.of(prefetchedTask);
+        });
+        when(taskExecutionService.executeRemote(eq(currentTask), any())).thenAnswer(invocation -> {
+            assertThat(prefetchStarted.await(2, TimeUnit.SECONDS)).isTrue();
+            localJobRunning.set(true);
+            return result;
+        });
+        when(claimTaskService.reportTaskCompleted(sourceUrl, currentTask, result)).thenReturn(true);
+        when(claimTaskService.releaseTask(sourceUrl, prefetchedTask)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(taskExecutionService).executeRemote(eq(currentTask), any());
+        verify(taskExecutionService, never()).executeRemote(eq(prefetchedTask), any());
+        verify(claimTaskService).releaseTask(sourceUrl, prefetchedTask);
+        verify(taskExecutionService).discardRemote(prefetchedTask);
+    }
+
+    @Test
+    void drainAvailableWork_appliesBackpressureWhenReportQueueIsFull() throws Exception {
+        WorkerTaskAssignment firstTask = workerTaskAssignment();
+        WorkerTaskAssignment secondTask = workerTaskAssignment();
+        WorkerTaskAssignment thirdTask = workerTaskAssignment();
+        QueryResult result = queryResult();
+        CountDownLatch releaseReports = new CountDownLatch(1);
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl))
+                .thenReturn(
+                        Optional.of(firstTask),
+                        Optional.of(secondTask),
+                        Optional.of(thirdTask),
+                        Optional.empty());
+        when(taskExecutionService.executeRemote(any(), any())).thenReturn(result);
+        when(claimTaskService.reportTaskCompleted(eq(sourceUrl), any(), eq(result)))
+                .thenAnswer(invocation -> {
+                    releaseReports.await(2, TimeUnit.SECONDS);
+                    return true;
+                });
+
+        ExecutorService drainExecutor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> drain = drainExecutor.submit(workerService::drainAvailableWork);
+
+            await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                    verify(claimTaskService, times(2))
+                            .reportTaskCompleted(eq(sourceUrl), any(), eq(result)));
+            assertThat(drain.isDone()).isFalse();
+
+            releaseReports.countDown();
+            drain.get(2, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                    verify(claimTaskService, times(3))
+                            .reportTaskCompleted(eq(sourceUrl), any(), eq(result)));
+        } finally {
+            releaseReports.countDown();
+            drainExecutor.shutdownNow();
+        }
     }
 
     @Test

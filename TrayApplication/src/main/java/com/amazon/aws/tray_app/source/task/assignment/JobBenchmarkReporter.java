@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.task.model.Task;
 
 import org.springframework.stereotype.Service;
 
@@ -78,9 +79,12 @@ public class JobBenchmarkReporter {
         String query = job.combineSql().length() > 80
                 ? job.combineSql().substring(0, 80) + "..."
                 : job.combineSql();
+        int localTasks = (int) job.tasks().stream()
+                .filter(Task::assignedLocally)
+                .count();
         return new BenchmarkConditions(
                 job.filePath(), fileSizeBytes, job.chunkSizeBytes(),
-                job.tasks().size(), 0, 0, query);
+                job.tasks().size(), localTasks, job.tasks().size() - localTasks, query);
     }
 }
 

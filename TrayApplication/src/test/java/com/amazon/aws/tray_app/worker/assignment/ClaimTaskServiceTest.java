@@ -149,6 +149,20 @@ class ClaimTaskServiceTest {
         assertThat(claimTaskService.reportTaskCompleted(source.baseUrl(), task, queryResult())).isFalse();
     }
 
+    @Test
+    void releaseTask_sendsWorkerIdToSource() {
+        WorkerTaskAssignment task = workerTaskAssignment();
+        source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/release"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse().withStatus(200)));
+
+        boolean released = claimTaskService.releaseTask(source.baseUrl(), task);
+
+        assertThat(released).isTrue();
+        source.verify(postRequestedFor(urlPathMatching("/jobs/tasks/" + task.taskId() + "/release"))
+                .withQueryParam("workerId", equalTo(workerId.toString())));
+    }
+
     private static TaskAssignmentResponse taskAssignment() {
         return new TaskAssignmentResponse(
                 UUID.randomUUID(),

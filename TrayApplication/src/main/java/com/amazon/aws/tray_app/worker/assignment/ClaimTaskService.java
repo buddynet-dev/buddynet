@@ -114,6 +114,21 @@ public class ClaimTaskService {
         }
     }
 
+    public boolean releaseTask(String sourceUrl, WorkerTaskAssignment task) {
+        try {
+            restClient.post()
+                    .uri(sourceUrl + "/jobs/tasks/{taskId}/release?workerId={workerId}",
+                            task.taskId(), workerId)
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            log.warn("Failed to release task {} to {}: {}",
+                    shortId(task.taskId()), sourceUrl, e.getMessage());
+            return false;
+        }
+    }
+
     private void copyDownloadedChunk(InputStream input, OutputStream output) throws IOException {
         byte[] buffer = new byte[DOWNLOAD_BUFFER_BYTES];
         int read;

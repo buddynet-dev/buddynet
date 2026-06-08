@@ -38,21 +38,25 @@ public class TaskExecutionService {
                     true,
                     stats);
         } finally {
-            chunkFileManager.deferLocalCleanup(chunkFile);
+            chunkFileManager.deferLocalCleanup(task.jobId(), chunkFile);
         }
     }
 
     public QueryResult executeRemote(WorkerTaskAssignment task, PhaseStats stats) {
-        return duckDbTaskExecutor.execute(
-                task.taskId(),
-                task.chunkFile(),
-                task.schema(),
-                task.perChunkSql(),
-                false,
-                stats);
+        try {
+            return duckDbTaskExecutor.execute(
+                    task.taskId(),
+                    task.chunkFile(),
+                    task.schema(),
+                    task.perChunkSql(),
+                    false,
+                    stats);
+        } finally {
+            chunkFileManager.cleanupRemoteTaskFile(task);
+        }
     }
 
-    public void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
+    public void discardRemote(WorkerTaskAssignment task) {
         chunkFileManager.cleanupRemoteTaskFile(task);
     }
 }

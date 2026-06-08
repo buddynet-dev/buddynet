@@ -171,6 +171,28 @@ class TaskControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void releaseTask_whenTaskExists_returns200() throws Exception {
+        UUID taskId = UUID.randomUUID();
+        UUID workerId = UUID.randomUUID();
+        when(taskAssignmentService.releaseTask(taskId, workerId)).thenReturn(true);
+
+        mockMvc.perform(post("/jobs/tasks/{taskId}/release", taskId)
+                        .param("workerId", workerId.toString()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void releaseTask_whenTaskMissing_returns404() throws Exception {
+        UUID taskId = UUID.randomUUID();
+        UUID workerId = UUID.randomUUID();
+        when(taskAssignmentService.releaseTask(taskId, workerId)).thenReturn(false);
+
+        mockMvc.perform(post("/jobs/tasks/{taskId}/release", taskId)
+                        .param("workerId", workerId.toString()))
+                .andExpect(status().isNotFound());
+    }
+
     private static String completionJson() {
         return """
                 {

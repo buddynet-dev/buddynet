@@ -6,7 +6,6 @@ import com.amazon.aws.tray_app.source.task.model.Task;
 
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,7 +39,7 @@ public class Job {
         this.schema = schema;
         this.combineSql = combineSql;
         this.status = status;
-        this.tasks = Collections.unmodifiableList(tasks);
+        this.tasks = List.copyOf(tasks);
         this.chunkSizeBytes = chunkSizeBytes;
         this.startedAt = Instant.now();
     }

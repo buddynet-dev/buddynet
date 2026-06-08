@@ -69,6 +69,17 @@ public class TaskController {
         return ResponseEntity.ok().build();
     }
 
+    @PostMapping("/{taskId}/release")
+    public ResponseEntity<Void> releaseTask(@PathVariable UUID taskId,
+                                           @RequestParam UUID workerId) {
+        if (!taskAssignmentService.releaseTask(taskId, workerId)) {
+            log.warn("Release rejected for task {} from worker {}", shortId(taskId), shortId(workerId));
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok().build();
+    }
+
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
     }

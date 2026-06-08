@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 class TaskExecutionServiceTest {
@@ -62,9 +63,24 @@ class TaskExecutionServiceTest {
 
         assertThat(result.columns()).containsExactly("total_sales");
         assertThat(result.rows()).hasSize(1);
-        assertThat(csv).exists();
 
-        taskExecutionService.cleanupRemoteTaskFile(task);
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(csv).doesNotExist());
+    }
+
+    @Test
+    void executeRemote_whenDuckDbFails_deletesChunkFile() throws Exception {
+        Path csv = tempDir.resolve("data.csv");
+        Files.writeString(csv, "name,sales\nA,10\n");
+        WorkerTaskAssignment task = new WorkerTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "SELECT missing_column FROM input_table",
+                schema(),
+                csv);
+
+        assertThatThrownBy(() -> taskExecutionService.executeRemote(task, null))
+                .isInstanceOf(IllegalStateException.class);
 
         await().atMost(Duration.ofSeconds(2))
                 .untilAsserted(() -> assertThat(csv).doesNotExist());
@@ -89,6 +105,20 @@ class TaskExecutionServiceTest {
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
         assertThat(((Number) result.rows().get(0).get(0)).longValue()).isEqualTo(10L);
+    }
+
+    @Test
+    void onJobFailed_cleansDeferredLocalFilesForThatJob() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        Path chunkFile = Files.writeString(tempDir.resolve("failed-job-chunk.csv"), "name,sales\nA,10\n");
+
+        chunkFileManager.deferLocalCleanup(jobId, chunkFile);
+        assertThat(chunkFileManager.deferredLocalFileCount(jobId)).isEqualTo(1);
+
+        chunkFileManager.onJobFailed(new com.amazon.aws.tray_app.source.job.JobFailedEvent(jobId));
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(chunkFile).doesNotExist());
     }
 
     private static CsvSchema schema() {

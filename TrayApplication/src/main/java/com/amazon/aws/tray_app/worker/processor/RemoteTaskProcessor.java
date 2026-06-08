@@ -16,9 +16,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 
@@ -40,8 +42,14 @@ public class RemoteTaskProcessor implements DisposableBean {
     private final JobService jobService;
     private final WorkerStatusTracker workerStatusTracker;
     private final TaskMetricsCollector metricsCollector;
-    private final ExecutorService resultReporter = Executors.newSingleThreadExecutor(
-            namedThreadFactory("remote-result-reporter"));
+    private final ExecutorService resultReporter = new ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1),
+            namedThreadFactory("remote-result-reporter"),
+            new ThreadPoolExecutor.CallerRunsPolicy());
     private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor(
             namedThreadFactory("worker-prefetch"));
 
@@ -92,6 +100,11 @@ public class RemoteTaskProcessor implements DisposableBean {
                     task = claimed.get();
                 }
 
+                if (shouldYieldRemoteTask(sourceUrl, sourcePollingQueue)) {
+                    releaseRemoteTask(sourceUrl, task);
+                    return;
+                }
+
                 if (!jobService.hasRunningJob()
                         && sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
                     prefetch = startPrefetch(sourceUrl);
@@ -104,7 +117,7 @@ public class RemoteTaskProcessor implements DisposableBean {
                 }
             }
         } finally {
-            finishClaimedPrefetch(prefetch, sourceUrl, stats);
+            finishClaimedPrefetch(prefetch, sourceUrl, sourcePollingQueue, stats);
         }
     }
 
@@ -120,12 +133,39 @@ public class RemoteTaskProcessor implements DisposableBean {
      */
     private void finishClaimedPrefetch(CompletableFuture<Optional<WorkerTaskAssignment>> prefetch,
                                        String sourceUrl,
+                                       SourcePollingQueue sourcePollingQueue,
                                        PhaseStats stats) {
         if (prefetch == null) {
             return;
         }
 
-        prefetch.join().ifPresent(task -> executeAndReport(sourceUrl, task, stats));
+        prefetch.join().ifPresent(task -> {
+            if (shouldYieldRemoteTask(sourceUrl, sourcePollingQueue)) {
+                releaseRemoteTask(sourceUrl, task);
+                return;
+            }
+            executeAndReport(sourceUrl, task, stats);
+        });
+    }
+
+    private boolean shouldYieldRemoteTask(String sourceUrl,
+                                          SourcePollingQueue sourcePollingQueue) {
+        return jobService.hasRunningJob()
+                || !workerStatusTracker.isEnabled()
+                || Thread.currentThread().isInterrupted()
+                || !sourcePollingQueue.isAdvertisedSource(sourceUrl);
+    }
+
+    private void releaseRemoteTask(String sourceUrl, WorkerTaskAssignment task) {
+        boolean released = claimTaskService.releaseTask(sourceUrl, task);
+        if (released) {
+            log.info("Released remote task {} because higher-priority work became available",
+                    shortId(task.taskId()));
+        } else {
+            log.warn("Could not release remote task {}; source timeout will recover the assignment",
+                    shortId(task.taskId()));
+        }
+        taskExecutionService.discardRemote(task);
     }
 
     private void requeueSourceIfStillAvailable(SourcePollingQueue sourcePollingQueue,
@@ -162,23 +202,19 @@ public class RemoteTaskProcessor implements DisposableBean {
     private void reportResult(String sourceUrl,
                               WorkerTaskAssignment task,
                               QueryResult result) {
-        try {
-            long reportStart = System.nanoTime();
-            boolean accepted = claimTaskService.reportTaskCompleted(sourceUrl, task, result);
-            long reportNanos = System.nanoTime() - reportStart;
+        long reportStart = System.nanoTime();
+        boolean accepted = claimTaskService.reportTaskCompleted(sourceUrl, task, result);
+        long reportNanos = System.nanoTime() - reportStart;
 
-            metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
+        metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
 
-            if (accepted) {
-                workerStatusTracker.markTaskCompleted(task.taskId());
-                log.info("Worker task {} report accepted by source node in {}ms",
-                        shortId(task.taskId()), reportNanos / 1_000_000);
-            } else {
-                log.warn("Worker task {} finished locally but source node did not accept the result after {}ms",
-                        shortId(task.taskId()), reportNanos / 1_000_000);
-            }
-        } finally {
-            taskExecutionService.cleanupRemoteTaskFile(task);
+        if (accepted) {
+            workerStatusTracker.markTaskCompleted(task.taskId());
+            log.info("Worker task {} report accepted by source node in {}ms",
+                    shortId(task.taskId()), reportNanos / 1_000_000);
+        } else {
+            log.warn("Worker task {} finished locally but source node did not accept the result after {}ms",
+                    shortId(task.taskId()), reportNanos / 1_000_000);
         }
     }
 

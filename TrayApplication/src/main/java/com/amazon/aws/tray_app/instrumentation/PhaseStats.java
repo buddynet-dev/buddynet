@@ -1,7 +1,6 @@
 package com.amazon.aws.tray_app.instrumentation;
 
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.LongSummaryStatistics;
 import java.util.Map;
 
@@ -12,7 +11,6 @@ import java.util.Map;
 public class PhaseStats {
 
     private final Map<String, LongSummaryStatistics> phases = new LinkedHashMap<>();
-    private final Map<String, LongSummaryStatistics> phaseBytes = new LinkedHashMap<>();
     private final long startedNanos = System.nanoTime();
     private int localCount;
     private int remoteCount;
@@ -25,11 +23,6 @@ public class PhaseStats {
     public void recordPhase(String phase, long nanos) {
         phases.computeIfAbsent(phase, k -> new LongSummaryStatistics())
               .accept(nanos / 1_000_000);
-    }
-
-    public void recordBytes(String phase, long bytes) {
-        phaseBytes.computeIfAbsent(phase, k -> new LongSummaryStatistics())
-                .accept(bytes);
     }
 
     public boolean hasData() {
@@ -67,14 +60,6 @@ public class PhaseStats {
               .append(" max=").append(s.getMax()).append("ms")
               .append(" total=").append(s.getSum()).append("ms");
 
-            LongSummaryStatistics bytes = phaseBytes.get(phase);
-            if (bytes != null && bytes.getCount() > 0) {
-                sb.append(" bytes=").append(bytes.getSum() / 1024 / 1024).append("MB");
-                if (s.getSum() > 0) {
-                    double mbps = (bytes.getSum() / (1024.0 * 1024.0)) / (s.getSum() / 1000.0);
-                    sb.append(" throughput=").append(String.format(Locale.ROOT, "%.1fMB/s", mbps));
-                }
-            }
         });
     }
 

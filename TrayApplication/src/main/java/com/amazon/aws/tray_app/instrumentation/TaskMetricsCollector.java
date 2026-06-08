@@ -15,8 +15,6 @@ public interface TaskMetricsCollector {
 
     void recordTaskPhase(UUID taskId, String phase, long nanos, boolean isLocal);
 
-    void recordTaskBytes(UUID taskId, String phase, long bytes, boolean isLocal);
-
     void recordDrainComplete(PhaseStats stats);
 
     void recordSourceResultComplete(PhaseStats stats);

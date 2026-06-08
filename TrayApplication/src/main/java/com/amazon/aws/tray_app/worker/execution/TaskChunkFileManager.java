@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.worker.execution;
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
+import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.amazon.aws.tray_app.utils.io.CsvChunkWriteStats;
@@ -19,19 +20,25 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 
 /**
  * Materializes local CSV ranges and owns the lifecycle of worker task files.
  *
  * <p>Local files are retained until job completion so cleanup does not inflate
- * the measured job wall time. Remote files are deleted after their result has
- * been reported to the source node.</p>
+ * the measured job wall time. Remote files are deleted after task execution
+ * finishes.</p>
  */
 @Component
 public class TaskChunkFileManager implements DisposableBean {
@@ -40,7 +47,9 @@ public class TaskChunkFileManager implements DisposableBean {
 
     private final TaskMetricsCollector metricsCollector;
     private final CsvChunkStreamWriter csvChunkStreamWriter;
-    private final Queue<Path> deferredLocalFiles = new ConcurrentLinkedQueue<>();
+    private final Object localCleanupLock = new Object();
+    private final Map<UUID, Queue<Path>> deferredLocalFilesByJob = new HashMap<>();
+    private final Set<UUID> terminalLocalJobs = new HashSet<>();
     private final ExecutorService cleanupExecutor = Executors.newSingleThreadExecutor(
             namedThreadFactory("task-file-cleanup"));
 
@@ -83,36 +92,83 @@ public class TaskChunkFileManager implements DisposableBean {
         }
     }
 
-    void deferLocalCleanup(Path chunkFile) {
-        deferredLocalFiles.add(chunkFile);
+    void deferLocalCleanup(UUID jobId, Path chunkFile) {
+        if (chunkFile == null) {
+            return;
+        }
+
+        boolean cleanupNow;
+        synchronized (localCleanupLock) {
+            cleanupNow = terminalLocalJobs.contains(jobId);
+            if (!cleanupNow) {
+                deferredLocalFilesByJob.computeIfAbsent(jobId, ignored -> new ArrayDeque<>())
+                        .add(chunkFile);
+            }
+        }
+
+        if (cleanupNow) {
+            cleanupAsync(() -> deleteTempFile(chunkFile));
+        }
     }
 
-    void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
-        cleanupExecutor.execute(() -> {
+    public void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
+        cleanupAsync(() -> {
             long started = System.nanoTime();
             deleteTempFile(task.chunkFile());
-            log.info("Deleted remote task chunk file for task {} after report in {}ms",
+            log.info("Deleted remote task chunk file for task {} in {}ms",
                     shortId(task.taskId()), (System.nanoTime() - started) / 1_000_000);
         });
     }
 
     @EventListener
     public void onJobCompleted(JobCompletedEvent event) {
-        cleanupExecutor.execute(this::cleanupDeferredLocalFiles);
+        scheduleLocalCleanup(event.jobId());
     }
 
-    private void cleanupDeferredLocalFiles() {
+    @EventListener
+    public void onJobFailed(JobFailedEvent event) {
+        scheduleLocalCleanup(event.jobId());
+    }
+
+    int deferredLocalFileCount(UUID jobId) {
+        synchronized (localCleanupLock) {
+            Queue<Path> files = deferredLocalFilesByJob.get(jobId);
+            return files == null ? 0 : files.size();
+        }
+    }
+
+    private void scheduleLocalCleanup(UUID jobId) {
+        Queue<Path> files;
+        synchronized (localCleanupLock) {
+            terminalLocalJobs.add(jobId);
+            files = deferredLocalFilesByJob.remove(jobId);
+        }
+
+        if (files != null && !files.isEmpty()) {
+            cleanupAsync(() -> cleanupDeferredLocalFiles(jobId, files));
+        }
+    }
+
+    private void cleanupDeferredLocalFiles(UUID jobId, Queue<Path> files) {
         Path file;
         int deleted = 0;
         long started = System.nanoTime();
-        while ((file = deferredLocalFiles.poll()) != null) {
+        while ((file = files.poll()) != null) {
             deleteTempFile(file);
             deleted++;
         }
 
         if (deleted > 0) {
-            log.info("Deleted {} deferred local task chunk file(s) after job completion in {}ms",
-                    deleted, (System.nanoTime() - started) / 1_000_000);
+            log.info("Deleted {} deferred local task chunk file(s) for job {} in {}ms",
+                    deleted, shortId(jobId), (System.nanoTime() - started) / 1_000_000);
+        }
+    }
+
+    private void cleanupAsync(Runnable cleanup) {
+        try {
+            cleanupExecutor.execute(cleanup);
+        } catch (RejectedExecutionException e) {
+            cleanup.run();
         }
     }
 
@@ -156,6 +212,11 @@ public class TaskChunkFileManager implements DisposableBean {
         if (!cleanupExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
             cleanupExecutor.shutdownNow();
         }
-        cleanupDeferredLocalFiles();
+        Map<UUID, Queue<Path>> remainingFiles;
+        synchronized (localCleanupLock) {
+            remainingFiles = new HashMap<>(deferredLocalFilesByJob);
+            deferredLocalFilesByJob.clear();
+        }
+        remainingFiles.forEach(this::cleanupDeferredLocalFiles);
     }
 }
