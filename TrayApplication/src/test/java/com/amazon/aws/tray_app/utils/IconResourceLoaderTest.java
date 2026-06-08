@@ -18,7 +18,7 @@ class IconResourceLoaderTest {
     @NullAndEmptySource
     @ValueSource(strings = {" ", "  "})
     void loadIcon_returnsStubIcon_whenPathIsNullOrBlank(String path) {
-        byte[] expected = readBytes("/icons/tray-icon.png");
+        byte[] expected = readBytes("/icons/icon_green.png");
 
         byte[] actual = readBytes(IconResourceLoader.loadIcon(path));
 
@@ -27,7 +27,7 @@ class IconResourceLoaderTest {
 
     @Test
     void loadIcon_returnsStubIcon_whenResourceDoesNotExistAtPath() {
-        byte[] expected = readBytes("/icons/tray-icon.png");
+        byte[] expected = readBytes("/icons/icon_green.png");
 
         byte[] actual = readBytes(IconResourceLoader.loadIcon("/nonexistent/path.png"));
 
@@ -41,7 +41,7 @@ class IconResourceLoaderTest {
     void loadIcon_returnsCorrectIcon_givenValidResourcePath() {
         byte[] actual = readBytes(IconResourceLoader.loadIcon("/icons/test-icon.png"));
 
-        assertFalse(Arrays.equals(readBytes("/icons/tray-icon.png"), actual));
+        assertFalse(Arrays.equals(readBytes("/icons/icon_green.png"), actual));
     }
 
     private byte[] readBytes(String path) {

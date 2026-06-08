@@ -14,7 +14,7 @@ public class IconResourceLoader {
      * Loads an icon from the classpath resource path.
      * Falls back to a stub icon if the resource is not found or cannot be loaded.
      *
-     * @param path the classpath resource path (e.g., "/icons/tray-icon.png")
+     * @param path the classpath resource path (e.g., "/icons/icon_green.png")
      * @return the loaded Image, or a stub icon if loading fails
      */
     public static InputStream loadIcon(String path) {
@@ -40,10 +40,10 @@ public class IconResourceLoader {
      * @return the input stream of the stub icon.
      */
     private static InputStream getStubIcon() {
-        InputStream is = IconResourceLoader.class.getResourceAsStream("/icons/tray-icon.png");
+        InputStream is = IconResourceLoader.class.getResourceAsStream("/icons/icon_green.png");
 
         if (is == null) {
-            throw new IllegalStateException("The hardcoded stub icon '/icons/tray-icon.png'" +
+            throw new IllegalStateException("The hardcoded stub icon '/icons/icon_green.png'" +
                     " is missing from the classpath. FIX");
         }
 
