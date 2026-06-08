@@ -7,6 +7,7 @@ import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.io.CsvChunkStreamWriter;
+import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;

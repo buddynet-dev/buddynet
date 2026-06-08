@@ -1,9 +1,9 @@
 package com.amazon.aws.tray_app.source.task.io;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.utils.io.FileRangeCopier;
 import org.springframework.stereotype.Service;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -35,35 +35,22 @@ public class CsvChunkStreamWriter {
         try {
             try (FileChannel channel = FileChannel.open(sourceFile, StandardOpenOption.READ)) {
                 WritableByteChannel outputChannel = Channels.newChannel(output);
-                copyRange(channel, outputChannel, headerBoundary);
-                copyRange(channel, outputChannel, chunkBoundary);
+                ByteBuffer buffer = ByteBuffer.allocateDirect(STREAM_BUFFER_BYTES);
+                FileRangeCopier.copyRange(
+                        channel,
+                        outputChannel,
+                        headerBoundary.startByte(),
+                        headerBoundary.endByte(),
+                        buffer);
+                FileRangeCopier.copyRange(
+                        channel,
+                        outputChannel,
+                        chunkBoundary.startByte(),
+                        chunkBoundary.endByte(),
+                        buffer);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to stream CSV chunk", e);
-        }
-    }
-
-    private void copyRange(FileChannel channel,
-                           WritableByteChannel output,
-                           ChunkBoundary boundary) throws IOException {
-        ByteBuffer buffer = ByteBuffer.allocateDirect(STREAM_BUFFER_BYTES);
-        channel.position(boundary.startByte());
-        long remaining = boundary.endByte() - boundary.startByte();
-
-        while (remaining > 0) {
-            buffer.clear();
-            buffer.limit((int) Math.min(buffer.capacity(), remaining));
-
-            int read = channel.read(buffer);
-            if (read == -1) {
-                throw new EOFException("Source CSV ended before chunk boundary could be read");
-            }
-
-            buffer.flip();
-            while (buffer.hasRemaining()) {
-                output.write(buffer);
-            }
-            remaining -= read;
         }
     }
 }

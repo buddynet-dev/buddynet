@@ -5,17 +5,16 @@ import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
-import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.utils.io.FileRangeCopier;
 import org.springframework.beans.factory.DisposableBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -101,11 +100,21 @@ public class TaskExecutionService implements DisposableBean {
                 ByteBuffer buffer = ByteBuffer.allocateDirect(CHUNK_COPY_BUFFER_BYTES);
 
                 long headerStart = System.nanoTime();
-                copyRange(source, output, task.headerBoundary(), buffer);
+                FileRangeCopier.copyRange(
+                        source,
+                        output,
+                        task.headerBoundary().startByte(),
+                        task.headerBoundary().endByte(),
+                        buffer);
                 recordPhase(task.taskId(), stats, "local-header-copy", System.nanoTime() - headerStart, true);
 
                 long payloadStart = System.nanoTime();
-                copyRange(source, output, task.chunkBoundary(), buffer);
+                FileRangeCopier.copyRange(
+                        source,
+                        output,
+                        task.chunkBoundary().startByte(),
+                        task.chunkBoundary().endByte(),
+                        buffer);
                 recordPhase(task.taskId(), stats, "local-payload-copy", System.nanoTime() - payloadStart, true);
             }
 
@@ -174,30 +183,6 @@ public class TaskExecutionService implements DisposableBean {
         if (deleted > 0) {
             log.info("Deleted {} deferred local task chunk file(s) after job completion in {}ms",
                     deleted, (System.nanoTime() - started) / 1_000_000);
-        }
-    }
-
-    private void copyRange(FileChannel source,
-                           FileChannel output,
-                           ChunkBoundary boundary,
-                           ByteBuffer buffer) throws IOException {
-        source.position(boundary.startByte());
-        long remaining = boundary.endByte() - boundary.startByte();
-
-        while (remaining > 0) {
-            buffer.clear();
-            buffer.limit((int) Math.min(buffer.capacity(), remaining));
-
-            int read = source.read(buffer);
-            if (read == -1) {
-                throw new EOFException("Source CSV ended before chunk boundary could be read");
-            }
-
-            buffer.flip();
-            while (buffer.hasRemaining()) {
-                output.write(buffer);
-            }
-            remaining -= read;
         }
     }
 

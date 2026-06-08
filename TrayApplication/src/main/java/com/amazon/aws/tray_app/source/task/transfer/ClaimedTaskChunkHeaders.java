@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.task.web;
+package com.amazon.aws.tray_app.source.task.transfer;
 
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;

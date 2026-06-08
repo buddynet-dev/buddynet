@@ -3,9 +3,9 @@ package com.amazon.aws.tray_app.worker.assignment;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.task.web.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import net.jpountz.lz4.LZ4FrameOutputStream;
@@ -45,7 +45,11 @@ class ClaimTaskServiceTest {
         source.start();
         NodeIdentityService nodeIdentityService = mock(NodeIdentityService.class);
         when(nodeIdentityService.getNodeId()).thenReturn(workerId);
-        claimTaskService = new ClaimTaskService(nodeIdentityService, 2000, 30000);
+        claimTaskService = new ClaimTaskService(
+                nodeIdentityService,
+                new ClaimedChunkInputDecoder(),
+                2000,
+                30000);
     }
 
     @AfterEach
@@ -69,10 +73,6 @@ class ClaimTaskServiceTest {
         assertThat(assignment).isPresent();
         assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        assertThat(assignment.get().pollNanos()).isZero();
-        assertThat(assignment.get().downloadNanos()).isGreaterThan(0);
-        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
-        assertThat(assignment.get().wireBytes()).isEqualTo(5);
         Files.deleteIfExists(assignment.get().chunkFile());
         source.verify(getRequestedFor(urlPathEqualTo("/jobs/tasks/claim-chunk"))
                 .withHeader("Accept-Encoding", equalTo("lz4, gzip")));
@@ -95,8 +95,6 @@ class ClaimTaskServiceTest {
 
         assertThat(assignment).isPresent();
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
-        assertThat(assignment.get().wireBytes()).isEqualTo(lz4Chunk.length);
         Files.deleteIfExists(assignment.get().chunkFile());
     }
 
@@ -117,8 +115,6 @@ class ClaimTaskServiceTest {
 
         assertThat(assignment).isPresent();
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        assertThat(assignment.get().downloadedBytes()).isEqualTo(5);
-        assertThat(assignment.get().wireBytes()).isEqualTo(gzippedChunk.length);
         Files.deleteIfExists(assignment.get().chunkFile());
     }
 

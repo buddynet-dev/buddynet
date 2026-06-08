@@ -237,8 +237,6 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                     task = claimed.get();
                 }
 
-                recordRemoteTransferMetrics(task, stats);
-
                 // Start downloading the next chunk now, concurrently with executing this one.
                 if (!jobService.hasRunningJob() && sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
                     prefetch = startPrefetch(sourceUrl);
@@ -273,7 +271,6 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
 
         PrefetchedChunk prefetched = prefetch.join();
         prefetched.task().ifPresent(task -> {
-            recordRemoteTransferMetrics(task, stats);
             executeAndReport(prefetched.sourceUrl(), task, stats);
         });
     }
@@ -309,39 +306,6 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         }
 
         sourcePollingQueue.requeueIfAdvertisedSource(sourceUrl);
-    }
-
-    private void recordRemoteTransferMetrics(WorkerTaskAssignment task, PhaseStats stats) {
-        log.info("[benchmark] remote transfer detail task={} claimResponse={}ms metadataDecode={}ms "
-                        + "tempCreate={}ms chunkCopy={}ms download={}ms bytes={}MB wireBytes={}MB",
-                shortId(task.taskId()),
-                task.claimResponseNanos() / 1_000_000,
-                task.metadataDecodeNanos() / 1_000_000,
-                task.remoteTempCreateNanos() / 1_000_000,
-                task.remoteChunkCopyNanos() / 1_000_000,
-                task.downloadNanos() / 1_000_000,
-                task.downloadedBytes() / 1024 / 1024,
-                task.wireBytes() / 1024 / 1024);
-        metricsCollector.recordTaskPhase(task.taskId(), "poll", task.pollNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "claim-response", task.claimResponseNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "metadata-decode", task.metadataDecodeNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "remote-temp-create", task.remoteTempCreateNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "remote-chunk-copy", task.remoteChunkCopyNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "remote-wire-copy", task.remoteChunkCopyNanos(), false);
-        metricsCollector.recordTaskPhase(task.taskId(), "download", task.downloadNanos(), false);
-        metricsCollector.recordTaskBytes(task.taskId(), "remote-chunk-copy", task.downloadedBytes(), false);
-        metricsCollector.recordTaskBytes(task.taskId(), "remote-wire-copy", task.wireBytes(), false);
-        metricsCollector.recordTaskBytes(task.taskId(), "download", task.downloadedBytes(), false);
-        stats.recordPhase("poll", task.pollNanos());
-        stats.recordPhase("claim-response", task.claimResponseNanos());
-        stats.recordPhase("metadata-decode", task.metadataDecodeNanos());
-        stats.recordPhase("remote-temp-create", task.remoteTempCreateNanos());
-        stats.recordPhase("remote-chunk-copy", task.remoteChunkCopyNanos());
-        stats.recordPhase("remote-wire-copy", task.remoteChunkCopyNanos());
-        stats.recordPhase("download", task.downloadNanos());
-        stats.recordBytes("remote-chunk-copy", task.downloadedBytes());
-        stats.recordBytes("remote-wire-copy", task.wireBytes());
-        stats.recordBytes("download", task.downloadedBytes());
     }
 
     private void executeAndReport(String sourceUrl, WorkerTaskAssignment task, PhaseStats stats) {
