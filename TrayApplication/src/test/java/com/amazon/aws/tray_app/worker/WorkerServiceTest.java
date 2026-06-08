@@ -12,6 +12,8 @@ import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
 import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
+import com.amazon.aws.tray_app.worker.processor.LocalTaskProcessor;
+import com.amazon.aws.tray_app.worker.processor.RemoteTaskProcessor;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.status.WorkerState;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
@@ -21,13 +23,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -48,6 +55,7 @@ class WorkerServiceTest {
     private TaskAssignmentService taskAssignmentService;
     private JobService jobService;
     private NodeIdentityService nodeIdentityService;
+    private RemoteTaskProcessor remoteTaskProcessor;
     private WorkerService workerService;
 
     @BeforeEach
@@ -58,20 +66,35 @@ class WorkerServiceTest {
         jobService = mock(JobService.class);
         nodeIdentityService = mock(NodeIdentityService.class);
         when(nodeIdentityService.getNodeId()).thenReturn(workerId);
-        workerService = new WorkerService(
-                claimTaskService,
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskMetricsCollector metricsCollector = mock(TaskMetricsCollector.class);
+        LocalTaskProcessor localTaskProcessor = new LocalTaskProcessor(
                 taskExecutionService,
                 taskAssignmentService,
                 jobService,
-                new WorkerStatusTracker(),
+                workerStatusTracker,
+                metricsCollector,
+                nodeIdentityService);
+        remoteTaskProcessor = new RemoteTaskProcessor(
+                claimTaskService,
+                taskExecutionService,
+                jobService,
+                workerStatusTracker,
+                metricsCollector);
+        workerService = new WorkerService(
+                localTaskProcessor,
+                remoteTaskProcessor,
+                jobService,
+                workerStatusTracker,
                 nodeIdentityService,
-                mock(TaskMetricsCollector.class));
+                metricsCollector);
         clearInvocations(claimTaskService);
     }
 
     @AfterEach
     void tearDown() throws InterruptedException {
         workerService.destroy();
+        remoteTaskProcessor.destroy();
     }
 
     @Test
@@ -134,14 +157,40 @@ class WorkerServiceTest {
         when(claimTaskService.reportTaskCompleted(sourceUrl, secondTask, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
-        workerService.destroy();
-
         verify(claimTaskService, times(3)).claimAndDownloadChunk(sourceUrl);
         verify(taskExecutionService).executeRemote(eq(firstTask), any());
         verify(taskExecutionService).executeRemote(eq(secondTask), any());
-        verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
-        verify(claimTaskService).reportTaskCompleted(sourceUrl, secondTask, result);
-        assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(secondTask.taskId());
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+            verify(claimTaskService).reportTaskCompleted(sourceUrl, firstTask, result);
+            verify(claimTaskService).reportTaskCompleted(sourceUrl, secondTask, result);
+            assertThat(workerService.status().lastCompletedTaskId()).isEqualTo(secondTask.taskId());
+        });
+    }
+
+    @Test
+    void drainAvailableWork_prefetchesNextClaimWhileCurrentTaskExecutes() throws Exception {
+        WorkerTaskAssignment task = workerTaskAssignment();
+        QueryResult result = queryResult();
+        CountDownLatch prefetchStarted = new CountDownLatch(1);
+        AtomicInteger claimCount = new AtomicInteger();
+        workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
+        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+            if (claimCount.incrementAndGet() == 1) {
+                return Optional.of(task);
+            }
+            prefetchStarted.countDown();
+            return Optional.empty();
+        });
+        when(taskExecutionService.executeRemote(eq(task), any())).thenAnswer(invocation -> {
+            assertThat(prefetchStarted.await(2, TimeUnit.SECONDS)).isTrue();
+            return result;
+        });
+        when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(true);
+
+        workerService.drainAvailableWork();
+
+        verify(claimTaskService, times(2)).claimAndDownloadChunk(sourceUrl);
+        verify(taskExecutionService).executeRemote(eq(task), any());
     }
 
     @Test
@@ -154,10 +203,9 @@ class WorkerServiceTest {
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
         workerService.drainAvailableWork();
-        workerService.destroy();
-
         verify(taskExecutionService).executeRemote(eq(task), any());
-        verify(claimTaskService).reportTaskCompleted(sourceUrl, task, result);
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                verify(claimTaskService).reportTaskCompleted(sourceUrl, task, result));
         assertThat(workerService.status().lastCompletedTaskId()).isNull();
     }
 

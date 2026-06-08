@@ -45,17 +45,6 @@ public class Job {
         this.startedAt = Instant.now();
     }
 
-    /** Backward-compatible constructor for tests — chunkSizeBytes defaults to 0. */
-    public Job(UUID jobId,
-               Path filePath,
-               ChunkBoundary headerBoundary,
-               CsvSchema schema,
-               String combineSql,
-               JobStatus status,
-               List<Task> tasks) {
-        this(jobId, filePath, headerBoundary, schema, combineSql, status, tasks, 0);
-    }
-
     public UUID jobId() { return jobId; }
     public Path filePath() { return filePath; }
     public ChunkBoundary headerBoundary() { return headerBoundary; }

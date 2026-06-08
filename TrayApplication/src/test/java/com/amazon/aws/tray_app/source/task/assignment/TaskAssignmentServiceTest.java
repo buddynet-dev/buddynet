@@ -45,7 +45,7 @@ class TaskAssignmentServiceTest {
                 "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
                 new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
-        ));
+        ), 0);
         taskAssignmentService.start(job);
     }
 
@@ -193,7 +193,7 @@ class TaskAssignmentServiceTest {
                 "SELECT missing_column FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
                 new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
-        ));
+        ), 0);
         taskAssignmentService.start(failingJob);
 
         UUID firstWorker = UUID.randomUUID();

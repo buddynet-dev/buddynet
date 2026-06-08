@@ -16,18 +16,42 @@ public enum ChunkTransferEncoding {
     }
 
     public static ChunkTransferEncoding preferred(String acceptEncoding) {
-        if (acceptEncoding == null) {
+        if (acceptEncoding == null || acceptEncoding.isBlank()) {
             return NONE;
         }
 
-        String normalized = acceptEncoding.toLowerCase(Locale.ROOT);
-        if (normalized.contains("lz4")) {
+        double lz4Quality = qualityFor(acceptEncoding, "lz4");
+        double gzipQuality = qualityFor(acceptEncoding, "gzip");
+        if (lz4Quality > 0 && lz4Quality >= gzipQuality) {
             return LZ4;
         }
-        if (normalized.contains("gzip")) {
+        if (gzipQuality > 0) {
             return GZIP;
         }
         return NONE;
+    }
+
+    private static double qualityFor(String acceptEncoding, String supportedEncoding) {
+        for (String value : acceptEncoding.split(",")) {
+            String[] parts = value.trim().split(";");
+            if (!parts[0].trim().toLowerCase(Locale.ROOT).equals(supportedEncoding)) {
+                continue;
+            }
+
+            double quality = 1.0;
+            for (int i = 1; i < parts.length; i++) {
+                String parameter = parts[i].trim().toLowerCase(Locale.ROOT);
+                if (parameter.startsWith("q=")) {
+                    try {
+                        quality = Double.parseDouble(parameter.substring(2));
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                }
+            }
+            return Math.max(0, Math.min(1, quality));
+        }
+        return 0;
     }
 
     public boolean isCompressed() {

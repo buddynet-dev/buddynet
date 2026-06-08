@@ -104,7 +104,8 @@ class InMemoryTaskQueueTest {
                 schema(),
                 "SELECT * FROM partial_results",
                 JobStatus.RUNNING,
-                tasks(taskCount));
+                tasks(taskCount),
+                0);
     }
 
     private static List<Task> tasks(int taskCount) {

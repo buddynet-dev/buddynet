@@ -9,6 +9,7 @@ import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,15 +24,25 @@ import static org.awaitility.Awaitility.await;
 
 class TaskExecutionServiceTest {
 
-    private final TaskExecutionService taskExecutionService =
-            new TaskExecutionService(new NoOpTaskMetricsCollector(), new CsvChunkStreamWriter());
+    private TaskChunkFileManager chunkFileManager;
+    private DuckDbTaskExecutor duckDbTaskExecutor;
+    private TaskExecutionService taskExecutionService;
 
     @TempDir
     Path tempDir;
 
+    @BeforeEach
+    void setUp() {
+        NoOpTaskMetricsCollector metricsCollector = new NoOpTaskMetricsCollector();
+        chunkFileManager = new TaskChunkFileManager(metricsCollector, new CsvChunkStreamWriter());
+        duckDbTaskExecutor = new DuckDbTaskExecutor(metricsCollector);
+        taskExecutionService = new TaskExecutionService(chunkFileManager, duckDbTaskExecutor);
+    }
+
     @AfterEach
-    void tearDown() {
-        taskExecutionService.destroy();
+    void tearDown() throws InterruptedException {
+        chunkFileManager.destroy();
+        duckDbTaskExecutor.destroy();
     }
 
     @Test

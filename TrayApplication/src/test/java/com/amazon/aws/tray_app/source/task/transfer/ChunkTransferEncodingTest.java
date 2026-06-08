@@ -19,6 +19,20 @@ class ChunkTransferEncodingTest {
     }
 
     @Test
+    void preferred_respectsQualityValuesAndDisabledEncodings() {
+        assertThat(ChunkTransferEncoding.preferred("lz4;q=0.5, gzip;q=1"))
+                .isEqualTo(ChunkTransferEncoding.GZIP);
+        assertThat(ChunkTransferEncoding.preferred("lz4;q=0, gzip;q=0"))
+                .isEqualTo(ChunkTransferEncoding.NONE);
+    }
+
+    @Test
+    void preferred_matchesEncodingTokensRatherThanSubstrings() {
+        assertThat(ChunkTransferEncoding.preferred("x-lz4, notgzip"))
+                .isEqualTo(ChunkTransferEncoding.NONE);
+    }
+
+    @Test
     void preferred_returnsNoneForMissingOrUnsupportedEncoding() {
         assertThat(ChunkTransferEncoding.preferred(null))
                 .isEqualTo(ChunkTransferEncoding.NONE);

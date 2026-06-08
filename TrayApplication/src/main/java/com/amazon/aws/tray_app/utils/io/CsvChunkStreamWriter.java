@@ -42,19 +42,33 @@ public class CsvChunkStreamWriter {
                                             ChunkBoundary headerBoundary,
                                             ChunkBoundary chunkBoundary,
                                             OutputStream output) {
+        return writeMeasured(
+                sourceFile,
+                headerBoundary,
+                chunkBoundary,
+                Channels.newChannel(output));
+    }
+
+    /**
+     * Writes a CSV chunk directly to a byte channel. File callers should use
+     * this overload to preserve direct-buffer to file-channel writes.
+     */
+    public CsvChunkWriteStats writeMeasured(Path sourceFile,
+                                            ChunkBoundary headerBoundary,
+                                            ChunkBoundary chunkBoundary,
+                                            WritableByteChannel output) {
         if (!Files.isReadable(sourceFile)) {
             throw new IllegalStateException("Source CSV file is not readable: " + sourceFile);
         }
 
         try {
             try (FileChannel channel = FileChannel.open(sourceFile, StandardOpenOption.READ)) {
-                WritableByteChannel outputChannel = Channels.newChannel(output);
                 ByteBuffer buffer = ByteBuffer.allocateDirect(STREAM_BUFFER_BYTES);
 
                 long headerStart = System.nanoTime();
                 FileRangeCopier.copyRange(
                         channel,
-                        outputChannel,
+                        output,
                         headerBoundary.startByte(),
                         headerBoundary.endByte(),
                         buffer);
@@ -63,7 +77,7 @@ public class CsvChunkStreamWriter {
                 long payloadStart = System.nanoTime();
                 FileRangeCopier.copyRange(
                         channel,
-                        outputChannel,
+                        output,
                         chunkBoundary.startByte(),
                         chunkBoundary.endByte(),
                         buffer);
