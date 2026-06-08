@@ -8,7 +8,8 @@ import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
-import com.amazon.aws.tray_app.utils.io.FileRangeCopier;
+import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
+import com.amazon.aws.tray_app.utils.io.CsvChunkWriteStats;
 import org.springframework.beans.factory.DisposableBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +17,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -47,17 +47,18 @@ import java.util.concurrent.ThreadFactory;
 public class TaskExecutionService implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(TaskExecutionService.class);
-    private static final int CHUNK_COPY_BUFFER_BYTES = 1024 * 1024;
-
     private final TaskMetricsCollector metricsCollector;
+    private final CsvChunkStreamWriter csvChunkStreamWriter;
     private final Object duckDbLock = new Object();
     private final Queue<Path> deferredLocalTempFiles = new ConcurrentLinkedQueue<>();
     private final ExecutorService tempCleanupExecutor = Executors.newSingleThreadExecutor(
             namedThreadFactory("local-temp-cleanup"));
     private Connection duckDbConnection;
 
-    public TaskExecutionService(TaskMetricsCollector metricsCollector) {
+    public TaskExecutionService(TaskMetricsCollector metricsCollector,
+                                CsvChunkStreamWriter csvChunkStreamWriter) {
         this.metricsCollector = metricsCollector;
+        this.csvChunkStreamWriter = csvChunkStreamWriter;
     }
 
     public QueryResult executeLocal(LocalTaskAssignment task, PhaseStats stats) {
@@ -90,37 +91,29 @@ public class TaskExecutionService implements DisposableBean {
             throw new IllegalStateException("Task file is not readable: " + task.sourceFile());
         }
 
+        Path chunkFile = null;
         try {
             long tempCreateStart = System.nanoTime();
-            Path chunkFile = Files.createTempFile("tray-task-", ".csv");
+            chunkFile = Files.createTempFile("tray-task-", ".csv");
             recordPhase(task.taskId(), stats, "local-temp-create", System.nanoTime() - tempCreateStart, true);
 
-            try (FileChannel source = FileChannel.open(task.sourceFile(), StandardOpenOption.READ);
-                 FileChannel output = FileChannel.open(chunkFile, StandardOpenOption.WRITE)) {
-                ByteBuffer buffer = ByteBuffer.allocateDirect(CHUNK_COPY_BUFFER_BYTES);
-
-                long headerStart = System.nanoTime();
-                FileRangeCopier.copyRange(
-                        source,
-                        output,
-                        task.headerBoundary().startByte(),
-                        task.headerBoundary().endByte(),
-                        buffer);
-                recordPhase(task.taskId(), stats, "local-header-copy", System.nanoTime() - headerStart, true);
-
-                long payloadStart = System.nanoTime();
-                FileRangeCopier.copyRange(
-                        source,
-                        output,
-                        task.chunkBoundary().startByte(),
-                        task.chunkBoundary().endByte(),
-                        buffer);
-                recordPhase(task.taskId(), stats, "local-payload-copy", System.nanoTime() - payloadStart, true);
+            try (OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
+                CsvChunkWriteStats writeStats = csvChunkStreamWriter.writeMeasured(
+                        task.sourceFile(),
+                        task.headerBoundary(),
+                        task.chunkBoundary(),
+                        output);
+                recordPhase(task.taskId(), stats, "local-header-copy", writeStats.headerCopyNanos(), true);
+                recordPhase(task.taskId(), stats, "local-payload-copy", writeStats.payloadCopyNanos(), true);
             }
 
             return chunkFile;
         } catch (IOException e) {
+            deleteTempFile(chunkFile);
             throw new UncheckedIOException("Failed to prepare task chunk", e);
+        } catch (RuntimeException e) {
+            deleteTempFile(chunkFile);
+            throw e;
         }
     }
 
@@ -214,6 +207,10 @@ public class TaskExecutionService implements DisposableBean {
     }
 
     private void deleteTempFile(Path file) {
+        if (file == null) {
+            return;
+        }
+
         try {
             Files.deleteIfExists(file);
         } catch (IOException e) {

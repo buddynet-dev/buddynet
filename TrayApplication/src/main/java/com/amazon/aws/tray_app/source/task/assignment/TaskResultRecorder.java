@@ -17,7 +17,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
 /**
- * Records partial task results and owns the completion-side benchmark work.
+ * Serializes partial-result insertion, final result merging, and completion-side
+ * benchmark reporting for source jobs.
+ *
+ * <p>Worker and local completion requests should return without waiting for
+ * DuckDB result insertion or the final combine query. Accepted results are
+ * therefore submitted to a dedicated single-thread executor. Serial execution
+ * is intentional: {@link ResultMergeService} owns one DuckDB connection and its
+ * result count is also used to determine which callback received the final
+ * missing task result.</p>
+ *
+ * <p>Every queued result carries its originating job id. Before inserting it,
+ * this class asks {@link TaskAssignmentService} whether that job is still
+ * active. That protects a newly started job from delayed callbacks belonging to
+ * the previous one.</p>
  */
 @Service
 public class TaskResultRecorder implements DisposableBean {
@@ -44,8 +57,11 @@ public class TaskResultRecorder implements DisposableBean {
         resultStats = new PhaseStats();
     }
 
-    public void recordAsync(PendingTaskResult pending, TaskCompletionContext completionContext) {
-        resultRecorder.execute(() -> recordPendingResult(pending, completionContext));
+    /**
+     * Queues an already ownership-validated task result for asynchronous storage.
+     */
+    public void recordAsync(PendingTaskResult pending, TaskAssignmentService assignmentService) {
+        resultRecorder.execute(() -> recordPendingResult(pending, assignmentService));
     }
 
     @Override
@@ -53,9 +69,9 @@ public class TaskResultRecorder implements DisposableBean {
         resultRecorder.shutdownNow();
     }
 
-    private void recordPendingResult(PendingTaskResult pending, TaskCompletionContext completionContext) {
+    private void recordPendingResult(PendingTaskResult pending, TaskAssignmentService assignmentService) {
         try {
-            if (!completionContext.isActiveJob(pending.jobId())) {
+            if (!assignmentService.isActiveJob(pending.jobId())) {
                 log.warn("Ignoring result for task {} from worker {} because job {} is no longer active",
                         shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
                 return;
@@ -65,19 +81,19 @@ public class TaskResultRecorder implements DisposableBean {
             resultMergeService.addPartialResult(pending.task().taskId(), pending.result());
             recordResultPhase("result-insert", System.nanoTime() - insertStart);
             pending.task().markCompleted();
-            completeJobIfDone(pending.jobId(), completionContext);
+            completeJobIfDone(pending.jobId(), assignmentService);
         } catch (RuntimeException e) {
-            completionContext.markActiveJobFailed(pending.jobId(), "task " + shortId(pending.task().taskId())
+            assignmentService.markActiveJobFailed(pending.jobId(), "task " + shortId(pending.task().taskId())
                     + " result could not be recorded", e);
         }
     }
 
-    private void completeJobIfDone(UUID jobId, TaskCompletionContext completionContext) {
-        completionContext.markMergeSubmittedIfComplete(jobId, resultMergeService.partialResultCount())
-                .ifPresent(job -> mergeCompletedJob(job, completionContext));
+    private void completeJobIfDone(UUID jobId, TaskAssignmentService assignmentService) {
+        assignmentService.completedJob(jobId, resultMergeService.partialResultCount())
+                .ifPresent(job -> mergeCompletedJob(job, assignmentService));
     }
 
-    private void mergeCompletedJob(Job job, TaskCompletionContext completionContext) {
+    private void mergeCompletedJob(Job job, TaskAssignmentService assignmentService) {
         log.info("All {} partial result(s) received for job {}; starting merge",
                 job.tasks().size(), shortId(job.jobId()));
 
@@ -91,7 +107,7 @@ public class TaskResultRecorder implements DisposableBean {
             job.markCompleted();
             log.info("Job {} marked completed after merge", shortId(job.jobId()));
         } catch (RuntimeException e) {
-            completionContext.markActiveJobFailed(job.jobId(), "merge failed", e);
+            assignmentService.markActiveJobFailed(job.jobId(), "merge failed", e);
             return;
         }
 

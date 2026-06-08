@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.util;
+package com.amazon.aws.tray_app.utils;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

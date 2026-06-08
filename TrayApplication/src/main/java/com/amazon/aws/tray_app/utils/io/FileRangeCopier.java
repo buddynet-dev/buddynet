@@ -6,16 +6,16 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.WritableByteChannel;
 
-public final class FileRangeCopier {
+final class FileRangeCopier {
 
     private FileRangeCopier() {
     }
 
-    public static void copyRange(FileChannel source,
-                                 WritableByteChannel output,
-                                 long startByte,
-                                 long endByte,
-                                 ByteBuffer buffer) throws IOException {
+    static void copyRange(FileChannel source,
+                          WritableByteChannel output,
+                          long startByte,
+                          long endByte,
+                          ByteBuffer buffer) throws IOException {
         if (startByte < 0 || endByte < startByte) {
             throw new IllegalArgumentException(
                     "Invalid file range: startByte=" + startByte + ", endByte=" + endByte);

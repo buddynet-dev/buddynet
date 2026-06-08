@@ -1,10 +1,14 @@
 package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.NoOpTaskMetricsCollector;
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,10 +24,15 @@ import static org.awaitility.Awaitility.await;
 class TaskExecutionServiceTest {
 
     private final TaskExecutionService taskExecutionService =
-            new TaskExecutionService(new NoOpTaskMetricsCollector());
+            new TaskExecutionService(new NoOpTaskMetricsCollector(), new CsvChunkStreamWriter());
 
     @TempDir
     Path tempDir;
+
+    @AfterEach
+    void tearDown() {
+        taskExecutionService.destroy();
+    }
 
     @Test
     void execute_runsPerChunkSqlOnCsvChunk() throws Exception {
@@ -48,6 +57,27 @@ class TaskExecutionServiceTest {
 
         await().atMost(Duration.ofSeconds(2))
                 .untilAsserted(() -> assertThat(csv).doesNotExist());
+    }
+
+    @Test
+    void executeLocal_materializesHeaderAndAssignedRange() throws Exception {
+        Path csv = tempDir.resolve("source.csv");
+        String content = "name,sales\nA,10\nB,20\n";
+        Files.writeString(csv, content);
+        int headerEnd = content.indexOf('\n') + 1;
+        int firstRowEnd = content.indexOf('\n', headerEnd) + 1;
+        LocalTaskAssignment task = new LocalTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                csv,
+                new ChunkBoundary(0, headerEnd),
+                new ChunkBoundary(headerEnd, firstRowEnd),
+                schema(),
+                "SELECT SUM(sales) AS total_sales FROM input_table");
+
+        QueryResult result = taskExecutionService.executeLocal(task, null);
+
+        assertThat(((Number) result.rows().get(0).get(0)).longValue()).isEqualTo(10L);
     }
 
     private static CsvSchema schema() {

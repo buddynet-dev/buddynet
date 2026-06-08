@@ -1,7 +1,6 @@
-package com.amazon.aws.tray_app.source.task.io;
+package com.amazon.aws.tray_app.utils.io;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
-import com.amazon.aws.tray_app.utils.io.FileRangeCopier;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -28,6 +27,21 @@ public class CsvChunkStreamWriter {
                       ChunkBoundary headerBoundary,
                       ChunkBoundary chunkBoundary,
                       OutputStream output) {
+        writeMeasured(sourceFile, headerBoundary, chunkBoundary, output);
+    }
+
+    /**
+     * Writes the shared CSV header followed by one task payload and returns the
+     * time spent copying each range.
+     *
+     * <p>The caller owns the supplied output stream. This method flushes neither
+     * compression trailers nor the stream itself because HTTP and file callers
+     * have different completion requirements.</p>
+     */
+    public CsvChunkWriteStats writeMeasured(Path sourceFile,
+                                            ChunkBoundary headerBoundary,
+                                            ChunkBoundary chunkBoundary,
+                                            OutputStream output) {
         if (!Files.isReadable(sourceFile)) {
             throw new IllegalStateException("Source CSV file is not readable: " + sourceFile);
         }
@@ -36,18 +50,25 @@ public class CsvChunkStreamWriter {
             try (FileChannel channel = FileChannel.open(sourceFile, StandardOpenOption.READ)) {
                 WritableByteChannel outputChannel = Channels.newChannel(output);
                 ByteBuffer buffer = ByteBuffer.allocateDirect(STREAM_BUFFER_BYTES);
+
+                long headerStart = System.nanoTime();
                 FileRangeCopier.copyRange(
                         channel,
                         outputChannel,
                         headerBoundary.startByte(),
                         headerBoundary.endByte(),
                         buffer);
+                long headerCopyNanos = System.nanoTime() - headerStart;
+
+                long payloadStart = System.nanoTime();
                 FileRangeCopier.copyRange(
                         channel,
                         outputChannel,
                         chunkBoundary.startByte(),
                         chunkBoundary.endByte(),
                         buffer);
+                long payloadCopyNanos = System.nanoTime() - payloadStart;
+                return new CsvChunkWriteStats(headerCopyNanos, payloadCopyNanos);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to stream CSV chunk", e);

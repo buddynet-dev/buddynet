@@ -27,9 +27,16 @@ import java.util.UUID;
 /**
  * Coordinates task queue assignment, worker ownership checks, timeout retries,
  * and result recording for the active source job.
+ *
+ * <p>Task results are accepted synchronously only after the reporting worker's
+ * ownership has been verified and released. The actual result insertion and
+ * final merge run asynchronously in {@link TaskResultRecorder}. Package-private
+ * completion methods below let that recorder re-check the active job before it
+ * mutates state, which prevents a delayed result from an older job affecting a
+ * newer job.</p>
  */
 @Service
-public class TaskAssignmentService implements TaskCompletionContext {
+public class TaskAssignmentService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
@@ -37,8 +44,6 @@ public class TaskAssignmentService implements TaskCompletionContext {
     private final TaskResultRecorder taskResultRecorder;
     private final ApplicationEventPublisher eventPublisher;
     private final Duration taskTimeout;
-
-    private boolean mergeSubmitted;
 
     public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
                                  ApplicationEventPublisher eventPublisher,
@@ -51,7 +56,6 @@ public class TaskAssignmentService implements TaskCompletionContext {
     public synchronized void start(Job job) {
         taskQueue.start(job);
         taskResultRecorder.start();
-        mergeSubmitted = false;
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }
@@ -171,31 +175,43 @@ public class TaskAssignmentService implements TaskCompletionContext {
         );
     }
 
-    @Override
-    public synchronized boolean isActiveJob(UUID jobId) {
+    /**
+     * Revalidates that an asynchronously recorded result still belongs to the
+     * currently active job.
+     */
+    synchronized boolean isActiveJob(UUID jobId) {
         return taskQueue.activeJob()
                 .map(job -> jobId.equals(job.jobId()))
                 .orElse(false);
     }
 
-    @Override
-    public synchronized Optional<Job> markMergeSubmittedIfComplete(UUID jobId, int partialResultCount) {
+    /**
+     * Returns the active job once every task has contributed one partial result.
+     *
+     * <p>{@link TaskResultRecorder} processes results on a single thread, and
+     * {@code ResultMergeService} counts unique task ids. Consequently only the
+     * callback that inserts the final missing result can satisfy this condition;
+     * no additional merge-submitted flag is required.</p>
+     */
+    synchronized Optional<Job> completedJob(UUID jobId, int partialResultCount) {
         Optional<Job> job = taskQueue.activeJob();
         if (job.isEmpty()
                 || !jobId.equals(job.get().jobId())
                 || job.get().tasks().isEmpty()
                 || job.get().status() != JobStatus.RUNNING
-                || mergeSubmitted
                 || partialResultCount != job.get().tasks().size()) {
             return Optional.empty();
         }
 
-        mergeSubmitted = true;
         return job;
     }
 
-    @Override
-    public synchronized void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
+    /**
+     * Marks a job failed only if it is still the active job. This guard matters
+     * because result recording happens after the HTTP/local completion call has
+     * returned and a different job may have started in the meantime.
+     */
+    synchronized void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
         Optional<Job> activeJob = taskQueue.activeJob();
         if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
             log.warn("Marking job {} failed because {}: {}",
