@@ -688,4 +688,75 @@ class QueryPlannerServiceTest {
         assertThat(combineSql).containsIgnoringCase("ORDER BY");
         assertThat(combineSql).doesNotContainIgnoringCase("WHERE sales");
     }
+
+    // ========== Simple Select with GROUP BY Tests ==========
+
+    @Test
+    void testSimpleSelectWithGroupBySingleColumn() throws Exception {
+        // A simple select with a GROUP BY but no aggregations (acts like a DISTINCT)
+        String sql = "SELECT region FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should retain the exact select items and the GROUP BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("SELECT region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+
+        // Combine should retain the exact select items and the GROUP BY (no SELECT * fallback)
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT region");
+        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.combineSql()).doesNotContainIgnoringCase("SELECT *");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByMultipleColumns() throws Exception {
+        String sql = "SELECT region, name FROM data GROUP BY region, name";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk check
+        assertThat(result.perChunkSql()).containsIgnoringCase("SELECT region, name");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region, name");
+
+        // Combine check
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT region, name");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region, name");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByAndWhere() throws Exception {
+        String sql = "SELECT region FROM data WHERE sales > 500 GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should apply WHERE before grouping
+        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE sales > 500");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+
+        // Combine should group but NOT include the WHERE clause
+        assertThat(result.combineSql()).doesNotContainIgnoringCase("WHERE");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByAndOrderBy() throws Exception {
+        String sql = "SELECT region FROM data GROUP BY region ORDER BY region DESC";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should have GROUP BY and ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+
+        // Combine should have both GROUP BY and ORDER BY
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY region DESC");
+    }
+
 }
