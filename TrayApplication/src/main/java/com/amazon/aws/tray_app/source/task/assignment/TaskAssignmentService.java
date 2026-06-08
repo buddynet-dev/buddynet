@@ -1,11 +1,6 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
-import com.amazon.aws.tray_app.instrumentation.BenchmarkConditions;
-import com.amazon.aws.tray_app.instrumentation.PhaseStats;
-import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
-import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
-import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -13,66 +8,50 @@ import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.reservation.AssignedTask;
 import com.amazon.aws.tray_app.source.task.reservation.InMemoryTaskQueue;
-import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Coordinates task queue assignment, worker ownership checks, timeout retries,
  * and result recording for the active source job.
  */
 @Service
-public class TaskAssignmentService implements DisposableBean {
+public class TaskAssignmentService implements TaskCompletionContext {
 
     private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
     private final InMemoryTaskQueue taskQueue = new InMemoryTaskQueue();
-    private final ResultMergeService resultMergeService;
+    private final TaskResultRecorder taskResultRecorder;
     private final ApplicationEventPublisher eventPublisher;
-    private final TaskMetricsCollector metricsCollector;
-    private final BaselineBenchmarkService baselineBenchmarkService;
     private final Duration taskTimeout;
-    private final ExecutorService resultRecorder = Executors.newSingleThreadExecutor(namedThreadFactory("result-recorder"));
 
     private boolean mergeSubmitted;
-    private PhaseStats resultStats = new PhaseStats();
 
-    public TaskAssignmentService(ResultMergeService resultMergeService,
+    public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
                                  ApplicationEventPublisher eventPublisher,
-                                 TaskMetricsCollector metricsCollector,
-                                 BaselineBenchmarkService baselineBenchmarkService,
                                  @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
-        this.resultMergeService = resultMergeService;
+        this.taskResultRecorder = taskResultRecorder;
         this.eventPublisher = eventPublisher;
-        this.metricsCollector = metricsCollector;
-        this.baselineBenchmarkService = baselineBenchmarkService;
         this.taskTimeout = taskTimeout;
     }
 
     public synchronized void start(Job job) {
         taskQueue.start(job);
-        resultMergeService.start();
+        taskResultRecorder.start();
         mergeSubmitted = false;
-        resultStats = new PhaseStats();
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }
@@ -131,7 +110,7 @@ public class TaskAssignmentService implements DisposableBean {
         return releaseAssignedTask(taskId, workerId)
                 .map(task -> {
                     UUID jobId = activeJob.get().jobId();
-                    resultRecorder.execute(() -> recordPendingResult(new PendingResult(jobId, task, workerId, result)));
+                    taskResultRecorder.recordAsync(new PendingTaskResult(jobId, task, workerId, result), this);
                     return true;
                 })
                 .orElse(false);
@@ -193,128 +172,40 @@ public class TaskAssignmentService implements DisposableBean {
     }
 
     @Override
-    public void destroy() {
-        resultRecorder.shutdownNow();
+    public synchronized boolean isActiveJob(UUID jobId) {
+        return taskQueue.activeJob()
+                .map(job -> jobId.equals(job.jobId()))
+                .orElse(false);
     }
 
-    private void recordPendingResult(PendingResult pending) {
-        try {
-            if (!isActiveJob(pending.jobId())) {
-                log.warn("Ignoring result for task {} from worker {} because job {} is no longer active",
-                        shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
-                return;
-            }
-
-            long insertStart = System.nanoTime();
-            resultMergeService.addPartialResult(pending.task().taskId(), pending.result());
-            recordResultPhase("result-insert", System.nanoTime() - insertStart);
-            pending.task().markCompleted();
-            completeJobIfDone(pending.jobId());
-        } catch (RuntimeException e) {
-            markActiveJobFailed(pending.jobId(), "task " + shortId(pending.task().taskId())
-                    + " result could not be recorded", e);
-        }
-    }
-
-    private void completeJobIfDone(UUID jobId) {
-        Job jobToMerge;
-        synchronized (this) {
-            Optional<Job> job = taskQueue.activeJob();
-            if (job.isEmpty()
-                    || !jobId.equals(job.get().jobId())
-                    || job.get().tasks().isEmpty()
-                    || job.get().status() != JobStatus.RUNNING
-                    || mergeSubmitted
-                    || resultMergeService.partialResultCount() != job.get().tasks().size()) {
-                return;
-            }
-
-            mergeSubmitted = true;
-            jobToMerge = job.get();
+    @Override
+    public synchronized Optional<Job> markMergeSubmittedIfComplete(UUID jobId, int partialResultCount) {
+        Optional<Job> job = taskQueue.activeJob();
+        if (job.isEmpty()
+                || !jobId.equals(job.get().jobId())
+                || job.get().tasks().isEmpty()
+                || job.get().status() != JobStatus.RUNNING
+                || mergeSubmitted
+                || partialResultCount != job.get().tasks().size()) {
+            return Optional.empty();
         }
 
-        log.info("All {} partial result(s) received for job {}; starting merge",
-                jobToMerge.tasks().size(), shortId(jobToMerge.jobId()));
-        mergeCompletedJob(jobToMerge);
+        mergeSubmitted = true;
+        return job;
     }
 
-    private void mergeCompletedJob(Job job) {
-        long mergeMs;
-        try {
-            long t0 = System.nanoTime();
-            resultMergeService.merge(job.combineSql());
-            long mergeNanos = System.nanoTime() - t0;
-            recordResultPhase("merge", mergeNanos);
-            mergeMs = mergeNanos / 1_000_000;
-            job.markCompleted();
-            log.info("Job {} marked completed after merge", shortId(job.jobId()));
-        } catch (RuntimeException e) {
-            markActiveJobFailed(job.jobId(), "merge failed", e);
-            return;
+    @Override
+    public synchronized void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
+            log.warn("Marking job {} failed because {}: {}",
+                    shortId(jobId), reason, e.getMessage());
+            activeJob.get().markFailed();
         }
-
-        long wallMs = Duration.between(job.startedAt(), Instant.now()).toMillis();
-        BenchmarkConditions conditions = buildConditions(job);
-        metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
-        eventPublisher.publishEvent(new JobCompletedEvent(job.jobId()));
-
-        if (job.tasks().isEmpty()) return;
-        long baselineStart = System.nanoTime();
-        long baselineMs = baselineBenchmarkService.runBaselineMs(
-                job.filePath(), job.schema(), job.tasks().get(0).perChunkSql());
-        recordResultPhase("baseline", System.nanoTime() - baselineStart);
-        if (baselineMs >= 0) {
-            metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
-        }
-        metricsCollector.recordSourceResultComplete(resultStats);
-    }
-
-    private void recordResultPhase(String phase, long nanos) {
-        resultStats.recordPhase(phase, nanos);
-    }
-
-    private boolean isActiveJob(UUID jobId) {
-        synchronized (this) {
-            return taskQueue.activeJob()
-                    .map(job -> jobId.equals(job.jobId()))
-                    .orElse(false);
-        }
-    }
-
-    private void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
-        synchronized (this) {
-            Optional<Job> activeJob = taskQueue.activeJob();
-            if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
-                log.warn("Marking job {} failed because {}: {}",
-                        shortId(jobId), reason, e.getMessage());
-                activeJob.get().markFailed();
-            }
-        }
-    }
-
-    private BenchmarkConditions buildConditions(Job job) {
-        long fileSizeBytes = 0;
-        try { fileSizeBytes = Files.size(job.filePath()); } catch (IOException ignored) {}
-        String query = job.combineSql().length() > 80
-                ? job.combineSql().substring(0, 80) + "..."
-                : job.combineSql();
-        return new BenchmarkConditions(
-                job.filePath(), fileSizeBytes, job.chunkSizeBytes(),
-                job.tasks().size(), 0, 0, query);
     }
 
     private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
     }
-
-    private static ThreadFactory namedThreadFactory(String threadName) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, threadName);
-            thread.setDaemon(true);
-            return thread;
-        };
-    }
-
-    private record PendingResult(UUID jobId, Task task, UUID workerId, QueryResult result) {}
 
 }

@@ -40,7 +40,7 @@ class TaskAssignmentServiceTest {
     @BeforeEach
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
+        taskAssignmentService = newTaskAssignmentService(eventPublisher);
         job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
                 "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
@@ -141,7 +141,7 @@ class TaskAssignmentServiceTest {
 
     @Test
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
-        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
+        TaskAssignmentService emptyService = newTaskAssignmentService(eventPublisher);
 
         assertThat(emptyService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
@@ -256,6 +256,16 @@ class TaskAssignmentServiceTest {
                 List.of("value"),
                 List.of("INTEGER"),
                 List.of(List.of(value)));
+    }
+
+    private static TaskAssignmentService newTaskAssignmentService(ApplicationEventPublisher eventPublisher) {
+        TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
+                new ResultMergeService(),
+                eventPublisher,
+                new JobBenchmarkReporter(
+                        mock(TaskMetricsCollector.class),
+                        mock(BaselineBenchmarkService.class)));
+        return new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
     }
 
     private static CsvSchema schema() {

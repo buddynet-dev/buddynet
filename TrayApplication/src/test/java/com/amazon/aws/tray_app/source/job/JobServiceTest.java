@@ -12,7 +12,9 @@ import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.assignment.JobBenchmarkReporter;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.assignment.TaskResultRecorder;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +50,13 @@ class JobServiceTest {
         csvChunkerService = mock(CsvChunkerService.class);
         queryPlannerService = mock(QueryPlannerService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
+        TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
+                new ResultMergeService(),
+                eventPublisher,
+                new JobBenchmarkReporter(
+                        mock(TaskMetricsCollector.class),
+                        mock(BaselineBenchmarkService.class)));
+        taskAssignmentService = new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
         jobService = new JobService(localFileRegistry, csvChunkerService,
                 queryPlannerService, taskAssignmentService, eventPublisher);
 
