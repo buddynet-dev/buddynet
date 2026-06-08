@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.worker.assignment;
 
+import com.github.luben.zstd.ZstdInputStream;
 import net.jpountz.lz4.LZ4FrameInputStream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpResponse;
@@ -24,21 +25,37 @@ class ClaimedChunkInputDecoder {
         }
 
         String contentEncoding = response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING);
-        if (isLz4ContentEncoding(contentEncoding) || isLz4FrameSignature(signature)) {
+        if (contentEncoding != null) {
+            return switch (contentEncoding.trim().toLowerCase(Locale.ROOT)) {
+                case "zstd" -> new ZstdInputStream(input);
+                case "lz4" -> new LZ4FrameInputStream(input);
+                case "gzip" -> new GZIPInputStream(input, DOWNLOAD_BUFFER_BYTES);
+                default -> decodedBySignature(input, signature);
+            };
+        }
+        return decodedBySignature(input, signature);
+    }
+
+    private InputStream decodedBySignature(PushbackInputStream input,
+                                           byte[] signature) throws IOException {
+        if (isZstdFrameSignature(signature)) {
+            return new ZstdInputStream(input);
+        }
+        if (isLz4FrameSignature(signature)) {
             return new LZ4FrameInputStream(input);
         }
-        if (isGzipContentEncoding(contentEncoding) || isGzipSignature(signature)) {
+        if (isGzipSignature(signature)) {
             return new GZIPInputStream(input, DOWNLOAD_BUFFER_BYTES);
         }
         return input;
     }
 
-    private boolean isLz4ContentEncoding(String contentEncoding) {
-        return contentEncoding != null && contentEncoding.toLowerCase(Locale.ROOT).contains("lz4");
-    }
-
-    private boolean isGzipContentEncoding(String contentEncoding) {
-        return contentEncoding != null && contentEncoding.toLowerCase(Locale.ROOT).contains("gzip");
+    private boolean isZstdFrameSignature(byte[] signature) {
+        return signature.length >= 4
+                && (signature[0] & 0xff) == 0x28
+                && (signature[1] & 0xff) == 0xb5
+                && (signature[2] & 0xff) == 0x2f
+                && (signature[3] & 0xff) == 0xfd;
     }
 
     private boolean isLz4FrameSignature(byte[] signature) {

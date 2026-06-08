@@ -8,18 +8,23 @@ import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
+import com.github.luben.zstd.ZstdInputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.nio.file.Path;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
@@ -103,6 +108,49 @@ class TaskControllerTest {
                 eq(chunk.headerBoundary()),
                 eq(chunk.chunkBoundary()),
                 any());
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenWorkerAcceptsZstd_returnsCompleteZstdStream() throws Exception {
+        UUID workerId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        byte[] content = "id\n1\n".getBytes(StandardCharsets.UTF_8);
+        TaskAssignmentResponse response = new TaskAssignmentResponse(
+                taskId, jobId, "SELECT * FROM input_table", schema());
+        AssignedTaskChunk chunk = new AssignedTaskChunk(
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 3),
+                new ChunkBoundary(3, content.length));
+
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
+        doAnswer(invocation -> {
+            ((java.io.OutputStream) invocation.getArgument(3)).write(content);
+            return null;
+        }).when(csvChunkStreamWriter).write(
+                eq(chunk.sourceFile()),
+                eq(chunk.headerBoundary()),
+                eq(chunk.chunkBoundary()),
+                any());
+
+        var result = mockMvc.perform(get("/jobs/tasks/claim-chunk")
+                        .param("workerId", workerId.toString())
+                        .header("Accept-Encoding", "zstd, lz4, gzip"))
+                .andReturn();
+
+        byte[] encoded = mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Encoding", "zstd"))
+                .andExpect(header().string("Vary", "Accept-Encoding"))
+                .andExpect(header().doesNotExist("Content-Length"))
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+
+        try (ZstdInputStream zstd = new ZstdInputStream(new ByteArrayInputStream(encoded))) {
+            assertThat(zstd.readAllBytes()).isEqualTo(content);
+        }
     }
 
     @Test

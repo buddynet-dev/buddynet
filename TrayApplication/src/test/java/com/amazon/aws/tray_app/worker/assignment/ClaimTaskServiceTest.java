@@ -6,6 +6,7 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
+import com.github.luben.zstd.ZstdOutputStream;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import net.jpountz.lz4.LZ4FrameOutputStream;
@@ -75,7 +76,46 @@ class ClaimTaskServiceTest {
         assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
         Files.deleteIfExists(assignment.get().chunkFile());
         source.verify(getRequestedFor(urlPathEqualTo("/jobs/tasks/claim-chunk"))
-                .withHeader("Accept-Encoding", equalTo("lz4, gzip")));
+                .withHeader("Accept-Encoding", equalTo("zstd, lz4, gzip")));
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenSourceReturnsZstd_decompressesChunkFile() throws Exception {
+        TaskAssignmentResponse task = taskAssignment();
+        byte[] zstdChunk = zstd("id\n1\n");
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "text/csv")
+                        .withHeader("Content-Encoding", "zstd")
+                        .withHeaders(taskHeaders(task))
+                        .withBody(zstdChunk)));
+
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+
+        assertThat(assignment).isPresent();
+        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.get().chunkFile());
+    }
+
+    @Test
+    void claimAndDownloadChunk_whenZstdHeaderIsMissing_detectsFrameSignature() throws Exception {
+        TaskAssignmentResponse task = taskAssignment();
+        byte[] zstdChunk = zstd("id\n1\n");
+        source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
+                .withQueryParam("workerId", equalTo(workerId.toString()))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "text/csv")
+                        .withHeaders(taskHeaders(task))
+                        .withBody(zstdChunk)));
+
+        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+
+        assertThat(assignment).isPresent();
+        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.get().chunkFile());
     }
 
     @Test
@@ -208,6 +248,14 @@ class ClaimTaskServiceTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (LZ4FrameOutputStream lz4 = new LZ4FrameOutputStream(output)) {
             lz4.write(value.getBytes());
+        }
+        return output.toByteArray();
+    }
+
+    private static byte[] zstd(String value) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZstdOutputStream zstd = new ZstdOutputStream(output, 1)) {
+            zstd.write(value.getBytes());
         }
         return output.toByteArray();
     }

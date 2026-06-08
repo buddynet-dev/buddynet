@@ -3,9 +3,16 @@ package com.amazon.aws.tray_app.source.task.transfer;
 import java.util.Locale;
 
 public enum ChunkTransferEncoding {
+    ZSTD("zstd", "zstd"),
     LZ4("lz4", "lz4"),
     GZIP("gzip", "gzip"),
     NONE(null, "none");
+
+    private static final ChunkTransferEncoding[] SERVER_PREFERENCE = {
+            ZSTD,
+            LZ4,
+            GZIP
+    };
 
     private final String contentEncoding;
     private final String logName;
@@ -20,38 +27,22 @@ public enum ChunkTransferEncoding {
             return NONE;
         }
 
-        double lz4Quality = qualityFor(acceptEncoding, "lz4");
-        double gzipQuality = qualityFor(acceptEncoding, "gzip");
-        if (lz4Quality > 0 && lz4Quality >= gzipQuality) {
-            return LZ4;
-        }
-        if (gzipQuality > 0) {
-            return GZIP;
+        for (ChunkTransferEncoding encoding : SERVER_PREFERENCE) {
+            if (accepts(acceptEncoding, encoding.contentEncoding)) {
+                return encoding;
+            }
         }
         return NONE;
     }
 
-    private static double qualityFor(String acceptEncoding, String supportedEncoding) {
+    private static boolean accepts(String acceptEncoding, String supportedEncoding) {
         for (String value : acceptEncoding.split(",")) {
-            String[] parts = value.trim().split(";");
-            if (!parts[0].trim().toLowerCase(Locale.ROOT).equals(supportedEncoding)) {
-                continue;
+            String encoding = value.trim().split(";", 2)[0].trim();
+            if (encoding.toLowerCase(Locale.ROOT).equals(supportedEncoding)) {
+                return true;
             }
-
-            double quality = 1.0;
-            for (int i = 1; i < parts.length; i++) {
-                String parameter = parts[i].trim().toLowerCase(Locale.ROOT);
-                if (parameter.startsWith("q=")) {
-                    try {
-                        quality = Double.parseDouble(parameter.substring(2));
-                    } catch (NumberFormatException e) {
-                        return 0;
-                    }
-                }
-            }
-            return Math.max(0, Math.min(1, quality));
         }
-        return 0;
+        return false;
     }
 
     public boolean isCompressed() {

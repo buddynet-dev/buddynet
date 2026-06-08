@@ -34,6 +34,7 @@ public class ClaimTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimTaskService.class);
     private static final int DOWNLOAD_BUFFER_BYTES = 1024 * 1024;
+    private static final String ACCEPTED_CHUNK_ENCODINGS = "zstd, lz4, gzip";
 
     private final UUID workerId;
     private final RestClient restClient;
@@ -54,7 +55,7 @@ public class ClaimTaskService {
         try {
             WorkerTaskAssignment taskAssignment = restClient.get()
                     .uri(sourceUrl + "/jobs/tasks/claim-chunk?workerId={workerId}", workerId)
-                    .header(HttpHeaders.ACCEPT_ENCODING, "lz4, gzip")
+                    .header(HttpHeaders.ACCEPT_ENCODING, ACCEPTED_CHUNK_ENCODINGS)
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() == 204) {
                             return null;

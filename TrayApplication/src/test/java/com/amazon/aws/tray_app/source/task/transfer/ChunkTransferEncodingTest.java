@@ -7,7 +7,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChunkTransferEncodingTest {
 
     @Test
-    void preferred_selectsLz4BeforeGzip() {
+    void preferred_selectsZstdByDefaultWhenClientSupportsIt() {
+        assertThat(ChunkTransferEncoding.preferred("gzip, lz4, zstd"))
+                .isEqualTo(ChunkTransferEncoding.ZSTD);
+    }
+
+    @Test
+    void preferred_selectsLz4WhenZstdIsAbsent() {
         assertThat(ChunkTransferEncoding.preferred("gzip, lz4"))
                 .isEqualTo(ChunkTransferEncoding.LZ4);
     }
@@ -19,16 +25,16 @@ class ChunkTransferEncodingTest {
     }
 
     @Test
-    void preferred_respectsQualityValuesAndDisabledEncodings() {
+    void preferred_usesFixedServerPreferenceInsteadOfClientQualityOrder() {
+        assertThat(ChunkTransferEncoding.preferred("zstd;q=0.5, lz4;q=1, gzip;q=0.8"))
+                .isEqualTo(ChunkTransferEncoding.ZSTD);
         assertThat(ChunkTransferEncoding.preferred("lz4;q=0.5, gzip;q=1"))
-                .isEqualTo(ChunkTransferEncoding.GZIP);
-        assertThat(ChunkTransferEncoding.preferred("lz4;q=0, gzip;q=0"))
-                .isEqualTo(ChunkTransferEncoding.NONE);
+                .isEqualTo(ChunkTransferEncoding.LZ4);
     }
 
     @Test
     void preferred_matchesEncodingTokensRatherThanSubstrings() {
-        assertThat(ChunkTransferEncoding.preferred("x-lz4, notgzip"))
+        assertThat(ChunkTransferEncoding.preferred("x-zstd, x-lz4, notgzip"))
                 .isEqualTo(ChunkTransferEncoding.NONE);
     }
 

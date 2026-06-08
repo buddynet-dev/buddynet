@@ -8,6 +8,7 @@ import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.source.task.transfer.CountingOutputStream;
 import com.amazon.aws.tray_app.source.task.transfer.FastGzipOutputStream;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
+import com.github.luben.zstd.ZstdOutputStreamNoFinalizer;
 import net.jpountz.lz4.LZ4FrameOutputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,12 +20,12 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import java.io.OutputStream;
 import java.util.UUID;
-import java.util.zip.GZIPOutputStream;
 
 @Component
 class ClaimedTaskChunkResponseFactory {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimedTaskChunkResponseFactory.class);
+    private static final int ZSTD_COMPRESSION_LEVEL = 1;
     private final CsvChunkStreamWriter csvChunkStreamWriter;
 
     ClaimedTaskChunkResponseFactory(CsvChunkStreamWriter csvChunkStreamWriter) {
@@ -58,18 +59,17 @@ class ClaimedTaskChunkResponseFactory {
             CountingOutputStream countedOutput = new CountingOutputStream(output);
             try {
                 OutputStream chunkOutput = encodedOutput(countedOutput, encoding);
-                csvChunkStreamWriter.write(
-                        assignment.sourceFile(),
-                        assignment.headerBoundary(),
-                        assignment.chunkBoundary(),
-                        chunkOutput);
-                if (chunkOutput instanceof GZIPOutputStream gzipOutput) {
-                    gzipOutput.finish();
-                } else if (chunkOutput instanceof LZ4FrameOutputStream lz4Output) {
-                    lz4Output.close();
-                } else {
-                    chunkOutput.flush();
+                try {
+                    csvChunkStreamWriter.write(
+                            assignment.sourceFile(),
+                            assignment.headerBoundary(),
+                            assignment.chunkBoundary(),
+                            chunkOutput);
+                } catch (Exception e) {
+                    finishAfterFailure(chunkOutput, encoding, e);
+                    throw e;
                 }
+                finishEncodedOutput(chunkOutput, encoding);
                 log.info("[benchmark] source chunk stream task={} worker={} encoding={} rawBytes={}MB wireBytes={}MB stream={}ms",
                         shortId(taskId),
                         shortId(workerId),
@@ -95,10 +95,32 @@ class ClaimedTaskChunkResponseFactory {
 
     private OutputStream encodedOutput(OutputStream output, ChunkTransferEncoding encoding) throws java.io.IOException {
         return switch (encoding) {
+            case ZSTD -> new ZstdOutputStreamNoFinalizer(output, ZSTD_COMPRESSION_LEVEL);
             case LZ4 -> new LZ4FrameOutputStream(output);
             case GZIP -> new FastGzipOutputStream(output);
             case NONE -> output;
         };
+    }
+
+    private void finishAfterFailure(OutputStream output,
+                                    ChunkTransferEncoding encoding,
+                                    Exception failure) {
+        try {
+            finishEncodedOutput(output, encoding);
+        } catch (Exception cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    private void finishEncodedOutput(OutputStream output,
+                                     ChunkTransferEncoding encoding) throws java.io.IOException {
+        if (encoding == ChunkTransferEncoding.ZSTD) {
+            ((ZstdOutputStreamNoFinalizer) output).closeWithoutClosingParentStream();
+        } else if (encoding.isCompressed()) {
+            output.close();
+        } else {
+            output.flush();
+        }
     }
 
     private String shortId(UUID id) {
