@@ -11,6 +11,7 @@ import java.nio.file.Path;
 public record AssignedTaskChunk(
         Path sourceFile,
         ChunkBoundary headerBoundary,
-        ChunkBoundary chunkBoundary
+        ChunkBoundary chunkBoundary,
+        Path preparedChunkFile
 ) {
 }

@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.file.local;
 
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,10 +11,16 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class LocalFileRegistryTest {
 
-    private final LocalFileRegistry registry = new LocalFileRegistry(new CsvSchemaService());
+    private static final long CHUNK_SIZE_BYTES = 64 * 1024 * 1024L;
+    private final PreparedCsvChunkService preparedCsvChunkService =
+            mock(PreparedCsvChunkService.class);
+    private final LocalFileRegistry registry =
+            new LocalFileRegistry(new CsvSchemaService(), preparedCsvChunkService);
 
     @TempDir
     Path tempDir;
@@ -23,7 +30,7 @@ class LocalFileRegistryTest {
         Path csv = tempDir.resolve("large.csv");
         Files.writeString(csv, "country,sales\nNL,10\n");
 
-        RegisteredLocalFile registered = registry.register(csv);
+        RegisteredLocalFile registered = registry.register(csv, CHUNK_SIZE_BYTES);
 
         assertThat(registered.fileId()).isNotNull();
         assertThat(registered.path()).isEqualTo(csv.toAbsolutePath().normalize());
@@ -33,11 +40,12 @@ class LocalFileRegistryTest {
                 .extracting("name")
                 .containsExactly("country", "sales");
         assertThat(registry.require(registered.fileId())).isEqualTo(registered);
+        verify(preparedCsvChunkService).prepareAsync(registered, CHUNK_SIZE_BYTES);
     }
 
     @Test
     void register_rejectsDirectorySelection() {
-        assertThatThrownBy(() -> registry.register(tempDir))
+        assertThatThrownBy(() -> registry.register(tempDir, CHUNK_SIZE_BYTES))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not a regular file");
     }
@@ -53,11 +61,12 @@ class LocalFileRegistryTest {
     void remove_forgetsRegisteredFile() throws Exception {
         Path csv = tempDir.resolve("data.csv");
         Files.writeString(csv, "id\n1\n");
-        RegisteredLocalFile registered = registry.register(csv);
+        RegisteredLocalFile registered = registry.register(csv, CHUNK_SIZE_BYTES);
 
         registry.remove(registered.fileId());
 
         assertThat(registry.size()).isZero();
+        verify(preparedCsvChunkService).discard(registered.fileId());
         assertThatThrownBy(() -> registry.require(registered.fileId()))
                 .isInstanceOf(IllegalArgumentException.class);
     }

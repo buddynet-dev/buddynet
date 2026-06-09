@@ -3,6 +3,9 @@ package com.amazon.aws.tray_app.source.job;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkSet;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
@@ -30,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -39,6 +43,7 @@ class JobServiceTest {
 
     private UUID fileId;
     private CsvChunkerService csvChunkerService;
+    private PreparedCsvChunkService preparedCsvChunkService;
     private QueryPlannerService queryPlannerService;
     private TaskAssignmentService taskAssignmentService;
     private ApplicationEventPublisher eventPublisher;
@@ -48,6 +53,7 @@ class JobServiceTest {
     void setUp() throws Exception {
         LocalFileRegistry localFileRegistry = mock(LocalFileRegistry.class);
         csvChunkerService = mock(CsvChunkerService.class);
+        preparedCsvChunkService = mock(PreparedCsvChunkService.class);
         queryPlannerService = mock(QueryPlannerService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
         TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
@@ -57,7 +63,7 @@ class JobServiceTest {
                         mock(TaskMetricsCollector.class),
                         mock(BaselineBenchmarkService.class)));
         taskAssignmentService = new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
-        jobService = new JobService(localFileRegistry, csvChunkerService,
+        jobService = new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
                 queryPlannerService, taskAssignmentService, eventPublisher);
 
         fileId = UUID.randomUUID();
@@ -72,6 +78,8 @@ class JobServiceTest {
                         new ChunkBoundary(1, 10),
                         new ChunkBoundary(10, 20)
                 )));
+        when(preparedCsvChunkService.completed(fileId, 10L))
+                .thenReturn(java.util.Optional.empty());
     }
 
     @Test
@@ -82,6 +90,27 @@ class JobServiceTest {
         assertThat(jobService.hasRunningJob()).isTrue();
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isPresent();
         verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
+        verify(preparedCsvChunkService).discard(fileId);
+    }
+
+    @Test
+    void createJob_reusesCompletedPreparedChunks() {
+        Path preparedFile = Path.of("prepared.csv");
+        ChunkBoundary header = new ChunkBoundary(0, 1);
+        ChunkBoundary chunk = new ChunkBoundary(1, 20);
+        when(preparedCsvChunkService.completed(fileId, 10L))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunkSet(
+                        Path.of("data.csv"),
+                        10L,
+                        header,
+                        List.of(new PreparedCsvChunk(chunk, preparedFile)))));
+
+        Job job = createJob();
+
+        assertThat(job.tasks()).hasSize(1);
+        assertThat(job.tasks().getFirst().preparedChunkFile()).isEqualTo(preparedFile);
+        verify(csvChunkerService, org.mockito.Mockito.never())
+                .computeBoundaries(any(), anyLong());
     }
 
     @Test

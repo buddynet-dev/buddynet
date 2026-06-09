@@ -1,5 +1,5 @@
 import { apiPost } from "./apiClient";
 
-export async function selectLocalFile() {
-  return apiPost("/local-files/select", {});
+export async function selectLocalFile(chunkSizeBytes) {
+  return apiPost("/local-files/select", { chunkSizeBytes });
 }

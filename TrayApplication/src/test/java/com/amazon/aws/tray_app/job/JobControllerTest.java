@@ -304,7 +304,7 @@ class JobControllerTest {
     private RegisteredLocalFile registerCsv(String fileName, String content) throws Exception {
         Path csv = tempDir.resolve(fileName);
         Files.writeString(csv, content);
-        return localFileRegistry.register(csv);
+        return localFileRegistry.register(csv, CHUNK_SIZE);
     }
 }
 

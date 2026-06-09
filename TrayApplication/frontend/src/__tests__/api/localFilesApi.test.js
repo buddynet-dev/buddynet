@@ -22,7 +22,8 @@ test('selectLocalFile posts to the local file selection endpoint', async () => {
   };
   apiPost.mockResolvedValue(selectedFile);
 
-  await expect(selectLocalFile()).resolves.toEqual(selectedFile);
+  const chunkSizeBytes = 128 * 1024 * 1024;
+  await expect(selectLocalFile(chunkSizeBytes)).resolves.toEqual(selectedFile);
 
-  expect(apiPost).toHaveBeenCalledWith('/local-files/select', {});
+  expect(apiPost).toHaveBeenCalledWith('/local-files/select', { chunkSizeBytes });
 });

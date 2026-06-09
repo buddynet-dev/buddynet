@@ -13,9 +13,18 @@ import "../../css/jobs/CreateJobForm.css";
 /**
  * @param {{ onJobCreated: (jobId: string) => void }} props
  */
+const CHUNK_SIZE_PRESETS = [
+  { label: "32 MB", bytes: 32 * 1024 * 1024 },
+  { label: "64 MB", bytes: 64 * 1024 * 1024 },
+  { label: "128 MB", bytes: 128 * 1024 * 1024 },
+  { label: "256 MB (default)", bytes: 256 * 1024 * 1024 }
+];
+const DEFAULT_CHUNK_SIZE_BYTES = 256 * 1024 * 1024;
+
 export default function CreateJobForm({ onJobCreated }) {
   const [operations, setOperations] = useState([]);
   const [selectedOperationId, setSelectedOperationId] = useState(null);
+  const [chunkSizeBytes, setChunkSizeBytes] = useState(DEFAULT_CHUNK_SIZE_BYTES);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
@@ -69,7 +78,7 @@ export default function CreateJobForm({ onJobCreated }) {
   const handleSelectLocalFile = async () => {
     setError(null);
     setSuccessMessage(null);
-    await selectFile();
+    await selectFile(chunkSizeBytes);
   };
 
   const handleSubmit = async (e) => {
@@ -90,7 +99,11 @@ export default function CreateJobForm({ onJobCreated }) {
 
     try {
       const pipeline = pipelineToSql(operations);
-      const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
+      const jobId = await createJob({
+        fileId: selectedLocalFile.fileId,
+        pipeline,
+        chunkSizeBytes
+      });
       
       // Display success message
       setSuccessMessage(`Job created successfully! Job ID: ${jobId}`);
@@ -117,6 +130,26 @@ export default function CreateJobForm({ onJobCreated }) {
   return (
     <SectionCard title="Create Job">
       <form onSubmit={handleSubmit} className="create-job-form">
+        <div className="chunk-size-panel">
+          <label htmlFor="chunk-size-select" className="chunk-size-panel__label">
+            Chunk size
+          </label>
+          <select
+            id="chunk-size-select"
+            className="chunk-size-panel__select"
+            value={chunkSizeBytes}
+            onChange={(event) => setChunkSizeBytes(Number(event.target.value))}
+            disabled={selectingLocalFile || selectedLocalFile !== null}
+          >
+            {CHUNK_SIZE_PRESETS.map(({ label, bytes }) => (
+              <option key={bytes} value={bytes}>{label}</option>
+            ))}
+          </select>
+          <span className="chunk-size-panel__hint">
+            Choose before selecting a CSV. The selected file is prepared using this chunk size.
+          </span>
+        </div>
+
         <div className="csv-source-panel">
           <label className="csv-source-label">CSV File</label>
           <div className="csv-file-control">

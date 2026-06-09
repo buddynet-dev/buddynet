@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.file.local;
 
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.springframework.stereotype.Component;
 
@@ -21,12 +22,16 @@ public class LocalFileRegistry {
     // ever learning or resubmitting its local filesystem path.
     private final Map<UUID, RegisteredLocalFile> files = new ConcurrentHashMap<>();
     private final CsvSchemaService csvSchemaService;
+    private final PreparedCsvChunkService preparedCsvChunkService;
 
-    public LocalFileRegistry(CsvSchemaService csvSchemaService) {
+    public LocalFileRegistry(CsvSchemaService csvSchemaService,
+                             PreparedCsvChunkService preparedCsvChunkService) {
         this.csvSchemaService = csvSchemaService;
+        this.preparedCsvChunkService = preparedCsvChunkService;
     }
 
-    public RegisteredLocalFile register(Path selectedPath) throws IOException {
+    public RegisteredLocalFile register(Path selectedPath,
+                                        long chunkSizeBytes) throws IOException {
         Path path = selectedPath.toAbsolutePath().normalize();
 
         if (!Files.isRegularFile(path)) {
@@ -45,6 +50,7 @@ public class LocalFileRegistry {
                 csvSchemaService.deriveSchema(path)
         );
         files.put(fileId, file);
+        preparedCsvChunkService.prepareAsync(file, chunkSizeBytes);
         return file;
     }
 
@@ -58,6 +64,7 @@ public class LocalFileRegistry {
 
     public void remove(UUID fileId) {
         files.remove(fileId);
+        preparedCsvChunkService.discard(fileId);
     }
 
     public int size() {

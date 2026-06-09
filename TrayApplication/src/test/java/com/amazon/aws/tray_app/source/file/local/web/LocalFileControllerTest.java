@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.file.local.web;
 
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.file.local.picker.LocalFilePicker;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -37,9 +39,14 @@ class LocalFileControllerTest {
     @BeforeEach
     void setUp() {
         localFilePicker = mock(LocalFilePicker.class);
-        localFileRegistry = new LocalFileRegistry(new CsvSchemaService());
+        localFileRegistry = new LocalFileRegistry(
+                new CsvSchemaService(),
+                mock(PreparedCsvChunkService.class));
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new LocalFileController(localFilePicker, localFileRegistry))
+                .standaloneSetup(new LocalFileController(
+                        localFilePicker,
+                        localFileRegistry,
+                        DataSize.ofMegabytes(256)))
                 .build();
     }
 
@@ -49,7 +56,9 @@ class LocalFileControllerTest {
         Files.writeString(csv, "country,sales\nNL,10\n");
         when(localFilePicker.pickCsvFile()).thenReturn(Optional.of(csv));
 
-        mockMvc.perform(post("/local-files/select"))
+        mockMvc.perform(post("/local-files/select")
+                        .contentType("application/json")
+                        .content("{\"chunkSizeBytes\":67108864}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fileId").isNotEmpty())
                 .andExpect(jsonPath("$.fileName").value("large.csv"))
@@ -64,7 +73,7 @@ class LocalFileControllerTest {
     void getLocalFile_returnsSafeMetadataForExistingFileId() throws Exception {
         Path csv = tempDir.resolve("data.csv");
         Files.writeString(csv, "id,name\n1,Alice\n");
-        RegisteredLocalFile registered = localFileRegistry.register(csv);
+        RegisteredLocalFile registered = localFileRegistry.register(csv, 64 * 1024 * 1024L);
 
         mockMvc.perform(get("/local-files/{fileId}", registered.fileId()))
                 .andExpect(status().isOk())
@@ -85,7 +94,7 @@ class LocalFileControllerTest {
     void deleteLocalFile_forgetsRegisteredFile() throws Exception {
         Path csv = tempDir.resolve("data.csv");
         Files.writeString(csv, "id\n1\n");
-        RegisteredLocalFile registered = localFileRegistry.register(csv);
+        RegisteredLocalFile registered = localFileRegistry.register(csv, 64 * 1024 * 1024L);
 
         mockMvc.perform(delete("/local-files/{fileId}", registered.fileId()))
                 .andExpect(status().isNoContent());
@@ -99,10 +108,14 @@ class LocalFileControllerTest {
         Path csv = tempDir.resolve("broken.csv");
         LocalFileRegistry failingRegistry = mock(LocalFileRegistry.class);
         MockMvc failingMockMvc = MockMvcBuilders
-                .standaloneSetup(new LocalFileController(localFilePicker, failingRegistry))
+                .standaloneSetup(new LocalFileController(
+                        localFilePicker,
+                        failingRegistry,
+                        DataSize.ofMegabytes(256)))
                 .build();
         when(localFilePicker.pickCsvFile()).thenReturn(Optional.of(csv));
-        when(failingRegistry.register(eq(csv))).thenThrow(new IOException("disk error"));
+        when(failingRegistry.register(eq(csv), eq(256 * 1024 * 1024L)))
+                .thenThrow(new IOException("disk error"));
 
         failingMockMvc.perform(post("/local-files/select"))
                 .andExpect(status().isInternalServerError())

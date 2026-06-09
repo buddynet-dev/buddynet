@@ -11,12 +11,12 @@ export function useLocalFileSelection() {
     [selectedLocalFile]
   );
 
-  const selectFile = useCallback(async () => {
+  const selectFile = useCallback(async (chunkSizeBytes) => {
     setSelectingLocalFile(true);
     setLocalFileError(null);
 
     try {
-      const localFile = await selectLocalFile();
+      const localFile = await selectLocalFile(chunkSizeBytes);
       setSelectedLocalFile(localFile);
       return localFile;
     } catch (err) {

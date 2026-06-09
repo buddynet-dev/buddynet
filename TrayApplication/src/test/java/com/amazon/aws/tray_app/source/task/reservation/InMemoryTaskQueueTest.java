@@ -113,7 +113,8 @@ class InMemoryTaskQueueTest {
                 .mapToObj(index -> new Task(
                         UUID.randomUUID(),
                         new ChunkBoundary(index + 1L, index + 2L),
-                        "SELECT * FROM data"))
+                        "SELECT * FROM data",
+                        null))
                 .toList();
     }
 

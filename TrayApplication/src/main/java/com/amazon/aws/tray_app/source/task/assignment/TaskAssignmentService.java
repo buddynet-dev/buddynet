@@ -170,6 +170,7 @@ public class TaskAssignmentService {
                 job.filePath(),
                 job.headerBoundary(),
                 task.chunkBoundary(),
+                task.preparedChunkFile(),
                 job.schema(),
                 task.perChunkSql()
         );
@@ -188,7 +189,8 @@ public class TaskAssignmentService {
         return new AssignedTaskChunk(
                 job.filePath(),
                 job.headerBoundary(),
-                task.chunkBoundary()
+                task.chunkBoundary(),
+                task.preparedChunkFile()
         );
     }
 

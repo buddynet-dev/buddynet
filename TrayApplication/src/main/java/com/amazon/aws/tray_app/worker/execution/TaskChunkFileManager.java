@@ -98,6 +98,26 @@ public class TaskChunkFileManager implements DisposableBean {
         }
     }
 
+    Path prepareLocalChunkFile(LocalTaskAssignment task, PhaseStats stats) {
+        if (task.preparedChunkFile() != null) {
+            if (!Files.isReadable(task.preparedChunkFile())) {
+                throw new IllegalStateException(
+                        "Prepared task file is not readable: " + task.preparedChunkFile());
+            }
+            recordPhase(task, stats, "local-prepared-chunk", 0);
+            return task.preparedChunkFile();
+        }
+
+        markLocalTaskActive(task.jobId());
+        return createLocalChunkFile(task, stats);
+    }
+
+    void releaseLocalChunkFile(LocalTaskAssignment task, Path chunkFile) {
+        if (task.preparedChunkFile() == null) {
+            deferLocalCleanup(task.jobId(), chunkFile);
+        }
+    }
+
     void deferLocalCleanup(UUID jobId, Path chunkFile) {
         boolean cleanupNow;
         synchronized (localCleanupLock) {

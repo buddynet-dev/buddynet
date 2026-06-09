@@ -2,6 +2,9 @@ package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkSet;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
@@ -35,17 +38,20 @@ public class JobService {
 
     private final LocalFileRegistry localFileRegistry;
     private final CsvChunkerService csvChunkerService;
+    private final PreparedCsvChunkService preparedCsvChunkService;
     private final QueryPlannerService queryPlannerService;
     private final TaskAssignmentService taskAssignmentService;
     private final ApplicationEventPublisher eventPublisher;
 
     public JobService(LocalFileRegistry localFileRegistry,
                       CsvChunkerService csvChunkerService,
+                      PreparedCsvChunkService preparedCsvChunkService,
                       QueryPlannerService queryPlannerService,
                       TaskAssignmentService taskAssignmentService,
                       ApplicationEventPublisher eventPublisher) {
         this.localFileRegistry = localFileRegistry;
         this.csvChunkerService = csvChunkerService;
+        this.preparedCsvChunkService = preparedCsvChunkService;
         this.queryPlannerService = queryPlannerService;
         this.taskAssignmentService = taskAssignmentService;
         this.eventPublisher = eventPublisher;
@@ -62,16 +68,41 @@ public class JobService {
             PlanningResult plan = queryPlannerService.plan(
                     new PlanningRequest(pipeline, localFile.schema()));
 
-            ChunkingResult chunkingResult = csvChunkerService.computeBoundaries(
-                    localFile.path(), chunkSizeBytes);
+            Optional<PreparedCsvChunkSet> preparedChunks =
+                    preparedCsvChunkService.completed(fileId, chunkSizeBytes);
+            if (preparedChunks.isEmpty()) {
+                preparedCsvChunkService.discard(fileId);
+            }
+
+            ChunkingResult chunkingResult = preparedChunks
+                    .map(set -> new ChunkingResult(
+                            set.headerBoundary(),
+                            set.chunks().stream()
+                                    .map(PreparedCsvChunk::boundary)
+                                    .toList()))
+                    .orElseGet(() -> csvChunkerService.computeBoundaries(
+                            localFile.path(), chunkSizeBytes));
 
             if (chunkingResult.chunks().isEmpty()) {
+                preparedCsvChunkService.discard(fileId);
                 throw new IllegalArgumentException("CSV file has no data rows");
             }
 
-            List<Task> tasks = chunkingResult.chunks().stream()
-                    .map(chunk -> new Task(UUID.randomUUID(), chunk, plan.perChunkSql()))
-                    .toList();
+            List<Task> tasks = preparedChunks
+                    .map(set -> set.chunks().stream()
+                            .map(chunk -> new Task(
+                                    UUID.randomUUID(),
+                                    chunk.boundary(),
+                                    plan.perChunkSql(),
+                                    chunk.chunkFile()))
+                            .toList())
+                    .orElseGet(() -> chunkingResult.chunks().stream()
+                            .map(chunk -> new Task(
+                                    UUID.randomUUID(),
+                                    chunk,
+                                    plan.perChunkSql(),
+                                    null))
+                            .toList());
 
             Job job = new Job(
                     UUID.randomUUID(),
@@ -85,8 +116,8 @@ public class JobService {
             taskAssignmentService.start(job);
             activeJob = job;
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
-            log.info("Created job {} for file {} with {} task(s)",
-                    job.jobId(), fileId, job.tasks().size());
+            log.info("Created job {} for file {} with {} task(s) preparedChunks={}",
+                    job.jobId(), fileId, job.tasks().size(), preparedChunks.isPresent());
             return job;
         } catch (InvalidSqlException | NonParallelizableException | SchemaValidationException e) {
             log.warn("Job creation rejected by query validation: {}", e.getMessage());
