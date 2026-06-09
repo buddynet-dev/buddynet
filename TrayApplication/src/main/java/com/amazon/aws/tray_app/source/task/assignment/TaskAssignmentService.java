@@ -33,8 +33,9 @@ import java.util.UUID;
  * ownership has been verified and released. The actual result insertion and
  * final merge run asynchronously in {@link TaskResultRecorder}. Package-private
  * completion methods below let that recorder re-check the active job before it
- * mutates state, which prevents a delayed result from an older job affecting a
- * newer job.</p>
+ * mutates assignment state. {@link ResultMergeService} independently validates
+ * the job id while holding its store lock, preventing a delayed result from an
+ * older job from entering a newer job's store.</p>
  */
 @Service
 public class TaskAssignmentService {
@@ -56,7 +57,7 @@ public class TaskAssignmentService {
 
     public synchronized void start(Job job) {
         taskQueue.start(job);
-        taskResultRecorder.start();
+        taskResultRecorder.start(job.jobId());
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }

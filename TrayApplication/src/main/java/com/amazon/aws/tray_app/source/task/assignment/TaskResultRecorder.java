@@ -27,10 +27,11 @@ import java.util.concurrent.ThreadFactory;
  * result count is also used to determine which callback received the final
  * missing task result.</p>
  *
- * <p>Every queued result carries its originating job id. Before inserting it,
- * this class asks {@link TaskAssignmentService} whether that job is still
- * active. That protects a newly started job from delayed callbacks belonging to
- * the previous one.</p>
+ * <p>Every queued result carries its originating job id. This class first asks
+ * {@link TaskAssignmentService} whether that job is still active, then passes
+ * the id to {@link ResultMergeService} for an atomic ownership check when the
+ * result is inserted. The second check closes the window in which a new job
+ * could start after the assignment check but before insertion.</p>
  */
 @Service
 public class TaskResultRecorder implements DisposableBean {
@@ -52,8 +53,8 @@ public class TaskResultRecorder implements DisposableBean {
         this.benchmarkReporter = benchmarkReporter;
     }
 
-    public synchronized void start() {
-        resultMergeService.start();
+    public synchronized void start(UUID jobId) {
+        resultMergeService.start(jobId);
         resultStats = new PhaseStats();
     }
 
@@ -78,7 +79,13 @@ public class TaskResultRecorder implements DisposableBean {
             }
 
             long insertStart = System.nanoTime();
-            resultMergeService.addPartialResult(pending.task().taskId(), pending.result());
+            boolean recorded = resultMergeService.addPartialResult(
+                    pending.jobId(), pending.task().taskId(), pending.result());
+            if (!recorded) {
+                log.warn("Ignoring result for task {} from worker {} because job {} no longer owns the result store",
+                        shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
+                return;
+            }
             recordResultPhase("result-insert", System.nanoTime() - insertStart);
             pending.task().markCompleted();
             completeJobIfDone(pending.jobId(), assignmentService);

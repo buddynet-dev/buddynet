@@ -16,12 +16,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ResultMergeServiceTest {
 
     private final ResultMergeService resultMergeService = new ResultMergeService();
+    private final UUID jobId = UUID.randomUUID();
 
     @Test
     void merge_combinesPartialResultsWithCombineSql() {
-        resultMergeService.start();
-        resultMergeService.addPartialResult(UUID.randomUUID(), result(10));
-        resultMergeService.addPartialResult(UUID.randomUUID(), result(20));
+        resultMergeService.start(jobId);
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10));
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(20));
 
         QueryResult merged = resultMergeService.merge(
                 "SELECT SUM(total_sales) AS total_sales FROM partial_results");
@@ -36,9 +37,9 @@ class ResultMergeServiceTest {
     void addPartialResult_ignoresDuplicateTaskResult() {
         UUID taskId = UUID.randomUUID();
 
-        resultMergeService.start();
-        resultMergeService.addPartialResult(taskId, result(10));
-        resultMergeService.addPartialResult(taskId, result(20));
+        resultMergeService.start(jobId);
+        resultMergeService.addPartialResult(jobId, taskId, result(10));
+        resultMergeService.addPartialResult(jobId, taskId, result(20));
 
         assertThat(resultMergeService.partialResultCount()).isEqualTo(1);
         QueryResult merged = resultMergeService.merge(
@@ -49,9 +50,9 @@ class ResultMergeServiceTest {
 
     @Test
     void addPartialResult_keepsSameValueFromDifferentTasks() {
-        resultMergeService.start();
-        resultMergeService.addPartialResult(UUID.randomUUID(), result(10));
-        resultMergeService.addPartialResult(UUID.randomUUID(), result(10));
+        resultMergeService.start(jobId);
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10));
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10));
 
         assertThat(resultMergeService.partialResultCount()).isEqualTo(2);
         QueryResult merged = resultMergeService.merge(
@@ -62,8 +63,8 @@ class ResultMergeServiceTest {
 
     @Test
     void merge_whenCalledTwiceWithoutStart_throws() {
-        resultMergeService.start();
-        resultMergeService.addPartialResult(UUID.randomUUID(), result(10));
+        resultMergeService.start(jobId);
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10));
         resultMergeService.merge("SELECT SUM(total_sales) AS total_sales FROM partial_results");
 
         assertThatThrownBy(() -> resultMergeService.merge(
@@ -74,62 +75,62 @@ class ResultMergeServiceTest {
 
     @Test
     void addPartialResult_whenColumnTypeIsUnsafe_throwsClearException() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
         QueryResult result = new QueryResult(
                 List.of("total_sales"),
                 List.of("BIGINT); DROP TABLE partial_results; --"),
                 List.of(List.of(10)));
 
-        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unsupported partial result column type");
     }
 
     @Test
     void addPartialResult_whenColumnsAreEmpty_throwsClearException() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
         QueryResult result = new QueryResult(
                 List.of(),
                 List.of(),
                 List.of());
 
-        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one column");
     }
 
     @Test
     void addPartialResult_whenColumnTypesDoNotMatchColumns_throwsClearException() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
         QueryResult result = new QueryResult(
                 List.of("total_sales", "region"),
                 List.of("BIGINT"),
                 List.of(List.of(10, "west")));
 
-        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("column type count");
     }
 
     @Test
     void addPartialResult_whenRowValueCountDoesNotMatchColumns_throwsClearException() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
         QueryResult result = new QueryResult(
                 List.of("total_sales", "region"),
                 List.of("BIGINT", "VARCHAR"),
                 List.of(List.of(10)));
 
-        assertThatThrownBy(() -> resultMergeService.addPartialResult(UUID.randomUUID(), result))
+        assertThatThrownBy(() -> resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("row value count");
     }
 
     @Test
     void merge_preservesAppenderInsertedTypesAndNulls() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
         LocalDateTime createdAt = LocalDateTime.of(2026, 6, 6, 17, 45);
 
-        resultMergeService.addPartialResult(UUID.randomUUID(), new QueryResult(
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), new QueryResult(
                 List.of("id", "score", "active", "name", "created_at"),
                 List.of("BIGINT", "DOUBLE", "BOOLEAN", "VARCHAR", "TIMESTAMP"),
                 List.of(
@@ -157,9 +158,9 @@ class ResultMergeServiceTest {
 
     @Test
     void addPartialResult_normalizesNegativeScaleDecimalValues() {
-        resultMergeService.start();
+        resultMergeService.start(jobId);
 
-        resultMergeService.addPartialResult(UUID.randomUUID(), new QueryResult(
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), new QueryResult(
                 List.of("total_sales"),
                 List.of("DECIMAL"),
                 List.of(List.of(new BigDecimal("1E+3")))));
@@ -169,6 +170,29 @@ class ResultMergeServiceTest {
 
         Number totalSales = (Number) merged.rows().getFirst().getFirst();
         assertThat(totalSales.longValue()).isEqualTo(1000L);
+    }
+
+    @Test
+    void addPartialResult_fromPreviousJobAfterRestart_isRejected() {
+        UUID previousJobId = UUID.randomUUID();
+        UUID currentJobId = UUID.randomUUID();
+
+        resultMergeService.start(previousJobId);
+        resultMergeService.start(currentJobId);
+
+        boolean staleResultRecorded = resultMergeService.addPartialResult(
+                previousJobId, UUID.randomUUID(), result(10));
+        boolean currentResultRecorded = resultMergeService.addPartialResult(
+                currentJobId, UUID.randomUUID(), result(20));
+
+        assertThat(staleResultRecorded).isFalse();
+        assertThat(currentResultRecorded).isTrue();
+        assertThat(resultMergeService.partialResultCount()).isEqualTo(1);
+
+        QueryResult merged = resultMergeService.merge(
+                "SELECT SUM(total_sales) AS total_sales FROM partial_results");
+        Number totalSales = (Number) merged.rows().getFirst().getFirst();
+        assertThat(totalSales.intValue()).isEqualTo(20);
     }
 
     private QueryResult result(int totalSales) {
