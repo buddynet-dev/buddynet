@@ -25,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,12 +40,12 @@ class TaskAssignmentServiceTest {
     @BeforeEach
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
+        taskAssignmentService = newTaskAssignmentService(eventPublisher);
         job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
                 "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
                 new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
-        ));
+        ), 0);
         taskAssignmentService.start(job);
     }
 
@@ -69,6 +69,8 @@ class TaskAssignmentServiceTest {
         Task task = assignTask(workerId);
 
         boolean completed = taskAssignmentService.recordTaskResult(task.taskId(), workerId, queryResult(1));
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(task.status()).isEqualTo(TaskStatus.COMPLETED));
 
         assertThat(completed).isTrue();
         assertThat(task.status()).isEqualTo(TaskStatus.COMPLETED);
@@ -84,6 +86,8 @@ class TaskAssignmentServiceTest {
 
         assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
         assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(job.status()).isEqualTo(JobStatus.COMPLETED));
 
         assertThat(firstTask.status()).isEqualTo(TaskStatus.COMPLETED);
         assertThat(secondTask.status()).isEqualTo(TaskStatus.COMPLETED);
@@ -99,6 +103,20 @@ class TaskAssignmentServiceTest {
 
         assertThat(released).contains(task);
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    @Test
+    void releaseTask_requeuesAssignedTaskForAnotherWorker() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        assertThat(taskAssignmentService.releaseTask(task.taskId(), workerId)).isTrue();
+
+        assertThat(task.status()).isEqualTo(TaskStatus.PENDING);
+        TaskAssignmentResponse reassigned = taskAssignmentService.assignNextRemoteTask(UUID.randomUUID()).orElseThrow();
+        assertThat(reassigned.taskId()).isNotEqualTo(task.taskId());
+        TaskAssignmentResponse retried = taskAssignmentService.assignNextRemoteTask(UUID.randomUUID()).orElseThrow();
+        assertThat(retried.taskId()).isEqualTo(task.taskId());
     }
 
     @Test
@@ -137,7 +155,7 @@ class TaskAssignmentServiceTest {
 
     @Test
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
-        TaskAssignmentService emptyService = new TaskAssignmentService(new ResultMergeService(), eventPublisher, mock(TaskMetricsCollector.class), mock(BaselineBenchmarkService.class), Duration.ofSeconds(10));
+        TaskAssignmentService emptyService = newTaskAssignmentService(eventPublisher);
 
         assertThat(emptyService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
@@ -189,7 +207,7 @@ class TaskAssignmentServiceTest {
                 "SELECT missing_column FROM partial_results", JobStatus.RUNNING, List.of(
                 new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
                 new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
-        ));
+        ), 0);
         taskAssignmentService.start(failingJob);
 
         UUID firstWorker = UUID.randomUUID();
@@ -198,10 +216,9 @@ class TaskAssignmentServiceTest {
         Task secondTask = assignTask(failingJob, secondWorker);
 
         assertThat(taskAssignmentService.recordTaskResult(firstTask.taskId(), firstWorker, queryResult(1))).isTrue();
-        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(
-                secondTask.taskId(), secondWorker, queryResult(2)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Failed to merge task results");
+        assertThat(taskAssignmentService.recordTaskResult(secondTask.taskId(), secondWorker, queryResult(2))).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED));
         assertThat(failingJob.status()).isEqualTo(JobStatus.FAILED);
     }
 
@@ -214,9 +231,9 @@ class TaskAssignmentServiceTest {
                 List.of("INTEGER"),
                 List.of(List.of(1, "west")));
 
-        assertThatThrownBy(() -> taskAssignmentService.recordTaskResult(task.taskId(), workerId, invalidResult))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("column type count");
+        assertThat(taskAssignmentService.recordTaskResult(task.taskId(), workerId, invalidResult)).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(job.status()).isEqualTo(JobStatus.FAILED));
         assertThat(job.status()).isEqualTo(JobStatus.FAILED);
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
@@ -253,6 +270,16 @@ class TaskAssignmentServiceTest {
                 List.of("value"),
                 List.of("INTEGER"),
                 List.of(List.of(value)));
+    }
+
+    private static TaskAssignmentService newTaskAssignmentService(ApplicationEventPublisher eventPublisher) {
+        TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
+                new ResultMergeService(),
+                eventPublisher,
+                new JobBenchmarkReporter(
+                        mock(TaskMetricsCollector.class),
+                        mock(BaselineBenchmarkService.class)));
+        return new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
     }
 
     private static CsvSchema schema() {

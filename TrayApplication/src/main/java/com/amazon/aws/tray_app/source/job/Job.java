@@ -6,7 +6,6 @@ import com.amazon.aws.tray_app.source.task.model.Task;
 
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,20 +39,9 @@ public class Job {
         this.schema = schema;
         this.combineSql = combineSql;
         this.status = status;
-        this.tasks = Collections.unmodifiableList(tasks);
+        this.tasks = List.copyOf(tasks);
         this.chunkSizeBytes = chunkSizeBytes;
         this.startedAt = Instant.now();
-    }
-
-    /** Backward-compatible constructor for tests — chunkSizeBytes defaults to 0. */
-    public Job(UUID jobId,
-               Path filePath,
-               ChunkBoundary headerBoundary,
-               CsvSchema schema,
-               String combineSql,
-               JobStatus status,
-               List<Task> tasks) {
-        this(jobId, filePath, headerBoundary, schema, combineSql, status, tasks, 0);
     }
 
     public UUID jobId() { return jobId; }

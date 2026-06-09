@@ -1,9 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
-import com.amazon.aws.tray_app.instrumentation.BenchmarkConditions;
-import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
-import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -11,7 +9,6 @@ import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.reservation.AssignedTask;
 import com.amazon.aws.tray_app.source.task.reservation.InMemoryTaskQueue;
-import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 
@@ -22,8 +19,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +28,14 @@ import java.util.UUID;
 /**
  * Coordinates task queue assignment, worker ownership checks, timeout retries,
  * and result recording for the active source job.
+ *
+ * <p>Task results are accepted synchronously only after the reporting worker's
+ * ownership has been verified and released. The actual result insertion and
+ * final merge run asynchronously in {@link TaskResultRecorder}. Package-private
+ * completion methods below let that recorder re-check the active job before it
+ * mutates assignment state. {@link ResultMergeService} independently validates
+ * the job id while holding its store lock, preventing a delayed result from an
+ * older job from entering a newer job's store.</p>
  */
 @Service
 public class TaskAssignmentService {
@@ -40,38 +43,32 @@ public class TaskAssignmentService {
     private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
     private final InMemoryTaskQueue taskQueue = new InMemoryTaskQueue();
-    private final ResultMergeService resultMergeService;
+    private final TaskResultRecorder taskResultRecorder;
     private final ApplicationEventPublisher eventPublisher;
-    private final TaskMetricsCollector metricsCollector;
-    private final BaselineBenchmarkService baselineBenchmarkService;
     private final Duration taskTimeout;
 
-    public TaskAssignmentService(ResultMergeService resultMergeService,
+    public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
                                  ApplicationEventPublisher eventPublisher,
-                                 TaskMetricsCollector metricsCollector,
-                                 BaselineBenchmarkService baselineBenchmarkService,
                                  @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
-        this.resultMergeService = resultMergeService;
+        this.taskResultRecorder = taskResultRecorder;
         this.eventPublisher = eventPublisher;
-        this.metricsCollector = metricsCollector;
-        this.baselineBenchmarkService = baselineBenchmarkService;
         this.taskTimeout = taskTimeout;
     }
 
     public synchronized void start(Job job) {
         taskQueue.start(job);
-        resultMergeService.start();
+        taskResultRecorder.start(job.jobId());
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
     }
 
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
-        return reserveNextTask(workerId)
+        return reserveNextTask(workerId, true)
                 .map(assignedTask -> toLocalAssignment(assignedTask.job(), assignedTask.task()));
     }
 
     public synchronized Optional<TaskAssignmentResponse> assignNextRemoteTask(UUID workerId) {
-        return reserveNextTask(workerId)
+        return reserveNextTask(workerId, false)
                 .map(assignedTask -> toRemoteAssignment(assignedTask.job(), assignedTask.task()));
     }
 
@@ -111,24 +108,33 @@ public class TaskAssignmentService {
     }
 
     public synchronized boolean recordTaskResult(UUID taskId, UUID workerId, QueryResult result) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty()) {
+            return false;
+        }
+
         return releaseAssignedTask(taskId, workerId)
                 .map(task -> {
-                    try {
-                        resultMergeService.addPartialResult(taskId, result);
-                        task.markCompleted();
-                        completeJobIfDone();
-                    } catch (RuntimeException e) {
-                        Optional<Job> activeJob = taskQueue.activeJob();
-                        if (activeJob.isPresent()) {
-                            log.warn("Marking job {} failed because task {} result could not be recorded: {}",
-                                    shortId(activeJob.get().jobId()), shortId(taskId), e.getMessage());
-                            activeJob.get().markFailed();
-                        }
-                        throw e;
-                    }
+                    UUID jobId = activeJob.get().jobId();
+                    taskResultRecorder.recordAsync(new PendingTaskResult(jobId, task, workerId, result), this);
                     return true;
                 })
                 .orElse(false);
+    }
+
+    /**
+     * Returns a claimed task to the pending queue when a remote worker yields it
+     * before execution.
+     */
+    public synchronized boolean releaseTask(UUID taskId, UUID workerId) {
+        Optional<Task> releasedTask = releaseAssignedTask(taskId, workerId);
+        if (releasedTask.isEmpty()) {
+            return false;
+        }
+
+        taskQueue.requeueReleasedTask(releasedTask.get());
+        eventPublisher.publishEvent(new LocalWorkAvailableEvent());
+        return true;
     }
 
     @Scheduled(fixedDelayString = "${source.task.assignment.retry-delay-ms}")
@@ -147,14 +153,14 @@ public class TaskAssignmentService {
         return requeuedTasks.size();
     }
 
-    private Optional<AssignedTask> reserveNextTask(UUID workerId) {
+    private Optional<AssignedTask> reserveNextTask(UUID workerId, boolean local) {
         if (taskQueue.activeJob()
                 .map(job -> job.status() != JobStatus.RUNNING)
                 .orElse(false)) {
             return Optional.empty();
         }
 
-        return taskQueue.reserveNextTask(workerId, Instant.now());
+        return taskQueue.reserveNextTask(workerId, Instant.now(), local);
     }
 
     private LocalTaskAssignment toLocalAssignment(Job job, Task task) {
@@ -186,52 +192,61 @@ public class TaskAssignmentService {
         );
     }
 
-    private void completeJobIfDone() {
+    /**
+     * Revalidates that an asynchronously recorded result still belongs to the
+     * currently active job.
+     */
+    synchronized boolean isActiveJob(UUID jobId) {
+        return taskQueue.activeJob()
+                .map(job -> jobId.equals(job.jobId()))
+                .orElse(false);
+    }
+
+    /**
+     * Returns the active job once every task has contributed one partial result.
+     *
+     * <p>{@link TaskResultRecorder} processes results on a single thread, and
+     * {@code ResultMergeService} counts unique task ids. Consequently only the
+     * callback that inserts the final missing result can satisfy this condition;
+     * no additional merge-submitted flag is required.</p>
+     */
+    synchronized Optional<Job> completedJob(UUID jobId, int partialResultCount) {
         Optional<Job> job = taskQueue.activeJob();
         if (job.isEmpty()
+                || !jobId.equals(job.get().jobId())
                 || job.get().tasks().isEmpty()
-                || resultMergeService.partialResultCount() != job.get().tasks().size()) {
-            return;
+                || job.get().status() != JobStatus.RUNNING
+                || partialResultCount != job.get().tasks().size()) {
+            return Optional.empty();
         }
 
-        Job j = job.get();
-        log.info("All {} partial result(s) received for job {}; starting merge",
-                j.tasks().size(), shortId(j.jobId()));
+        return job;
+    }
 
-        long mergeMs;
-        try {
-            long t0 = System.nanoTime();
-            resultMergeService.merge(j.combineSql());
-            mergeMs = (System.nanoTime() - t0) / 1_000_000;
-            j.markCompleted();
-            log.info("Job {} marked completed after merge", shortId(j.jobId()));
-        } catch (RuntimeException e) {
-            log.warn("Merge failed for job {}: {}", shortId(j.jobId()), e.getMessage());
-            j.markFailed();
-            throw e;
-        }
-
-        long wallMs = Duration.between(j.startedAt(), Instant.now()).toMillis();
-        BenchmarkConditions conditions = buildConditions(j);
-        metricsCollector.recordJobComplete(conditions, wallMs, mergeMs);
-
-        if (j.tasks().isEmpty()) return;
-        long baselineMs = baselineBenchmarkService.runBaselineMs(
-                j.filePath(), j.schema(), j.tasks().get(0).perChunkSql());
-        if (baselineMs >= 0) {
-            metricsCollector.recordBaseline(conditions, wallMs, baselineMs);
+    /**
+     * Marks a job failed only if it is still the active job. This guard matters
+     * because result recording happens after the HTTP/local completion call has
+     * returned and a different job may have started in the meantime.
+     */
+    synchronized void markActiveJobFailed(UUID jobId, String reason, RuntimeException e) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isPresent() && jobId.equals(activeJob.get().jobId())) {
+            log.warn("Marking job {} failed because {}: {}",
+                    shortId(jobId), reason, e.getMessage());
+            failActiveJob(reason + ": " + e.getMessage());
         }
     }
 
-    private BenchmarkConditions buildConditions(Job job) {
-        long fileSizeBytes = 0;
-        try { fileSizeBytes = Files.size(job.filePath()); } catch (IOException ignored) {}
-        String query = job.combineSql().length() > 80
-                ? job.combineSql().substring(0, 80) + "..."
-                : job.combineSql();
-        return new BenchmarkConditions(
-                job.filePath(), fileSizeBytes, job.chunkSizeBytes(),
-                job.tasks().size(), 0, 0, query);
+    private void failActiveJob(String reason) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty() || activeJob.get().status() != JobStatus.RUNNING) {
+            return;
+        }
+
+        Job job = activeJob.get();
+        job.markFailed();
+        log.warn("Job {} marked failed: {}", shortId(job.jobId()), reason);
+        eventPublisher.publishEvent(new JobFailedEvent(job.jobId()));
     }
 
     private String shortId(UUID id) {

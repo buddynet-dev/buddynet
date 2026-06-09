@@ -1,18 +1,17 @@
-package com.amazon.aws.tray_app.util;
+package com.amazon.aws.tray_app.utils;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.imageio.ImageIO;
-import java.awt.*;
-import java.awt.image.BufferedImage;
-import java.io.IOException;
 import java.io.InputStream;
 
 
-public class IconResourceLoader {
+public final class IconResourceLoader {
 
     private static final Logger logger = LoggerFactory.getLogger(IconResourceLoader.class);
+
+    private IconResourceLoader() {
+    }
 
     /**
      * Loads an icon from the classpath resource path.

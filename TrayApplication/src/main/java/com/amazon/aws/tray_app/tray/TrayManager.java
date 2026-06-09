@@ -1,6 +1,8 @@
 package com.amazon.aws.tray_app.tray;
 
 import com.amazon.aws.tray_app.config.PortSelector;
+import com.amazon.aws.tray_app.config.TrayProperties;
+import com.amazon.aws.tray_app.utils.IconResourceLoader;
 import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.*;
 import dorkbox.systemTray.Menu;

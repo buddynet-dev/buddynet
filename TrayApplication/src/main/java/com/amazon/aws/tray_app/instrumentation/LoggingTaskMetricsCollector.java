@@ -32,6 +32,12 @@ public class LoggingTaskMetricsCollector implements TaskMetricsCollector {
     }
 
     @Override
+    public void recordSourceResultComplete(PhaseStats stats) {
+        if (!config.isEnabled()) return;
+        log.info("[benchmark] source result: {}", stats.phaseSummary());
+    }
+
+    @Override
     public void recordJobComplete(BenchmarkConditions conditions, long wallMs, long mergeMs) {
         if (!config.isEnabled()) return;
         log.info("[benchmark] job complete — {} | wall={}ms | merge={}ms",

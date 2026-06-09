@@ -30,22 +30,40 @@ public class ResultMergeService implements DisposableBean {
     );
 
     private final Set<UUID> completedTaskIds = new HashSet<>();
+    private UUID activeJobId;
     private Connection partialResultsConnection;
     private boolean partialResultsTableCreated;
     private boolean mergeAttempted;
     private QueryResult mergedResult;
 
-    public synchronized void start() {
+    public synchronized void start(UUID jobId) {
         completedTaskIds.clear();
         closePartialResultsConnection();
+        activeJobId = jobId;
         partialResultsTableCreated = false;
         mergeAttempted = false;
         mergedResult = null;
     }
 
-    public synchronized void addPartialResult(UUID taskId, QueryResult result) {
+    /**
+     * Stores a result only when it belongs to the job that owns the current
+     * partial-results store.
+     *
+     * <p>The job check and insertion intentionally share this method's monitor
+     * with {@link #start(UUID)}. A result that passed an earlier active-job
+     * check cannot therefore be inserted after another job has reset the
+     * store.</p>
+     *
+     * @return {@code true} when the result belongs to the active store,
+     * including an already-recorded task; {@code false} for a stale job
+     */
+    public synchronized boolean addPartialResult(UUID jobId, UUID taskId, QueryResult result) {
+        if (!jobId.equals(activeJobId)) {
+            return false;
+        }
+
         if (completedTaskIds.contains(taskId)) {
-            return;
+            return true;
         }
 
         validatePartialResultShape(result);
@@ -54,6 +72,7 @@ public class ResultMergeService implements DisposableBean {
             ensurePartialResultsTable(result);
             insertPartialResult(result);
             completedTaskIds.add(taskId);
+            return true;
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to store task result: " + e.getMessage(), e);
         }
@@ -94,6 +113,7 @@ public class ResultMergeService implements DisposableBean {
     @Override
     public synchronized void destroy() {
         closePartialResultsConnection();
+        activeJobId = null;
     }
 
     private void validatePartialResultShape(QueryResult result) {
@@ -160,7 +180,8 @@ public class ResultMergeService implements DisposableBean {
             return;
         }
 
-        try (PreparedStatement statement = partialResultsConnection.prepareStatement(insertSql(result.columns().size()))) {
+        try (PreparedStatement statement =
+                     partialResultsConnection.prepareStatement(insertSql(result.columns().size()))) {
             for (List<Object> row : result.rows()) {
                 for (int i = 0; i < row.size(); i++) {
                     statement.setObject(i + 1, parameterValue(row.get(i)));
@@ -174,6 +195,9 @@ public class ResultMergeService implements DisposableBean {
     private Object parameterValue(Object value) {
         if (value instanceof BigInteger bigInteger) {
             return new BigDecimal(bigInteger);
+        }
+        if (value instanceof BigDecimal decimal && decimal.scale() < 0) {
+            return decimal.setScale(0);
         }
 
         return value;
