@@ -4,8 +4,6 @@ import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.file.local.dto.LocalFileSelectionResponse;
 import com.amazon.aws.tray_app.source.file.local.picker.LocalFilePicker;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.util.unit.DataSize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -14,7 +12,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,28 +28,18 @@ public class LocalFileController {
 
     private final LocalFilePicker localFilePicker;
     private final LocalFileRegistry localFileRegistry;
-    private final long defaultChunkSizeBytes;
 
     public LocalFileController(LocalFilePicker localFilePicker,
-                               LocalFileRegistry localFileRegistry,
-                               @Value("${source.chunk-size:256MB}") DataSize defaultChunkSize) {
+                               LocalFileRegistry localFileRegistry) {
         this.localFilePicker = localFilePicker;
         this.localFileRegistry = localFileRegistry;
-        this.defaultChunkSizeBytes = defaultChunkSize.toBytes();
     }
 
     @PostMapping("/select")
-    public LocalFileSelectionResponse selectLocalFile(
-            @RequestBody(required = false) LocalFileSelectionRequest request) throws IOException {
+    public LocalFileSelectionResponse selectLocalFile() throws IOException {
         Path selectedPath = localFilePicker.pickCsvFile()
                 .orElseThrow(() -> new IllegalArgumentException("No file selected"));
-        long chunkSizeBytes = request == null || request.chunkSizeBytes() == null
-                ? defaultChunkSizeBytes
-                : request.chunkSizeBytes();
-        if (chunkSizeBytes <= 0) {
-            throw new IllegalArgumentException("Chunk size must be positive");
-        }
-        RegisteredLocalFile file = localFileRegistry.register(selectedPath, chunkSizeBytes);
+        RegisteredLocalFile file = localFileRegistry.register(selectedPath);
         return LocalFileSelectionResponse.from(file);
     }
 
@@ -86,8 +73,5 @@ public class LocalFileController {
     }
 
     private record ErrorResponse(String message) {
-    }
-
-    record LocalFileSelectionRequest(Long chunkSizeBytes) {
     }
 }

@@ -8,8 +8,10 @@ import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -49,6 +51,7 @@ public class PreparedCsvChunkService implements DisposableBean {
     private final CsvChunkStreamWriter csvChunkStreamWriter;
     private final PrechunkProperties properties;
     private final BenchmarkProperties benchmarkProperties;
+    private final long chunkSizeBytes;
     private final ExecutorService preparationExecutor;
     private final ExecutorService copyExecutor;
     private final Map<UUID, Preparation> preparations = new ConcurrentHashMap<>();
@@ -57,11 +60,13 @@ public class PreparedCsvChunkService implements DisposableBean {
     public PreparedCsvChunkService(CsvChunkerService csvChunkerService,
                                    CsvChunkStreamWriter csvChunkStreamWriter,
                                    PrechunkProperties properties,
-                                   BenchmarkProperties benchmarkProperties) {
+                                   BenchmarkProperties benchmarkProperties,
+                                   @Value("${source.chunk-size:256MB}") DataSize chunkSize) {
         this.csvChunkerService = csvChunkerService;
         this.csvChunkStreamWriter = csvChunkStreamWriter;
         this.properties = properties;
         this.benchmarkProperties = benchmarkProperties;
+        this.chunkSizeBytes = chunkSize.toBytes();
         this.preparationExecutor = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("csv-prechunk").daemon().factory());
         this.copyExecutor = Executors.newFixedThreadPool(
@@ -69,12 +74,9 @@ public class PreparedCsvChunkService implements DisposableBean {
                 Thread.ofPlatform().name("csv-prechunk-copy-", 1).daemon().factory());
     }
 
-    public void prepareAsync(RegisteredLocalFile file, long chunkSizeBytes) {
+    public void prepareAsync(RegisteredLocalFile file) {
         if (!properties.isEnabled()) {
             return;
-        }
-        if (chunkSizeBytes <= 0) {
-            throw new IllegalArgumentException("chunkSizeBytes must be positive");
         }
 
         Preparation preparation = new Preparation();
@@ -86,7 +88,7 @@ public class PreparedCsvChunkService implements DisposableBean {
                 file.fileName(), mebibytes(chunkSizeBytes), properties.getCopyWorkers());
         try {
             preparationExecutor.execute(
-                    () -> completePreparation(file, chunkSizeBytes, preparation));
+                    () -> completePreparation(file, preparation));
         } catch (RejectedExecutionException e) {
             preparations.remove(file.fileId(), preparation);
             preparation.result.completeExceptionally(e);
@@ -94,15 +96,12 @@ public class PreparedCsvChunkService implements DisposableBean {
         }
     }
 
-    public Optional<PreparedCsvChunkSet> completed(UUID fileId, long chunkSizeBytes) {
+    public Optional<PreparedCsvChunkSet> completed(UUID fileId) {
         Preparation preparation = preparations.get(fileId);
         PreparedCsvChunkSet set = preparation == null
                 ? null
                 : completedSet(preparation.result);
-        if (set == null || set.chunkSizeBytes() != chunkSizeBytes) {
-            return Optional.empty();
-        }
-        return Optional.of(set);
+        return Optional.ofNullable(set);
     }
 
     /**
@@ -133,10 +132,9 @@ public class PreparedCsvChunkService implements DisposableBean {
     }
 
     private void completePreparation(RegisteredLocalFile file,
-                                     long chunkSizeBytes,
                                      Preparation preparation) {
         try {
-            PreparedCsvChunkSet set = prepare(file, chunkSizeBytes, preparation);
+            PreparedCsvChunkSet set = prepare(file, preparation);
             preparation.result.complete(set);
             if (isCancellationRequested(preparation)
                     || preparations.get(file.fileId()) != preparation) {
@@ -155,7 +153,6 @@ public class PreparedCsvChunkService implements DisposableBean {
     }
 
     private PreparedCsvChunkSet prepare(RegisteredLocalFile file,
-                                        long chunkSizeBytes,
                                         Preparation preparation) {
         long started = System.nanoTime();
         long boundaryStarted = System.nanoTime();
@@ -209,7 +206,6 @@ public class PreparedCsvChunkService implements DisposableBean {
         long copiedBytes = copiedBytes(boundaries);
         PreparedCsvChunkSet set = new PreparedCsvChunkSet(
                 file.path(),
-                chunkSizeBytes,
                 boundaries.headerBoundary(),
                 chunks);
 

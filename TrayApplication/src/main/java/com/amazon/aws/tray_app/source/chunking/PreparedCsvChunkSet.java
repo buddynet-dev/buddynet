@@ -5,11 +5,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Prepared task inputs for one selected CSV and chunk size.
+ * Prepared task inputs for one selected CSV.
  */
 public record PreparedCsvChunkSet(
         Path sourceFile,
-        long chunkSizeBytes,
         ChunkBoundary headerBoundary,
         List<PreparedCsvChunk> chunks
 ) {

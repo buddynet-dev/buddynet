@@ -35,29 +35,14 @@ test("local CSV selection button is rendered", () => {
   expect(screen.getByRole("button", { name: /select csv/i })).toBeTruthy();
 });
 
-test("chunk size defaults to 256 MB and is sent when selecting the CSV", async () => {
+test("selecting a CSV does not require frontend chunk configuration", async () => {
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
-  const chunkSize = screen.getByRole("combobox", { name: /chunk size/i });
-  expect(chunkSize.value).toBe(String(256 * 1024 * 1024));
-
-  await user.selectOptions(chunkSize, String(64 * 1024 * 1024));
   await selectCsv(user);
 
-  expect(selectLocalFile).toHaveBeenCalledWith(64 * 1024 * 1024);
-  expect(chunkSize.disabled).toBe(true);
-});
-
-test("chunk size selector exposes the benchmark presets", () => {
-  render(<CreateJobForm onJobCreated={() => {}} />);
-
-  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual([
-    "32 MB",
-    "64 MB",
-    "128 MB",
-    "256 MB (default)"
-  ]);
+  expect(selectLocalFile).toHaveBeenCalledWith();
+  expect(screen.queryByRole("combobox", { name: /chunk size/i })).toBeNull();
 });
 
 test("pipeline canvas is rendered", () => {

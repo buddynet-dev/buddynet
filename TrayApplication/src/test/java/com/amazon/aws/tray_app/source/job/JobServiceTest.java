@@ -23,6 +23,7 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.util.unit.DataSize;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -64,7 +65,7 @@ class JobServiceTest {
                         mock(BaselineBenchmarkService.class)));
         taskAssignmentService = new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
         jobService = new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
-                queryPlannerService, taskAssignmentService, eventPublisher);
+                queryPlannerService, taskAssignmentService, eventPublisher, DataSize.ofBytes(10));
 
         fileId = UUID.randomUUID();
         Path filePath = Path.of("data.csv");
@@ -78,7 +79,7 @@ class JobServiceTest {
                         new ChunkBoundary(1, 10),
                         new ChunkBoundary(10, 20)
                 )));
-        when(preparedCsvChunkService.completed(fileId, 10L))
+        when(preparedCsvChunkService.completed(fileId))
                 .thenReturn(java.util.Optional.empty());
     }
 
@@ -98,10 +99,9 @@ class JobServiceTest {
         Path preparedFile = Path.of("prepared.csv");
         ChunkBoundary header = new ChunkBoundary(0, 1);
         ChunkBoundary chunk = new ChunkBoundary(1, 20);
-        when(preparedCsvChunkService.completed(fileId, 10L))
+        when(preparedCsvChunkService.completed(fileId))
                 .thenReturn(java.util.Optional.of(new PreparedCsvChunkSet(
                         Path.of("data.csv"),
-                        10L,
                         header,
                         List.of(new PreparedCsvChunk(chunk, preparedFile)))));
 
@@ -117,7 +117,7 @@ class JobServiceTest {
     void createJob_whenActiveJobExists_rejectsSecondJob() {
         createJob();
 
-        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data", 10L))
+        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("active job");
     }
@@ -128,7 +128,7 @@ class JobServiceTest {
         when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
                 .thenReturn(new ChunkingResult(new ChunkBoundary(0, 1), List.of()));
 
-        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data", 10L))
+        assertThatThrownBy(() -> jobService.createJob(fileId, "SELECT * FROM data"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no data rows");
         assertThat(jobService.activeJob()).isNull();
@@ -155,7 +155,7 @@ class JobServiceTest {
     }
 
     private Job createJob() {
-        return jobService.createJob(fileId, "SELECT * FROM data", 10L);
+        return jobService.createJob(fileId, "SELECT * FROM data");
     }
 
     private static QueryResult queryResult(int id) {

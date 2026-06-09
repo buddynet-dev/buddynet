@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 
 class LocalFileRegistryTest {
 
-    private static final long CHUNK_SIZE_BYTES = 64 * 1024 * 1024L;
     private final PreparedCsvChunkService preparedCsvChunkService =
             mock(PreparedCsvChunkService.class);
     private final LocalFileRegistry registry =
@@ -30,7 +29,7 @@ class LocalFileRegistryTest {
         Path csv = tempDir.resolve("large.csv");
         Files.writeString(csv, "country,sales\nNL,10\n");
 
-        RegisteredLocalFile registered = registry.register(csv, CHUNK_SIZE_BYTES);
+        RegisteredLocalFile registered = registry.register(csv);
 
         assertThat(registered.fileId()).isNotNull();
         assertThat(registered.path()).isEqualTo(csv.toAbsolutePath().normalize());
@@ -40,12 +39,12 @@ class LocalFileRegistryTest {
                 .extracting("name")
                 .containsExactly("country", "sales");
         assertThat(registry.require(registered.fileId())).isEqualTo(registered);
-        verify(preparedCsvChunkService).prepareAsync(registered, CHUNK_SIZE_BYTES);
+        verify(preparedCsvChunkService).prepareAsync(registered);
     }
 
     @Test
     void register_rejectsDirectorySelection() {
-        assertThatThrownBy(() -> registry.register(tempDir, CHUNK_SIZE_BYTES))
+        assertThatThrownBy(() -> registry.register(tempDir))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not a regular file");
     }
@@ -61,7 +60,7 @@ class LocalFileRegistryTest {
     void remove_forgetsRegisteredFile() throws Exception {
         Path csv = tempDir.resolve("data.csv");
         Files.writeString(csv, "id\n1\n");
-        RegisteredLocalFile registered = registry.register(csv, CHUNK_SIZE_BYTES);
+        RegisteredLocalFile registered = registry.register(csv);
 
         registry.remove(registered.fileId());
 

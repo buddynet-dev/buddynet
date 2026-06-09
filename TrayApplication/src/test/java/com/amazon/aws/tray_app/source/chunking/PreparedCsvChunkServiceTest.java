@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.util.unit.DataSize;
 
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
@@ -48,18 +49,19 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkerService(),
                 new CsvChunkStreamWriter(),
                 properties,
-                benchmarkProperties);
+                benchmarkProperties,
+                DataSize.ofMegabytes(2));
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
-            service.prepareAsync(file, 2 * ONE_MB);
+            service.prepareAsync(file);
 
             await().atMost(Duration.ofSeconds(10))
                     .untilAsserted(() ->
-                            assertThat(service.completed(file.fileId(), 2 * ONE_MB)).isPresent());
+                            assertThat(service.completed(file.fileId())).isPresent());
 
             PreparedCsvChunkSet retained =
-                    service.completed(file.fileId(), 2 * ONE_MB).orElseThrow();
+                    service.completed(file.fileId()).orElseThrow();
             assertThat(retained.chunks()).isNotEmpty();
             assertThat(retained.chunks())
                     .extracting(PreparedCsvChunk::boundary)
@@ -94,15 +96,16 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkerService(),
                 new CsvChunkStreamWriter(),
                 new PrechunkProperties(),
-                new BenchmarkProperties());
+                new BenchmarkProperties(),
+                DataSize.ofMegabytes(1));
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
-            service.prepareAsync(file, ONE_MB);
+            service.prepareAsync(file);
             await().atMost(Duration.ofSeconds(10))
                     .untilAsserted(() ->
-                            assertThat(service.completed(file.fileId(), ONE_MB)).isPresent());
-            List<Path> preparedFiles = service.completed(file.fileId(), ONE_MB)
+                            assertThat(service.completed(file.fileId())).isPresent());
+            List<Path> preparedFiles = service.completed(file.fileId())
                     .orElseThrow()
                     .chunks()
                     .stream()
@@ -111,7 +114,7 @@ class PreparedCsvChunkServiceTest {
 
             service.discard(file.fileId());
 
-            assertThat(service.completed(file.fileId(), ONE_MB)).isEmpty();
+            assertThat(service.completed(file.fileId())).isEmpty();
             assertThat(preparedFiles).allSatisfy(path -> assertThat(path).doesNotExist());
         } finally {
             service.destroy();
@@ -147,11 +150,12 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkerService(),
                 blockingWriter,
                 new PrechunkProperties(),
-                new BenchmarkProperties());
+                new BenchmarkProperties(),
+                DataSize.ofMegabytes(1));
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
-            service.prepareAsync(file, ONE_MB);
+            service.prepareAsync(file);
             assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
             service.discard(file.fileId());
@@ -160,7 +164,7 @@ class PreparedCsvChunkServiceTest {
                     .untilAsserted(() -> assertThat(output)
                             .contains("cancelled preparation for benchmark.csv")
                             .doesNotContain("failed for benchmark.csv"));
-            assertThat(service.completed(file.fileId(), ONE_MB)).isEmpty();
+            assertThat(service.completed(file.fileId())).isEmpty();
         } finally {
             service.destroy();
         }

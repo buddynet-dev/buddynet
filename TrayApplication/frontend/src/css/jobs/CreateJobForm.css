@@ -88,46 +88,6 @@
   font-weight: 600;
 }
 
-.chunk-size-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.chunk-size-panel__label {
-  margin-bottom: 0;
-}
-
-.chunk-size-panel__select {
-  width: fit-content;
-  min-width: 180px;
-  padding: 8px 12px;
-  background: #ffffff;
-  color: #111827;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font: inherit;
-  font-weight: 400;
-  cursor: pointer;
-}
-
-.chunk-size-panel__select:focus-visible {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-
-.chunk-size-panel__select:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.chunk-size-panel__hint {
-  color: #6b7280;
-  font-size: 12px;
-  font-weight: 400;
-}
-
 /* Pipeline builder layout with sidebars */
 .pipeline-builder-layout {
   display: flex;

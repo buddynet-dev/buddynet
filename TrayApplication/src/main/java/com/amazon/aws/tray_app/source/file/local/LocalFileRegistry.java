@@ -30,8 +30,7 @@ public class LocalFileRegistry {
         this.preparedCsvChunkService = preparedCsvChunkService;
     }
 
-    public RegisteredLocalFile register(Path selectedPath,
-                                        long chunkSizeBytes) throws IOException {
+    public RegisteredLocalFile register(Path selectedPath) throws IOException {
         Path path = selectedPath.toAbsolutePath().normalize();
 
         if (!Files.isRegularFile(path)) {
@@ -50,7 +49,7 @@ public class LocalFileRegistry {
                 csvSchemaService.deriveSchema(path)
         );
         files.put(fileId, file);
-        preparedCsvChunkService.prepareAsync(file, chunkSizeBytes);
+        preparedCsvChunkService.prepareAsync(file);
         return file;
     }
 

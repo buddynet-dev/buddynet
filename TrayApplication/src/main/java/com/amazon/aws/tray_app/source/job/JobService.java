@@ -19,8 +19,10 @@ import com.amazon.aws.tray_app.source.task.model.TaskStatus;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.util.unit.DataSize;
 
 import java.util.List;
 import java.util.Optional;
@@ -42,22 +44,25 @@ public class JobService {
     private final QueryPlannerService queryPlannerService;
     private final TaskAssignmentService taskAssignmentService;
     private final ApplicationEventPublisher eventPublisher;
+    private final long chunkSizeBytes;
 
     public JobService(LocalFileRegistry localFileRegistry,
                       CsvChunkerService csvChunkerService,
                       PreparedCsvChunkService preparedCsvChunkService,
                       QueryPlannerService queryPlannerService,
                       TaskAssignmentService taskAssignmentService,
-                      ApplicationEventPublisher eventPublisher) {
+                      ApplicationEventPublisher eventPublisher,
+                      @Value("${source.chunk-size:256MB}") DataSize chunkSize) {
         this.localFileRegistry = localFileRegistry;
         this.csvChunkerService = csvChunkerService;
         this.preparedCsvChunkService = preparedCsvChunkService;
         this.queryPlannerService = queryPlannerService;
         this.taskAssignmentService = taskAssignmentService;
         this.eventPublisher = eventPublisher;
+        this.chunkSizeBytes = chunkSize.toBytes();
     }
 
-    public synchronized Job createJob(UUID fileId, String pipeline, long chunkSizeBytes) {
+    public synchronized Job createJob(UUID fileId, String pipeline) {
         if (activeJob != null && activeJob.status() == JobStatus.RUNNING) {
             throw new IllegalStateException("This node already has an active job");
         }
@@ -69,7 +74,7 @@ public class JobService {
                     new PlanningRequest(pipeline, localFile.schema()));
 
             Optional<PreparedCsvChunkSet> preparedChunks =
-                    preparedCsvChunkService.completed(fileId, chunkSizeBytes);
+                    preparedCsvChunkService.completed(fileId);
             if (preparedChunks.isEmpty()) {
                 preparedCsvChunkService.discard(fileId);
             }
