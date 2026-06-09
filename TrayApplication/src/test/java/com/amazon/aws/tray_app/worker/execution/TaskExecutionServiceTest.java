@@ -121,6 +121,37 @@ class TaskExecutionServiceTest {
                 .untilAsserted(() -> assertThat(chunkFile).doesNotExist());
     }
 
+    @Test
+    void terminalJob_cleansFileDeferredAfterTerminalEvent() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        Path chunkFile = Files.writeString(tempDir.resolve("late-failed-job-chunk.csv"), "name,sales\nA,10\n");
+
+        chunkFileManager.markLocalTaskActive(jobId);
+        chunkFileManager.onJobFailed(new com.amazon.aws.tray_app.source.job.JobFailedEvent(jobId));
+        chunkFileManager.deferLocalCleanup(jobId, chunkFile);
+
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(chunkFile).doesNotExist());
+
+        Path laterFile = Files.writeString(tempDir.resolve("later-file.csv"), "name,sales\nB,20\n");
+        chunkFileManager.deferLocalCleanup(jobId, laterFile);
+        assertThat(chunkFileManager.deferredLocalFileCount(jobId)).isEqualTo(1);
+    }
+
+    @Test
+    void completedJobs_withoutActiveLocalTasks_doNotAccumulateTerminalMarkers() throws Exception {
+        UUID lastJobId = null;
+        for (int i = 0; i < 100; i++) {
+            lastJobId = UUID.randomUUID();
+            chunkFileManager.onJobCompleted(
+                    new com.amazon.aws.tray_app.source.job.JobCompletedEvent(lastJobId));
+        }
+
+        Path chunkFile = Files.writeString(tempDir.resolve("completed-job-file.csv"), "name,sales\nA,10\n");
+        chunkFileManager.deferLocalCleanup(lastJobId, chunkFile);
+        assertThat(chunkFileManager.deferredLocalFileCount(lastJobId)).isEqualTo(1);
+    }
+
     private static CsvSchema schema() {
         return new CsvSchema(List.of(
                 new ColumnDefinition("name", "VARCHAR"),

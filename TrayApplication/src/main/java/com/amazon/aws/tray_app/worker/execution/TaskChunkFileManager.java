@@ -50,6 +50,7 @@ public class TaskChunkFileManager implements DisposableBean {
     private final Object localCleanupLock = new Object();
     private final Map<UUID, Queue<Path>> deferredLocalFilesByJob = new HashMap<>();
     private final Set<UUID> terminalLocalJobs = new HashSet<>();
+    private UUID activeLocalJobId;
     private final ExecutorService cleanupExecutor = Executors.newSingleThreadExecutor(
             namedThreadFactory("task-file-cleanup"));
 
@@ -92,21 +93,26 @@ public class TaskChunkFileManager implements DisposableBean {
         }
     }
 
-    void deferLocalCleanup(UUID jobId, Path chunkFile) {
-        if (chunkFile == null) {
-            return;
+    void markLocalTaskActive(UUID jobId) {
+        synchronized (localCleanupLock) {
+            activeLocalJobId = jobId;
         }
+    }
 
+    void deferLocalCleanup(UUID jobId, Path chunkFile) {
         boolean cleanupNow;
         synchronized (localCleanupLock) {
-            cleanupNow = terminalLocalJobs.contains(jobId);
-            if (!cleanupNow) {
+            cleanupNow = terminalLocalJobs.remove(jobId);
+            if (!cleanupNow && chunkFile != null) {
                 deferredLocalFilesByJob.computeIfAbsent(jobId, ignored -> new ArrayDeque<>())
                         .add(chunkFile);
             }
+            if (jobId.equals(activeLocalJobId)) {
+                activeLocalJobId = null;
+            }
         }
 
-        if (cleanupNow) {
+        if (cleanupNow && chunkFile != null) {
             cleanupAsync(() -> deleteTempFile(chunkFile));
         }
     }
@@ -140,7 +146,9 @@ public class TaskChunkFileManager implements DisposableBean {
     private void scheduleLocalCleanup(UUID jobId) {
         Queue<Path> files;
         synchronized (localCleanupLock) {
-            terminalLocalJobs.add(jobId);
+            if (jobId.equals(activeLocalJobId)) {
+                terminalLocalJobs.add(jobId);
+            }
             files = deferredLocalFilesByJob.remove(jobId);
         }
 
@@ -216,6 +224,8 @@ public class TaskChunkFileManager implements DisposableBean {
         synchronized (localCleanupLock) {
             remainingFiles = new HashMap<>(deferredLocalFilesByJob);
             deferredLocalFilesByJob.clear();
+            terminalLocalJobs.clear();
+            activeLocalJobId = null;
         }
         remainingFiles.forEach(this::cleanupDeferredLocalFiles);
     }

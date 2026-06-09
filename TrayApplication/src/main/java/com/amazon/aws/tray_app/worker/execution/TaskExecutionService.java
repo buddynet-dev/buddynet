@@ -28,8 +28,10 @@ public class TaskExecutionService {
     }
 
     public QueryResult executeLocal(LocalTaskAssignment task, PhaseStats stats) {
-        Path chunkFile = chunkFileManager.createLocalChunkFile(task, stats);
+        chunkFileManager.markLocalTaskActive(task.jobId());
+        Path chunkFile = null;
         try {
+            chunkFile = chunkFileManager.createLocalChunkFile(task, stats);
             return duckDbTaskExecutor.execute(
                     task.taskId(),
                     chunkFile,
