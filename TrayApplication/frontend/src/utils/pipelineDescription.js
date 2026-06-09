@@ -36,13 +36,13 @@ export function isConfigured(op) {
   const { type, config } = op;
   if (!config) return false;
   switch (type) {
-    case 'select': return config.columns && config.columns.length > 0;
+    case 'select': return !!(config.columns && config.columns.length > 0);
     case 'filter':
-      return config.column && isSupportedOperator(config.operator) &&
-        config.value !== undefined && config.value !== null && config.value !== '';
+      return !!(config.column && isSupportedOperator(config.operator) &&
+        config.value !== undefined && config.value !== null && config.value !== '');
     case 'count': return true;
     case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
-    case 'orderBy': return !!(config.column && config.column.trim() !== '') && !!config.direction;
+    case 'orderBy': return !!(config.column && config.column.trim() !== '' && config.direction);
     default: return false;
   }
 }

@@ -51,14 +51,7 @@ export default function App() {
     setProgressPct(null);
   }, []);
 
-  const handleJobNotFound = useCallback(() => {
-    setJobId(null);
-    setAppState('idle');
-    setJobSummary(null);
-    setProgressPct(null);
-  }, []);
-
-  const handleRunAnother = useCallback(() => {
+  const resetToIdle = useCallback(() => {
     setJobId(null);
     setAppState('idle');
     setJobSummary(null);
@@ -86,7 +79,7 @@ export default function App() {
             <CreateJobForm onJobCreated={handleJobCreated} />
           </div>
           <div className={`run-another${appState === 'done' ? ' run-another--visible' : ''}`}>
-            <button type="button" onClick={handleRunAnother}>
+            <button type="button" onClick={resetToIdle}>
               ↺ run another query
             </button>
           </div>
@@ -97,7 +90,7 @@ export default function App() {
           jobId={jobId}
           jobSummary={jobSummary}
           onComplete={handleJobComplete}
-          onNotFound={handleJobNotFound}
+          onNotFound={resetToIdle}
           onProgress={handleProgress}
         />
       </div>

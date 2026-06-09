@@ -9,27 +9,10 @@ export default function ColumnSelect({
   required = false,
   allowEmpty = false
 }) {
-  const hasColumnOptions = columnOptions.length > 0;
-
-  return (
-    <label>
-      {label} {required && <span className="required">*</span>}
-      {hasColumnOptions ? (
-        <select
-          value={value || ''}
-          onChange={(e) => onChange(e.target.value)}
-          className="config-select"
-          required={required}
-        >
-          {allowEmpty && <option value="">All rows</option>}
-          {!allowEmpty && <option value="">Select a column</option>}
-          {columnOptions.map((column) => (
-            <option key={column} value={column}>
-              {column}
-            </option>
-          ))}
-        </select>
-      ) : (
+  if (columnOptions.length === 0) {
+    return (
+      <label>
+        {label} {required && <span className="required">*</span>}
         <input
           type="text"
           value={value || ''}
@@ -38,7 +21,41 @@ export default function ColumnSelect({
           className="config-input"
           required={required}
         />
-      )}
-    </label>
+      </label>
+    );
+  }
+
+  const handleClick = (col) => {
+    if (allowEmpty && value === col) onChange('');
+    else onChange(col);
+  };
+
+  return (
+    <div className="config-field">
+      <span className="config-label">
+        {label} {required && <span className="required">*</span>}
+      </span>
+      <div className="config-chip-row">
+        {allowEmpty && (
+          <button
+            type="button"
+            className={`config-chip${value === '' ? ' config-chip--selected' : ''}`}
+            onClick={() => onChange('')}
+          >
+            all rows
+          </button>
+        )}
+        {columnOptions.map((col) => (
+          <button
+            key={col}
+            type="button"
+            className={`config-chip${value === col ? ' config-chip--selected' : ''}`}
+            onClick={() => handleClick(col)}
+          >
+            {col}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

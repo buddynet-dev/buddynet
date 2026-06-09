@@ -344,3 +344,47 @@ tr:last-child td {
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
+
+/* ── Status dot (inline coloured pill) ───────────────── */
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+}
+
+.status-dot::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-text-muted);
+}
+
+.status-dot--ok::before   { background: var(--color-ok); }
+.status-dot--err::before  { background: var(--color-err); }
+.status-dot--warn::before { background: var(--color-warn); }
+.status-dot--off::before  { background: var(--color-err); }
+
+/* ── Key-value list ──────────────────────────────────── */
+
+.kv-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+.kv-list__key {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kv-list__val {
+  color: var(--color-text-primary);
+  word-break: break-all;
+}

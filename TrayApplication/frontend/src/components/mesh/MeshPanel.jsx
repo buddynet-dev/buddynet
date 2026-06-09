@@ -116,13 +116,10 @@ function NodeMonitor({ node, role, isLocal, phase, isDone }) {
 // ── Dashed line radiating from the hub out to a node ─────────────────────────
 
 function FlowLine({ angle, length, phase }) {
+  const mod = phase === 'running' ? ' mesh-line--running' : phase === 'done' ? ' mesh-line--done' : '';
   return (
     <div
-      className={[
-        'mesh-line',
-        phase === 'running' && 'mesh-line--running',
-        phase === 'done' && 'mesh-line--done',
-      ].filter(Boolean).join(' ')}
+      className={`mesh-line${mod}`}
       style={{ width: `${length}%`, transform: `rotate(${angle}deg)` }}
     />
   );
@@ -212,16 +209,23 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
       ? workerStatus.currentSourceNode
       : null;
 
-  const sourceIds = new Set([
-    ...(myJobRunning || myJobDone ? [localNodeId] : []),
-    ...(remoteSourceId ? [remoteSourceId] : []),
-  ].filter(Boolean));
-  const sourceNodes = nodes.filter((n) => sourceIds.has(n.nodeId));
-  const workerNodes = nodes.filter((n) => !sourceIds.has(n.nodeId));
+  const sourceIds = new Set(
+    [myJobRunning || myJobDone ? localNodeId : null, remoteSourceId].filter(Boolean)
+  );
+  const sourceNodes = [];
+  const workerNodes = [];
+  for (const n of nodes) {
+    (sourceIds.has(n.nodeId) ? sourceNodes : workerNodes).push(n);
+  }
   const hasHub = sourceNodes.length > 0;
 
   const meshPhase = myJobRunning || remoteSourceId ? 'running' : myJobDone ? 'done' : 'idle';
   const meshActive = meshPhase !== 'idle';
+
+  const workerPositions = workerNodes.map((node, i) => ({
+    node,
+    ...ringPosition(i, workerNodes.length, RADIUS_PCT),
+  }));
 
   return (
     <aside className={`mesh-panel mesh-panel--${meshPhase}`}>
@@ -236,12 +240,9 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
           <p className="mesh-empty">no nodes online</p>
         ) : hasHub ? (
           <div className="mesh-wheel">
-            {workerNodes.map((node, i) => {
-              const { angle } = ringPosition(i, workerNodes.length, RADIUS_PCT);
-              return (
-                <FlowLine key={node.nodeId} angle={angle} length={RADIUS_PCT} phase={meshPhase} />
-              );
-            })}
+            {workerPositions.map(({ node, angle }) => (
+              <FlowLine key={node.nodeId} angle={angle} length={RADIUS_PCT} phase={meshPhase} />
+            ))}
 
             <div className="mesh-hub">
               {sourceNodes.map((node, i) => (
@@ -263,20 +264,17 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
               ))}
             </div>
 
-            {workerNodes.map((node, i) => {
-              const { x, y } = ringPosition(i, workerNodes.length, RADIUS_PCT);
-              return (
-                <div key={node.nodeId} className="mesh-spoke" style={{ left: `${x}%`, top: `${y}%` }}>
-                  <NodeMonitor
-                    node={node}
-                    role="working"
-                    isLocal={node.nodeId === localNodeId}
-                    phase={meshPhase}
-                    isDone={false}
-                  />
-                </div>
-              );
-            })}
+            {workerPositions.map(({ node, x, y }) => (
+              <div key={node.nodeId} className="mesh-spoke" style={{ left: `${x}%`, top: `${y}%` }}>
+                <NodeMonitor
+                  node={node}
+                  role="working"
+                  isLocal={node.nodeId === localNodeId}
+                  phase={meshPhase}
+                  isDone={false}
+                />
+              </div>
+            ))}
           </div>
         ) : (
           <div className="mesh-grid">

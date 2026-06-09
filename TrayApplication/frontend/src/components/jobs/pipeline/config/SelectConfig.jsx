@@ -1,86 +1,56 @@
-import { useState, useEffect } from 'react';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
-/**
- * SelectConfig - Configuration component for select operations
- * Allows specifying which columns to include (comma-separated text, or
- * tappable chips when the source schema is known)
- *
- * @param {{
- *   config: { columns?: string[] },
- *   onChange: (config: object) => void,
- *   columnOptions?: string[]
- * }} props
- */
 export default function SelectConfig({ config, onChange, columnOptions = [] }) {
-  const [columnsText, setColumnsText] = useState(
-    config.columns ? config.columns.join(', ') : ''
-  );
   const selectedColumns = config.columns || [];
-  const hasColumnOptions = columnOptions.length > 0;
 
-  useEffect(() => {
-    // Update local state if config changes externally
-    if (config.columns) {
-      setColumnsText(config.columns.join(', '));
-    }
-  }, [config.columns]);
-
-  const handleColumnsChange = (e) => {
-    const text = e.target.value;
-    setColumnsText(text);
-
-    // Parse comma-separated columns
-    const columns = text
-      .split(',')
-      .map(col => col.trim())
-      .filter(col => col.length > 0);
-
-    onChange({ columns });
+  const toggle = (col) => {
+    const next = selectedColumns.includes(col)
+      ? selectedColumns.filter((c) => c !== col)
+      : [...selectedColumns, col];
+    onChange({ columns: next });
   };
 
-  const toggleColumn = (column) => {
-    const columns = selectedColumns.includes(column)
-      ? selectedColumns.filter(c => c !== column)
-      : [...selectedColumns, column];
-    onChange({ columns });
-  };
-
-  return (
-    <div className="config-card">
-      {hasColumnOptions ? (
-        <div className="config-field">
-          <span className="config-label">Columns to Select</span>
-          <div className="config-chip-row">
-            {columnOptions.map((column) => (
-              <button
-                key={column}
-                type="button"
-                className={`config-chip${selectedColumns.includes(column) ? ' config-chip--selected' : ''}`}
-                onClick={() => toggleColumn(column)}
-              >
-                {column}
-              </button>
-            ))}
-          </div>
-          <p className="config-hint">
-            {selectedColumns.length > 0
-              ? `${selectedColumns.length} column${selectedColumns.length === 1 ? '' : 's'} selected`
-              : 'tap columns to include in the result'}
-          </p>
-        </div>
-      ) : (
+  if (columnOptions.length === 0) {
+    return (
+      <div className="config-card">
         <label>
-          Columns to Select
+          Columns
           <input
             type="text"
-            value={columnsText}
-            onChange={handleColumnsChange}
+            value={selectedColumns.join(', ')}
+            onChange={(e) => {
+              const columns = e.target.value.split(',').map((c) => c.trim()).filter(Boolean);
+              onChange({ columns });
+            }}
             placeholder="e.g., name, age, email"
             className="config-input"
           />
         </label>
-      )}
+        <p className="config-hint">Comma-separated column names to keep</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="config-card">
+      <span className="config-label">Columns</span>
+      <div className="config-chip-row">
+        {columnOptions.map((col) => (
+          <button
+            key={col}
+            type="button"
+            className={`config-chip${selectedColumns.includes(col) ? ' config-chip--selected' : ''}`}
+            onClick={() => toggle(col)}
+          >
+            {col}
+          </button>
+        ))}
+      </div>
+      <p className="config-hint">
+        {selectedColumns.length > 0
+          ? `${selectedColumns.length} of ${columnOptions.length} columns selected`
+          : 'click to select columns'}
+      </p>
     </div>
   );
 }

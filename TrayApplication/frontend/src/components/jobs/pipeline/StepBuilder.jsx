@@ -74,25 +74,25 @@ export default function StepBuilder({
                     <span className="step-row__summary">{summary}</span>
                   )}
                   {!ok && !isSelected && <span className="step-row__warn">!</span>}
-                  <div className="step-row__actions">
+                  <div className="step-row__actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       className="step-row__btn"
                       disabled={index === 0}
-                      onClick={(e) => { e.stopPropagation(); onReorderOperation(index, index - 1); }}
+                      onClick={() => onReorderOperation(index, index - 1)}
                       aria-label="Move up"
                     >↑</button>
                     <button
                       type="button"
                       className="step-row__btn"
                       disabled={index === operations.length - 1}
-                      onClick={(e) => { e.stopPropagation(); onReorderOperation(index, index + 1); }}
+                      onClick={() => onReorderOperation(index, index + 1)}
                       aria-label="Move down"
                     >↓</button>
                     <button
                       type="button"
                       className="step-row__btn step-row__btn--remove"
-                      onClick={(e) => { e.stopPropagation(); onRemoveOperation(op.id); }}
+                      onClick={() => onRemoveOperation(op.id)}
                       aria-label="Remove step"
                     >×</button>
                   </div>

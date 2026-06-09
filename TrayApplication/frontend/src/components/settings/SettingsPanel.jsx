@@ -50,6 +50,7 @@ export default function SettingsPanel({ open, onClose }) {
       if (ifaces) {
         setInterfaces(ifaces);
       }
+    }).catch(() => {}).finally(() => {
       setLoading(false);
     });
   }, [open]);
