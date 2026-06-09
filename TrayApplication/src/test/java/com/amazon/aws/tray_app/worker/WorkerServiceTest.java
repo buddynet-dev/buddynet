@@ -252,7 +252,7 @@ class WorkerServiceTest {
     }
 
     @Test
-    void drainAvailableWork_appliesBackpressureWhenReportQueueIsFull() throws Exception {
+    void drainAvailableWork_doesNotBlockWhenReportsAreSlow() throws Exception {
         WorkerTaskAssignment firstTask = workerTaskAssignment();
         WorkerTaskAssignment secondTask = workerTaskAssignment();
         WorkerTaskAssignment thirdTask = workerTaskAssignment();
@@ -276,13 +276,13 @@ class WorkerServiceTest {
         try {
             Future<?> drain = drainExecutor.submit(workerService::drainAvailableWork);
 
-            await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
-                    verify(claimTaskService, times(2))
-                            .reportTaskCompleted(eq(sourceUrl), any(), eq(result)));
-            assertThat(drain.isDone()).isFalse();
-
-            releaseReports.countDown();
             drain.get(2, TimeUnit.SECONDS);
+
+            verify(claimTaskService, times(4)).claimAndDownloadChunk(sourceUrl);
+            verify(taskExecutionService).executeRemote(eq(firstTask), any());
+            verify(taskExecutionService).executeRemote(eq(secondTask), any());
+            verify(taskExecutionService).executeRemote(eq(thirdTask), any());
+            releaseReports.countDown();
             await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
                     verify(claimTaskService, times(3))
                             .reportTaskCompleted(eq(sourceUrl), any(), eq(result)));
