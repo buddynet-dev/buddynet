@@ -196,11 +196,23 @@ class ClaimTaskServiceTest {
                 .withQueryParam("workerId", equalTo(workerId.toString()))
                 .willReturn(aResponse().withStatus(200)));
 
-        boolean released = claimTaskService.releaseTask(source.baseUrl(), task);
+        TaskReleaseOutcome outcome = claimTaskService.releaseTask(source.baseUrl(), task);
 
-        assertThat(released).isTrue();
+        assertThat(outcome).isEqualTo(TaskReleaseOutcome.RELEASED);
         source.verify(postRequestedFor(urlPathMatching("/jobs/tasks/" + task.taskId() + "/release"))
                 .withQueryParam("workerId", equalTo(workerId.toString())));
+    }
+
+    @Test
+    void releaseTask_whenSourceRejects_returnsFalse() {
+        WorkerTaskAssignment task = workerTaskAssignment();
+        source.stubFor(post(urlPathMatching("/jobs/tasks/" + task.taskId() + "/release"))
+                .willReturn(aResponse().withStatus(404)));
+
+        TaskReleaseOutcome outcome = claimTaskService.releaseTask(source.baseUrl(), task);
+
+        assertThat(outcome).isEqualTo(TaskReleaseOutcome.REJECTED);
+        source.verify(1, postRequestedFor(urlPathMatching("/jobs/tasks/" + task.taskId() + "/release")));
     }
 
     private static TaskAssignmentResponse taskAssignment() {

@@ -7,6 +7,7 @@ import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.discovery.SourcePollingQueue;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
+import com.amazon.aws.tray_app.worker.recovery.RemoteTaskReleaseRecovery;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.slf4j.Logger;
@@ -42,6 +43,7 @@ public class RemoteTaskProcessor implements DisposableBean {
     private final JobService jobService;
     private final WorkerStatusTracker workerStatusTracker;
     private final TaskMetricsCollector metricsCollector;
+    private final RemoteTaskReleaseRecovery taskReleaseRecovery;
     private final ExecutorService resultReporter = new ThreadPoolExecutor(
             1,
             1,
@@ -57,12 +59,14 @@ public class RemoteTaskProcessor implements DisposableBean {
                                TaskExecutionService taskExecutionService,
                                JobService jobService,
                                WorkerStatusTracker workerStatusTracker,
-                               TaskMetricsCollector metricsCollector) {
+                               TaskMetricsCollector metricsCollector,
+                               RemoteTaskReleaseRecovery taskReleaseRecovery) {
         this.claimTaskService = claimTaskService;
         this.taskExecutionService = taskExecutionService;
         this.jobService = jobService;
         this.workerStatusTracker = workerStatusTracker;
         this.metricsCollector = metricsCollector;
+        this.taskReleaseRecovery = taskReleaseRecovery;
     }
 
     /**
@@ -157,15 +161,8 @@ public class RemoteTaskProcessor implements DisposableBean {
     }
 
     private void releaseRemoteTask(String sourceUrl, WorkerTaskAssignment task) {
-        boolean released = claimTaskService.releaseTask(sourceUrl, task);
-        if (released) {
-            log.info("Released remote task {} because higher-priority work became available",
-                    shortId(task.taskId()));
-        } else {
-            log.warn("Could not release remote task {}; source timeout will recover the assignment",
-                    shortId(task.taskId()));
-        }
         taskExecutionService.discardRemote(task);
+        taskReleaseRecovery.releaseAsync(sourceUrl, task);
     }
 
     private void requeueSourceIfStillAvailable(SourcePollingQueue sourcePollingQueue,

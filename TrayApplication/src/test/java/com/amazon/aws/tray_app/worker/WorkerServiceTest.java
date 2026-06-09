@@ -14,6 +14,7 @@ import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.processor.LocalTaskProcessor;
 import com.amazon.aws.tray_app.worker.processor.RemoteTaskProcessor;
+import com.amazon.aws.tray_app.worker.recovery.RemoteTaskReleaseRecovery;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.status.WorkerState;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
@@ -60,6 +61,7 @@ class WorkerServiceTest {
     private JobService jobService;
     private NodeIdentityService nodeIdentityService;
     private RemoteTaskProcessor remoteTaskProcessor;
+    private RemoteTaskReleaseRecovery taskReleaseRecovery;
     private WorkerService workerService;
 
     @BeforeEach
@@ -72,6 +74,7 @@ class WorkerServiceTest {
         when(nodeIdentityService.getNodeId()).thenReturn(workerId);
         WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
         TaskMetricsCollector metricsCollector = mock(TaskMetricsCollector.class);
+        taskReleaseRecovery = mock(RemoteTaskReleaseRecovery.class);
         LocalTaskProcessor localTaskProcessor = new LocalTaskProcessor(
                 taskExecutionService,
                 taskAssignmentService,
@@ -84,7 +87,8 @@ class WorkerServiceTest {
                 taskExecutionService,
                 jobService,
                 workerStatusTracker,
-                metricsCollector);
+                metricsCollector,
+                taskReleaseRecovery);
         workerService = new WorkerService(
                 localTaskProcessor,
                 remoteTaskProcessor,
@@ -207,11 +211,10 @@ class WorkerServiceTest {
             localJobRunning.set(true);
             return Optional.of(task);
         });
-        when(claimTaskService.releaseTask(sourceUrl, task)).thenReturn(true);
-
         workerService.drainAvailableWork();
 
-        verify(claimTaskService).releaseTask(sourceUrl, task);
+        verify(taskReleaseRecovery).releaseAsync(sourceUrl, task);
+        verify(claimTaskService, never()).releaseTask(sourceUrl, task);
         verify(taskExecutionService).discardRemote(task);
         verify(taskExecutionService, never()).executeRemote(eq(task), any());
     }
@@ -239,13 +242,12 @@ class WorkerServiceTest {
             return result;
         });
         when(claimTaskService.reportTaskCompleted(sourceUrl, currentTask, result)).thenReturn(true);
-        when(claimTaskService.releaseTask(sourceUrl, prefetchedTask)).thenReturn(true);
-
         workerService.drainAvailableWork();
 
         verify(taskExecutionService).executeRemote(eq(currentTask), any());
         verify(taskExecutionService, never()).executeRemote(eq(prefetchedTask), any());
-        verify(claimTaskService).releaseTask(sourceUrl, prefetchedTask);
+        verify(taskReleaseRecovery).releaseAsync(sourceUrl, prefetchedTask);
+        verify(claimTaskService, never()).releaseTask(sourceUrl, prefetchedTask);
         verify(taskExecutionService).discardRemote(prefetchedTask);
     }
 

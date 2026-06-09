@@ -13,6 +13,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -115,19 +116,30 @@ public class ClaimTaskService {
         }
     }
 
-    public boolean releaseTask(String sourceUrl, WorkerTaskAssignment task) {
+    public TaskReleaseOutcome releaseTask(String sourceUrl, WorkerTaskAssignment task) {
         try {
             restClient.post()
                     .uri(sourceUrl + "/jobs/tasks/{taskId}/release?workerId={workerId}",
                             task.taskId(), workerId)
                     .retrieve()
                     .toBodilessEntity();
-            return true;
+            return TaskReleaseOutcome.RELEASED;
         } catch (RestClientException e) {
-            log.warn("Failed to release task {} to {}: {}",
+            log.debug("Failed to release task {} to {}: {}",
                     shortId(task.taskId()), sourceUrl, e.getMessage());
-            return false;
+            return isRetryableReleaseFailure(e)
+                    ? TaskReleaseOutcome.RETRYABLE_FAILURE
+                    : TaskReleaseOutcome.REJECTED;
         }
+    }
+
+    private boolean isRetryableReleaseFailure(RestClientException failure) {
+        if (!(failure instanceof RestClientResponseException responseFailure)) {
+            return true;
+        }
+
+        int status = responseFailure.getStatusCode().value();
+        return status == 408 || status == 429 || status >= 500;
     }
 
     private void copyDownloadedChunk(InputStream input, OutputStream output) throws IOException {
