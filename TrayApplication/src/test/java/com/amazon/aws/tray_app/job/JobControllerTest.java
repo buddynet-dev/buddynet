@@ -44,7 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
+@SpringBootTest(properties = {
+        "spring.main.allow-bean-definition-overriding=true",
+        "source.chunk-size=32MB"
+})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class JobControllerTest {
 
@@ -103,6 +106,18 @@ class JobControllerTest {
                 .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.jobId").isNotEmpty());
+    }
+
+    @Test
+    void createJob_withoutChunkSize_usesConfiguredDefault() throws Exception {
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE))
+                .andExpect(status().isCreated());
+
+        assertThat(jobService.activeJob().chunkSizeBytes()).isEqualTo(32L * 1024 * 1024);
     }
 
     @Test
