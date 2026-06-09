@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -37,7 +36,7 @@ public class RemoteTaskReleaseRecovery implements DisposableBean {
             0,
             TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(MAX_PENDING_RELEASES),
-            namedThreadFactory("remote-release-recovery"),
+            Thread.ofPlatform().name("remote-release-recovery").daemon().factory(),
             new ThreadPoolExecutor.AbortPolicy());
 
     public RemoteTaskReleaseRecovery(ClaimTaskService claimTaskService) {
@@ -92,14 +91,6 @@ public class RemoteTaskReleaseRecovery implements DisposableBean {
         if (!releaseExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
             releaseExecutor.shutdownNow();
         }
-    }
-
-    private static ThreadFactory namedThreadFactory(String threadName) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, threadName);
-            thread.setDaemon(true);
-            return thread;
-        };
     }
 
     private String shortId(UUID id) {

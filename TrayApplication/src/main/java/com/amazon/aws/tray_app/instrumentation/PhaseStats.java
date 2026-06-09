@@ -10,6 +10,8 @@ import java.util.Map;
  */
 public class PhaseStats {
 
+    private static final String PHASE_SEPARATOR = " | ";
+
     private final Map<String, LongSummaryStatistics> phases = new LinkedHashMap<>();
     private final long startedNanos = System.nanoTime();
     private int localCount;
@@ -48,14 +50,16 @@ public class PhaseStats {
     public String phaseSummary() {
         StringBuilder sb = new StringBuilder();
         appendPhaseSummary(sb);
-        return sb.isEmpty() ? "no phases recorded" : sb.substring(3);
+        return sb.isEmpty()
+                ? "no phases recorded"
+                : sb.substring(PHASE_SEPARATOR.length());
     }
 
     private void appendPhaseSummary(StringBuilder sb) {
         phases.forEach((phase, s) -> {
             if (s.getCount() == 0) return;
             long avg = s.getCount() > 0 ? s.getSum() / s.getCount() : 0;
-            sb.append(" | ").append(phase)
+            sb.append(PHASE_SEPARATOR).append(phase)
               .append(": avg=").append(avg).append("ms")
               .append(" max=").append(s.getMax()).append("ms")
               .append(" total=").append(s.getSum()).append("ms");

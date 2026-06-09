@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Serializes partial-result insertion, final result merging, and completion-side
@@ -41,7 +40,8 @@ public class TaskResultRecorder implements DisposableBean {
     private final ResultMergeService resultMergeService;
     private final ApplicationEventPublisher eventPublisher;
     private final JobBenchmarkReporter benchmarkReporter;
-    private final ExecutorService resultRecorder = Executors.newSingleThreadExecutor(namedThreadFactory("result-recorder"));
+    private final ExecutorService resultRecorder = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().name("result-recorder").daemon().factory());
 
     private PhaseStats resultStats = new PhaseStats();
 
@@ -131,11 +131,4 @@ public class TaskResultRecorder implements DisposableBean {
         return id == null ? "none" : id.toString().substring(0, 8);
     }
 
-    private static ThreadFactory namedThreadFactory(String threadName) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, threadName);
-            thread.setDaemon(true);
-            return thread;
-        };
-    }
 }

@@ -1,8 +1,8 @@
 package com.amazon.aws.tray_app.source.benchmark;
 
 import com.amazon.aws.tray_app.config.BenchmarkProperties;
-import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.schema.DuckDbCsvSchemaFormatter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,7 +42,8 @@ public class BaselineBenchmarkService {
              Statement stmt = conn.createStatement()) {
             String path = escapePath(filePath);
             stmt.execute("CREATE TEMP VIEW input_table AS SELECT * FROM read_csv('"
-                    + path + "', HEADER=true, AUTO_DETECT=false, columns=" + columnsMap(schema) + ")");
+                    + path + "', HEADER=true, AUTO_DETECT=false, columns="
+                    + DuckDbCsvSchemaFormatter.columnsMap(schema) + ")");
             try (ResultSet rs = stmt.executeQuery(perChunkSql)) {
                 consumeFully(rs);
             }
@@ -66,24 +67,10 @@ public class BaselineBenchmarkService {
         log.info("[benchmark] baseline consumed {} row(s)", rows);
     }
 
-    private String columnsMap(CsvSchema schema) {
-        StringBuilder sb = new StringBuilder("{");
-        for (int i = 0; i < schema.columns().size(); i++) {
-            ColumnDefinition col = schema.columns().get(i);
-            if (i > 0) sb.append(", ");
-            sb.append("'").append(escape(col.name())).append("': '")
-              .append(escape(col.type())).append("'");
-        }
-        return sb.append("}").toString();
-    }
-
     private String escapePath(Path path) {
         return path.toAbsolutePath().toString()
                 .replace("\\", "/")
                 .replace("'", "''");
     }
 
-    private String escape(String value) {
-        return value.replace("'", "''");
-    }
 }

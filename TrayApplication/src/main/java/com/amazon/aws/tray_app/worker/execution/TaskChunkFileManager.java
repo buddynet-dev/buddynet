@@ -29,7 +29,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 
@@ -52,7 +51,7 @@ public class TaskChunkFileManager implements DisposableBean {
     private final Set<UUID> terminalLocalJobs = new HashSet<>();
     private UUID activeLocalJobId;
     private final ExecutorService cleanupExecutor = Executors.newSingleThreadExecutor(
-            namedThreadFactory("task-file-cleanup"));
+            Thread.ofPlatform().name("task-file-cleanup").daemon().factory());
 
     public TaskChunkFileManager(TaskMetricsCollector metricsCollector,
                                 CsvChunkStreamWriter csvChunkStreamWriter) {
@@ -204,14 +203,6 @@ public class TaskChunkFileManager implements DisposableBean {
 
     private String shortId(java.util.UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
-    }
-
-    private static ThreadFactory namedThreadFactory(String threadName) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, threadName);
-            thread.setDaemon(true);
-            return thread;
-        };
     }
 
     @Override

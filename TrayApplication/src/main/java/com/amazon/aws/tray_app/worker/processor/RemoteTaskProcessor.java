@@ -21,7 +21,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -50,9 +49,9 @@ public class RemoteTaskProcessor implements DisposableBean {
             0,
             TimeUnit.MILLISECONDS,
             new LinkedBlockingQueue<>(),
-            namedThreadFactory("remote-result-reporter"));
+            Thread.ofPlatform().name("remote-result-reporter").daemon().factory());
     private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor(
-            namedThreadFactory("worker-prefetch"));
+            Thread.ofPlatform().name("worker-prefetch").daemon().factory());
 
     public RemoteTaskProcessor(ClaimTaskService claimTaskService,
                                TaskExecutionService taskExecutionService,
@@ -216,14 +215,6 @@ public class RemoteTaskProcessor implements DisposableBean {
 
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
-    }
-
-    private static ThreadFactory namedThreadFactory(String threadName) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, threadName);
-            thread.setDaemon(true);
-            return thread;
-        };
     }
 
     @Override

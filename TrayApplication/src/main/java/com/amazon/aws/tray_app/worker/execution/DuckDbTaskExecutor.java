@@ -2,8 +2,8 @@ package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
-import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.schema.DuckDbCsvSchemaFormatter;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +56,7 @@ public class DuckDbTaskExecutor implements DisposableBean {
                     statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                             + escapeSqlPath(chunkFile)
                             + "', HEADER=true, AUTO_DETECT=false, columns="
-                            + columnsMap(schema)
+                            + DuckDbCsvSchemaFormatter.columnsMap(schema)
                             + ")");
                     recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
 
@@ -96,27 +96,6 @@ public class DuckDbTaskExecutor implements DisposableBean {
         return path.toAbsolutePath().toString()
                 .replace("\\", "/")
                 .replace("'", "''");
-    }
-
-    private String columnsMap(CsvSchema schema) {
-        StringBuilder columns = new StringBuilder("{");
-        for (int i = 0; i < schema.columns().size(); i++) {
-            ColumnDefinition column = schema.columns().get(i);
-            if (i > 0) {
-                columns.append(", ");
-            }
-            columns.append("'")
-                    .append(escapeSqlString(column.name()))
-                    .append("': '")
-                    .append(escapeSqlString(column.type()))
-                    .append("'");
-        }
-        columns.append("}");
-        return columns.toString();
-    }
-
-    private String escapeSqlString(String value) {
-        return value.replace("'", "''");
     }
 
     @Override
