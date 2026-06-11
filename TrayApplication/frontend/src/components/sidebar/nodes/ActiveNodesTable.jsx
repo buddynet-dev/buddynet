@@ -1,49 +1,59 @@
-// Displays active nodes returned by the local TrayApplication backend.
-import SectionCard from '../../SectionCard.jsx';
 import { useActiveNodes } from '../../../hooks/useActiveNodes.js';
 import { formatDate } from '../../../utils/formatDate.js';
 import '../../../css/sidebar/nodes/ActiveNodesTable.css';
 
-export default function ActiveNodesTable() {
+function shortId(uuid) {
+  if (!uuid) return '—';
+  return uuid.toString().substring(0, 8);
+}
+
+function nodeIcon() {
+  return '/icon_green.png';
+}
+
+export default function ActiveNodesTable({ localNodeId }) {
   const { nodes, loading, error } = useActiveNodes();
 
+  if (loading && nodes.length === 0) {
+    return <p className="node-cards__empty">loading…</p>;
+  }
+  if (error && nodes.length === 0) {
+    return <p className="node-cards__empty error">{error}</p>;
+  }
+  if (!loading && nodes.length === 0) {
+    return <p className="node-cards__empty">no peer nodes</p>;
+  }
+
   return (
-    <SectionCard title="Active Nodes">
-      {loading && nodes.length === 0 && <p>Loading active nodes…</p>}
-
-      {/* Error state (no stale data) */}
-      {error && nodes.length === 0 && <p className="error">{error}</p>}
-
-      {/* Empty state */}
-      {!loading && !error && nodes.length === 0 && <p>No active nodes found.</p>}
-
-      {/* Success state: render table */}
-      {nodes.length > 0 && (
-        <>
-          <table className="nodes-table">
-            <thead>
-              <tr>
-                <th>Node ID</th>
-                <th>IP Address</th>
-                <th>Port</th>
-                <th>Last Seen</th>
-              </tr>
-            </thead>
-            <tbody>
-              {nodes.map((node) => (
-                <tr key={node.nodeId} title={node.nodeId}>
-                  <td>{node.nodeId}</td>
-                  <td>{node.ip}</td>
-                  <td>{node.port}</td>
-                  <td>{formatDate(node.lastSeen)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {error && <p className="error">{error}</p>}
-        </>
-      )}
-    </SectionCard>
+    <div className="node-cards">
+      {nodes.map((node) => {
+        const isLocal = localNodeId && node.nodeId === localNodeId;
+        return (
+          <div
+            key={node.nodeId}
+            className={`node-card${isLocal ? ' node-card--local' : ''}`}
+            title={node.nodeId}
+          >
+            <div className="node-card__icon-wrap">
+              <img
+                className="node-card__icon"
+                src={nodeIcon()}
+                alt=""
+                aria-hidden="true"
+              />
+              {isLocal && <span className="node-card__you">you</span>}
+            </div>
+            <div className="node-card__info">
+              <span className="node-card__id">{shortId(node.nodeId)}</span>
+              <span className="node-card__addr">{node.ip}:{node.port}</span>
+              {node.lastSeen && (
+                <span className="node-card__seen">{formatDate(node.lastSeen)}</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {error && <p className="error" style={{ marginTop: 'var(--space-sm)', fontSize: 'var(--font-size-xs)' }}>{error}</p>}
+    </div>
   );
 }

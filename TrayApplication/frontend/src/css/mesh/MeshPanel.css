@@ -1,0 +1,598 @@
+/* ── Animations ─────────────────────────────────────────── */
+
+@keyframes screenPulse {
+  0%, 100% { opacity: 0.7; }
+  50%       { opacity: 1; }
+}
+
+@keyframes sourceBob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50%       { transform: translateY(-6px) rotate(3deg); }
+}
+
+@keyframes flow {
+  from { background-position: 100% 0; }
+  to   { background-position: 0% 0; }
+}
+
+@keyframes dotPulse {
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.7); }
+  40%            { opacity: 1; transform: scale(1); }
+}
+
+@keyframes progressShine {
+  from { background-position: 0 0; }
+  to   { background-position: 40px 0; }
+}
+
+@keyframes swim {
+  0%   { transform: translateX(-12vw) translateY(0); }
+  25%  { transform: translateX(26vw)  translateY(calc(var(--wave) * -1)); }
+  50%  { transform: translateX(64vw)  translateY(0); }
+  75%  { transform: translateX(90vw)  translateY(var(--wave)); }
+  100% { transform: translateX(112vw) translateY(0); }
+}
+
+@keyframes swimReverse {
+  0%   { transform: translateX(112vw) scaleX(-1) translateY(0); }
+  25%  { transform: translateX(74vw)  scaleX(-1) translateY(var(--wave)); }
+  50%  { transform: translateX(36vw)  scaleX(-1) translateY(0); }
+  75%  { transform: translateX(10vw)  scaleX(-1) translateY(calc(var(--wave) * -1)); }
+  100% { transform: translateX(-12vw) scaleX(-1) translateY(0); }
+}
+
+@keyframes fishBob {
+  0%, 100% { transform: rotate(-4deg); }
+  50%       { transform: rotate(4deg); }
+}
+
+@keyframes bubbleRise {
+  0%   { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  10%  { opacity: 0.7; }
+  85%  { opacity: 0.5; }
+  100% { transform: translate(var(--drift), -260px) scale(1); opacity: 0; }
+}
+
+/* ── Swimming fish layer ────────────────────────────────── */
+
+.fish-school {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s ease;
+}
+
+.fish-school--active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.fish {
+  position: absolute;
+  left: 0;
+  width: var(--fish-size);
+  height: var(--fish-size);
+  animation: swim var(--swim-duration) linear infinite;
+  animation-delay: var(--swim-delay);
+  will-change: transform;
+}
+
+.fish--rtl {
+  animation-name: swimReverse;
+}
+
+.fish--fast {
+  animation-duration: calc(var(--swim-duration) * 0.55);
+}
+
+.fish__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transform-origin: 50% 50%;
+  animation: fishBob 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 2px 3px rgba(17, 72, 143, 0.25));
+}
+
+/* ── Rising bubbles ─────────────────────────────────────── */
+
+.bubble {
+  position: absolute;
+  bottom: -20px;
+  width: var(--bubble-size);
+  height: var(--bubble-size);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.12) 60%, transparent 75%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: inset -1px -1px 2px rgba(47, 127, 196, 0.25);
+  animation: bubbleRise var(--rise-duration) ease-in infinite;
+  animation-delay: var(--rise-delay);
+  will-change: transform, opacity;
+}
+
+/* ── Panel shell ────────────────────────────────────────── */
+
+.mesh-panel {
+  flex: 1;
+  min-height: 280px;
+  background:
+    radial-gradient(140% 100% at 50% -10%, rgba(127, 196, 232, 0.30) 0%, transparent 55%),
+    radial-gradient(100% 80% at 80% 110%, rgba(170, 184, 232, 0.22) 0%, transparent 50%),
+    linear-gradient(180deg, #eef6fb 0%, #dcebf4 100%);
+  box-shadow: var(--bevel-sunken);
+  margin: 3px var(--space-md) var(--space-md);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: min-height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running,
+.mesh-panel--done {
+  min-height: 600px;
+}
+
+/* ── Job summary placard — floats over the top-left corner ── */
+
+.job-summary {
+  position: absolute;
+  top: var(--space-md);
+  left: var(--space-md);
+  max-width: min(380px, calc(100% - 2 * var(--space-md)));
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(6px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--bevel-raised);
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 3;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.job-summary--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.job-summary__file {
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+}
+
+.job-summary__steps {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.job-summary__time {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+/* ── Node body ──────────────────────────────────────────── */
+
+.mesh-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md) var(--space-lg);
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+}
+
+.mesh-empty {
+  font-size: var(--font-size-base);
+  color: var(--color-text-muted);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.mesh-empty::before {
+  content: '';
+  width: 48px;
+  height: 48px;
+  background: url('/fish/clownfish.png') center / contain no-repeat;
+  image-rendering: pixelated;
+  opacity: 0.55;
+  animation: fishBob 3s ease-in-out infinite;
+}
+
+/* ── Wheel — hub-and-spoke layout ───────────────────────── */
+/* Workers ring the source; everyone connects inward to it.   */
+/* Square aspect ratio keeps angle math undistorted.          */
+
+.mesh-wheel {
+  position: relative;
+  width: min(100%, 340px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .mesh-wheel,
+.mesh-panel--done .mesh-wheel {
+  width: min(100%, 560px);
+}
+
+/* ── Grid — calm row of nodes when there's no source to ring ───── */
+
+.mesh-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-xl);
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Hub: source node(s), centered ──────────────────────── */
+
+.mesh-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+}
+
+.mesh-hub__slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(calc(-50% + var(--offset, 0px)), -38px);
+}
+
+/* ── Spokes: worker nodes arranged in a ring ────────────── */
+/* They glide to their ring position with a transition, so   */
+/* the layout reorganizes smoothly when a job starts/ends.   */
+
+.mesh-spoke {
+  position: absolute;
+  transform: translate(-50%, -38px);
+  transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1), top 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 2;
+}
+
+/* ── Connecting line: hub center outward to a spoke ─────── */
+
+.mesh-line {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  background: var(--color-border-subtle);
+  transform-origin: left center;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  z-index: 1;
+}
+
+.mesh-line--running,
+.mesh-line--done {
+  opacity: 1;
+}
+
+.mesh-line--running {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--aqua-sky) 0px,
+    var(--aqua-sky) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  background-size: 200% 100%;
+  animation: flow 0.8s linear infinite;
+}
+
+.mesh-line--done {
+  background: var(--color-border-subtle);
+  opacity: 0.3;
+  animation: none;
+}
+
+/* ── Single monitor node ────────────────────────────────── */
+
+.monitor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 104px;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor,
+.mesh-panel--done .monitor {
+  width: 124px;
+}
+
+.monitor__screen {
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor__screen,
+.mesh-panel--done .monitor__screen {
+  width: 92px;
+  height: 92px;
+}
+
+.monitor__screen--pulse {
+  animation: screenPulse 1.2s ease-in-out infinite;
+}
+
+/* The source gets a cute little bob — it's eagerly handing out chunks */
+.monitor__screen--source {
+  animation: sourceBob 2.6s ease-in-out infinite;
+}
+
+.monitor__icon {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  display: block;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mesh-panel--running .monitor__icon,
+.mesh-panel--done .monitor__icon {
+  width: 76px;
+  height: 76px;
+}
+
+.monitor__id {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+.monitor__you {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: 2px;
+  padding: 0 4px;
+  line-height: 1.5;
+}
+
+.monitor__status {
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.monitor--source .monitor__status {
+  color: var(--color-warn);
+}
+
+.monitor--working .monitor__status {
+  color: var(--color-accent);
+}
+
+/* Activity indicator — honest "doing something" cue, not a fake quantity.   */
+/* Nodes pull chunks from a shared queue, so per-node progress can't be      */
+/* known; three staggered dots simply say "this one's pulling chunks".       */
+.monitor__activity {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+.monitor__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: dotPulse 1.1s ease-in-out infinite;
+}
+
+.monitor--source .monitor__dot {
+  background: var(--color-warn);
+}
+
+.monitor__dot:nth-child(2) { animation-delay: 0.15s; }
+.monitor__dot:nth-child(3) { animation-delay: 0.3s; }
+
+/* ── Idle footer hint ───────────────────────────────────── */
+
+.mesh-idle-hint {
+  flex-shrink: 0;
+  max-height: 0;
+  padding: 0 var(--space-lg);
+  font-size: var(--font-size-base);
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.4s ease;
+}
+
+.mesh-idle-hint--visible {
+  max-height: 52px;
+  padding: var(--space-sm) var(--space-lg);
+  opacity: 1;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.mesh-idle-hint__sep {
+  color: var(--color-border);
+}
+
+/* ── Overall progress bar (running state) ───────────────── */
+
+.mesh-progress {
+  flex-shrink: 0;
+  max-height: 0;
+  padding: 0 var(--space-lg);
+  border-top: 1px solid transparent;
+  background: var(--color-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-height 0.4s ease, opacity 0.3s ease, padding 0.4s ease, border-color 0.4s ease;
+}
+
+.mesh-progress--visible {
+  max-height: 110px;
+  padding: var(--space-md) var(--space-lg);
+  border-top-color: var(--color-border-subtle);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mesh-progress__hd,
+.mesh-progress__ft {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.mesh-progress__hd {
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: var(--font-size-xs);
+}
+
+.mesh-progress__pct {
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: var(--font-size-md);
+  letter-spacing: 0;
+}
+
+.mesh-progress__bar {
+  height: 16px;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--bevel-sunken);
+}
+
+.mesh-progress__fill {
+  height: 100%;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.25) 0px,
+      rgba(255, 255, 255, 0.25) 8px,
+      transparent 8px,
+      transparent 16px
+    ),
+    linear-gradient(180deg, var(--aqua-sky), var(--color-accent));
+  background-size: 40px 40px, 100% 100%;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: width 0.6s ease;
+  animation: progressShine 1.4s linear infinite;
+}
+
+/* ── Results panel (done state, slides up) ──────────────── */
+
+.results-panel {
+  flex-shrink: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  border-top: 1px solid transparent;
+  transition: max-height 0.5s ease, opacity 0.4s ease, border-color 0.4s ease, padding 0.5s ease;
+}
+
+.results-panel--visible {
+  max-height: 96px;
+  padding: var(--space-md) var(--space-lg);
+  opacity: 1;
+  border-color: var(--color-border-subtle);
+}
+
+.results-panel__msg {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-ok);
+}
+
+.results-panel__dl {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--titlebar-to) 0%, var(--titlebar-from) 100%);
+  box-shadow: var(--bevel-raised), 0 4px 14px rgba(17, 72, 143, 0.3);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  transition: transform var(--transition-micro), box-shadow var(--transition-micro), filter var(--transition-micro);
+}
+
+.results-panel__dl:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.results-panel__dl:active {
+  filter: brightness(0.95);
+  transform: translateY(1px);
+  box-shadow: var(--bevel-pressed), 0 2px 8px rgba(17, 72, 143, 0.28);
+}
+
+/* ── Accessibility: disable all motion for users who prefer it ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .fish,
+  .fish__img,
+  .mesh-empty::before,
+  .monitor__screen--pulse,
+  .monitor__screen--source,
+  .mesh-line--running,
+  .mesh-progress__fill {
+    animation: none;
+  }
+}

@@ -1,47 +1,99 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState, useCallback, useEffect } from "react";
 import "./css/App.css";
 
 import CreateJobForm from "./components/jobs/CreateJobForm.jsx";
-import JobProgressPanel from "./components/jobs/JobProgressPanel.jsx";
-import RightSidebar from "./components/sidebar/RightSidebar.jsx";
+import MeshPanel from "./components/mesh/MeshPanel.jsx";
+import SettingsGear from "./components/settings/SettingsGear.jsx";
+import SettingsPanel from "./components/settings/SettingsPanel.jsx";
+import { tabIcon, tabTitle } from "./utils/tabStatus.js";
 
 const ACTIVE_JOB_ID_KEY = "tray-app.activeJobId";
+const ACTIVE_JOB_STATE_KEY = "tray-app.activeJobState";
 
 export default function App() {
-  // jobId is the only shared state — passed down to CreateJobForm and JobProgressPanel
+  // Persisting both jobId and appState means a reload can restore the exact
+  // state the job was in (including 'done') instead of guessing 'running'
+  // and flashing the progress UI until the next poll corrects it.
   const [jobId, setJobId] = useState(() => localStorage.getItem(ACTIVE_JOB_ID_KEY));
-  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(false);
-
-  const clearJobId = useCallback(() => setJobId(null), []);
+  const [appState, setAppState] = useState(() => {
+    if (!localStorage.getItem(ACTIVE_JOB_ID_KEY)) return 'idle';
+    return localStorage.getItem(ACTIVE_JOB_STATE_KEY) === 'done' ? 'done' : 'running';
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [jobSummary, setJobSummary] = useState(null);
+  const [progressPct, setProgressPct] = useState(null);
 
   useEffect(() => {
     if (jobId) {
       localStorage.setItem(ACTIVE_JOB_ID_KEY, jobId);
+      localStorage.setItem(ACTIVE_JOB_STATE_KEY, appState);
     } else {
       localStorage.removeItem(ACTIVE_JOB_ID_KEY);
+      localStorage.removeItem(ACTIVE_JOB_STATE_KEY);
     }
-  }, [jobId]);
+  }, [jobId, appState]);
+
+  useEffect(() => {
+    document.title = tabTitle(appState, progressPct);
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = tabIcon(appState);
+  }, [appState, progressPct]);
+
+  const handleJobCreated = useCallback((id, summary) => {
+    setJobId(id);
+    setAppState('running');
+    setJobSummary(summary);
+    setProgressPct(null);
+  }, []);
+
+  const handleJobComplete = useCallback(() => {
+    setAppState('done');
+    setProgressPct(null);
+  }, []);
+
+  const resetToIdle = useCallback(() => {
+    setJobId(null);
+    setAppState('idle');
+    setJobSummary(null);
+    setProgressPct(null);
+  }, []);
+
+  const handleProgress = useCallback((pct) => {
+    setProgressPct(pct);
+  }, []);
 
   return (
-    <>
+    <div className="app-shell">
       <header className="app-header">
-        <h1>Distributed CSV Processor</h1>
-        <p className="app-header__subtitle">
-          Local dashboard — create jobs, monitor progress, observe worker state.
-        </p>
+        <img src="/icon_blue.png" alt="" className="app-header__logo" aria-hidden="true" />
+        <span className="app-header__name">BUDDYNET</span>
+        <span className="app-header__sep">//</span>
+        <span className="app-header__subtitle">distributed csv processor</span>
+        <SettingsGear onClick={() => setSettingsOpen((v) => !v)} active={settingsOpen} />
+        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </header>
 
-      <main className="dashboard-grid">
-        <section className="dashboard-main">
-          <CreateJobForm onJobCreated={setJobId} />
-          <JobProgressPanel jobId={jobId} onJobNotFound={clearJobId} />
-        </section>
-      </main>
+      <div className="dashboard-stack">
+        <main className="dashboard-main">
+          <div className={`builder-wrap${appState !== 'idle' ? ' builder-wrap--collapsed' : ''}`}>
+            <CreateJobForm onJobCreated={handleJobCreated} />
+          </div>
+          <div className={`run-another${appState === 'done' ? ' run-another--visible' : ''}`}>
+            <button type="button" onClick={resetToIdle}>
+              ↺ run another query
+            </button>
+          </div>
+        </main>
 
-      <RightSidebar
-        isOpen={isRightSidebarOpen}
-        onToggle={() => setIsRightSidebarOpen((isOpen) => !isOpen)}
-      />
-    </>
+        <MeshPanel
+          appState={appState}
+          jobId={jobId}
+          jobSummary={jobSummary}
+          onComplete={handleJobComplete}
+          onNotFound={resetToIdle}
+          onProgress={handleProgress}
+        />
+      </div>
+    </div>
   );
 }

@@ -3,36 +3,23 @@ import ColumnSelect from './ColumnSelect.jsx';
 import { operatorLabel } from '../../../../utils/pipelineToSql.js';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
-/**
- * FilterConfig - Configuration component for filter operations
- * Allows specifying column, operator, and value
- *  
- * @param {{
- *   config: { column?: string, operator?: string, value?: string },
- *   onChange: (config: object) => void,
- *   columnOptions?: string[]
- * }} props
- */
 export default function FilterConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
   const [operator, setOperator] = useState(config.operator || 'gt');
   const [value, setValue] = useState(config.value || '');
 
   useEffect(() => {
-    // Update local state if config changes externally
     setColumn(config.column || '');
     setOperator(config.operator || 'gt');
     setValue(config.value || '');
   }, [config]);
 
-  const handleColumnChange = (e) => {
-    const newColumn = e.target.value;
+  const handleColumnChange = (newColumn) => {
     setColumn(newColumn);
     onChange({ column: newColumn, operator, value });
   };
 
-  const handleOperatorChange = (e) => {
-    const newOperator = e.target.value;
+  const handleOperatorChange = (newOperator) => {
     setOperator(newOperator);
     onChange({ column, operator: newOperator, value });
   };
@@ -48,26 +35,33 @@ export default function FilterConfig({ config, onChange, columnOptions = [] }) {
       <ColumnSelect
         label="Column"
         value={column}
-        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        onChange={handleColumnChange}
         columnOptions={columnOptions}
         placeholder="e.g., age"
       />
 
-      <label>
-        Operator
-        <select
-          value={operator}
-          onChange={handleOperatorChange}
-          className="config-select"
-        >
-          <option value="gt">Greater than (&gt;)</option>
-          <option value="lt">Less than (&lt;)</option>
-          <option value="eq">Equal to (=)</option>
-          <option value="ne">Not equal to (!=)</option>
-          <option value="gte">Greater than or equal (&gt;=)</option>
-          <option value="lte">Less than or equal (&lt;=)</option>
-        </select>
-      </label>
+      <div className="config-field">
+        <span className="config-label">Operator</span>
+        <div className="config-chip-row">
+          {[
+            { value: 'gt', label: '>' },
+            { value: 'gte', label: '>=' },
+            { value: 'lt', label: '<' },
+            { value: 'lte', label: '<=' },
+            { value: 'eq', label: '=' },
+            { value: 'ne', label: '!=' },
+          ].map((op) => (
+            <button
+              key={op.value}
+              type="button"
+              className={`config-chip${operator === op.value ? ' config-chip--selected' : ''}`}
+              onClick={() => handleOperatorChange(op.value)}
+            >
+              {op.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <label>
         Value
@@ -81,7 +75,7 @@ export default function FilterConfig({ config, onChange, columnOptions = [] }) {
       </label>
 
       <p className="config-hint">
-        Filter rows where {column || 'column'} {operatorLabel(operator)} {value || 'value'}
+        Keep rows where {column || 'column'} {operatorLabel(operator)} {value || 'value'}
       </p>
     </div>
   );

@@ -1,39 +1,33 @@
-// Shows whether the local TrayApplication backend can reach the registry.
-
-import SectionCard from "../../SectionCard.jsx";
-import { useRegistryStatus } from "../../../hooks/useRegistryStatus.js";
-import { formatDate } from "../../../utils/formatDate.js";
+import { useRegistryStatus } from '../../../hooks/useRegistryStatus.js';
+import { formatDate } from '../../../utils/formatDate.js';
 
 export default function RegistryStatus() {
   const { status, loading, error } = useRegistryStatus();
 
-  return (
-    <SectionCard title="Registry Status">
-      {loading && !status && <p>Loading registry status...</p>}
+  if (loading && !status) return <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>loading…</p>;
+  if (error && !status) return <p className="error">{error}</p>;
+  if (!status) return null;
 
-      {status && (
+  const reachable = status.reachable;
+
+  return (
+    <dl className="kv-list">
+      <dt className="kv-list__key">status</dt>
+      <dd className="kv-list__val">
+        <span className={`status-dot status-dot--${reachable ? 'ok' : 'err'}`}>
+          {reachable ? 'reachable' : 'unreachable'}
+        </span>
+      </dd>
+
+      <dt className="kv-list__key">url</dt>
+      <dd className="kv-list__val">{status.registryUrl ?? '—'}</dd>
+
+      {status.lastChecked && (
         <>
-          <p>
-            Registry:{" "}
-            <strong>{status.reachable ? "Reachable" : "Unreachable"}</strong>
-          </p>
-          <p>URL: <strong>{status.registryUrl ?? "-"}</strong></p>
-          {status.lastSuccessfulHeartbeatAt && (
-            <p>
-              Last Successful Heartbeat:{" "}
-              <strong>{formatDate(status.lastSuccessfulHeartbeatAt)}</strong>
-            </p>
-          )}
-          {status.lastFailedCheckAt && (
-            <p>
-              Last Failed Check: <strong>{formatDate(status.lastFailedCheckAt)}</strong>
-            </p>
-          )}
+          <dt className="kv-list__key">checked</dt>
+          <dd className="kv-list__val">{formatDate(status.lastChecked)}</dd>
         </>
       )}
-
-      {error && <p className="error">{error}</p>}
-    </SectionCard>
+    </dl>
   );
 }
-
