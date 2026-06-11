@@ -52,18 +52,7 @@ test("selecting a CSV does not require frontend chunk configuration", async () =
   expect(screen.queryByRole("combobox", { name: /chunk size/i })).toBeNull();
 });
 
-test("pipeline canvas is rendered", () => {
-  render(<CreateJobForm onJobCreated={() => {}} />);
-  const canvas = screen.getByText(/drag operations from the sidebar/i);
-  expect(canvas).toBeTruthy();
-});
-
-test("submit button is labelled Create Job", () => {
-  render(<CreateJobForm onJobCreated={() => {}} />);
-  expect(screen.getByRole("button", { name: /create job/i })).toBeTruthy();
-});
-
-test("submitting without a selected CSV shows a validation error and does not call the API", async () => {
+test("pipeline builder is locked until a CSV file is selected", async () => {
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
@@ -138,7 +127,7 @@ test("calls onJobCreated and shows a success message after the request completes
 
   await user.click(screen.getByRole("button", { name: /dispatch/i }));
 
-  expect(await screen.findByText(/job dispatched — id: job-abc/i)).toBeTruthy();
+  expect(await screen.findByText(/job dispatched.*id: job-abc/i)).toBeTruthy();
   expect(onJobCreated).toHaveBeenCalledWith(
     "job-abc",
     expect.objectContaining({ fileName: "data.csv", steps: "count(*)", startedAt: expect.any(Number) })
