@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.file.local.web;
 
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.file.local.picker.LocalFilePicker;
@@ -16,7 +17,6 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -37,9 +37,13 @@ class LocalFileControllerTest {
     @BeforeEach
     void setUp() {
         localFilePicker = mock(LocalFilePicker.class);
-        localFileRegistry = new LocalFileRegistry(new CsvSchemaService());
+        localFileRegistry = new LocalFileRegistry(
+                new CsvSchemaService(),
+                mock(PreparedCsvChunkService.class));
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new LocalFileController(localFilePicker, localFileRegistry))
+                .standaloneSetup(new LocalFileController(
+                        localFilePicker,
+                        localFileRegistry))
                 .build();
     }
 
@@ -99,10 +103,13 @@ class LocalFileControllerTest {
         Path csv = tempDir.resolve("broken.csv");
         LocalFileRegistry failingRegistry = mock(LocalFileRegistry.class);
         MockMvc failingMockMvc = MockMvcBuilders
-                .standaloneSetup(new LocalFileController(localFilePicker, failingRegistry))
+                .standaloneSetup(new LocalFileController(
+                        localFilePicker,
+                        failingRegistry))
                 .build();
         when(localFilePicker.pickCsvFile()).thenReturn(Optional.of(csv));
-        when(failingRegistry.register(eq(csv))).thenThrow(new IOException("disk error"));
+        when(failingRegistry.register(csv))
+                .thenThrow(new IOException("disk error"));
 
         failingMockMvc.perform(post("/local-files/select"))
                 .andExpect(status().isInternalServerError())

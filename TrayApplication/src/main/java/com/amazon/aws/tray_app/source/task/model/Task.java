@@ -2,7 +2,9 @@ package com.amazon.aws.tray_app.source.task.model;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -12,6 +14,8 @@ public class Task {
 
     private final UUID taskId;
     private final ChunkBoundary chunkBoundary;
+    // Null when the task should be materialized from the source byte ranges.
+    private final Path preparedChunkFile;
     private final String perChunkSql;
 
     private volatile TaskStatus status;
@@ -19,10 +23,14 @@ public class Task {
     private volatile Instant assignedAt;
     private volatile boolean assignedLocally;
 
-    public Task(UUID taskId, ChunkBoundary chunkBoundary, String perChunkSql) {
-        this.taskId = taskId;
-        this.chunkBoundary = chunkBoundary;
-        this.perChunkSql = perChunkSql;
+    public Task(UUID taskId,
+                ChunkBoundary chunkBoundary,
+                String perChunkSql,
+                Path preparedChunkFile) {
+        this.taskId = Objects.requireNonNull(taskId, "taskId");
+        this.chunkBoundary = Objects.requireNonNull(chunkBoundary, "chunkBoundary");
+        this.preparedChunkFile = preparedChunkFile;
+        this.perChunkSql = Objects.requireNonNull(perChunkSql, "perChunkSql");
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
@@ -31,15 +39,12 @@ public class Task {
 
     public UUID taskId() { return taskId; }
     public ChunkBoundary chunkBoundary() { return chunkBoundary; }
+    public Path preparedChunkFile() { return preparedChunkFile; }
     public String perChunkSql() { return perChunkSql; }
     public TaskStatus status() { return status; }
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
     public boolean assignedLocally() { return assignedLocally; }
-
-    public void markAssigned(UUID workerId, Instant assignedAt) {
-        markAssigned(workerId, assignedAt, false);
-    }
 
     public void markAssigned(UUID workerId, Instant assignedAt, boolean local) {
         this.status = TaskStatus.ASSIGNED;

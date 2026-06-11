@@ -78,9 +78,18 @@ export default function CreateJobForm({ onJobCreated }) {
 
     try {
       const pipeline = pipelineToSql(operations);
-      const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
-      setSuccessMessage(`job dispatched — id: ${jobId}`);
-      const summary = { fileName: selectedLocalFile.fileName, steps: describePipeline(operations), startedAt: Date.now() };
+      const jobId = await createJob({
+        fileId: selectedLocalFile.fileId,
+        pipeline
+      });
+
+      const summary = {
+        fileName: selectedLocalFile.fileName,
+        steps: describePipeline(operations),
+        startedAt: Date.now()
+      };
+      setSuccessMessage(`job dispatched \u2014 id: ${jobId}`);
+
       setOperations([]);
       setSelectedOperationId(null);
       clearSelectedFile();

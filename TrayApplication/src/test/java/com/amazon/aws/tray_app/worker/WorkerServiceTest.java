@@ -355,6 +355,7 @@ class WorkerServiceTest {
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 1),
                 new ChunkBoundary(1, 10),
+                null,
                 schema(),
                 "SELECT * FROM input_table");
     }

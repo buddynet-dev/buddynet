@@ -43,8 +43,8 @@ class TaskAssignmentServiceTest {
         taskAssignmentService = newTaskAssignmentService(eventPublisher);
         job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
                 "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
-                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
+                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null),
+                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null)
         ), 0);
         taskAssignmentService.start(job);
     }
@@ -167,7 +167,7 @@ class TaskAssignmentServiceTest {
     void resetTimedOutTasks_publishesEventWhenTaskIsRequeued() {
         UUID workerId = UUID.randomUUID();
         Task task = assignTask(workerId);
-        task.markAssigned(workerId, Instant.now().minusSeconds(20));
+        task.markAssigned(workerId, Instant.now().minusSeconds(20), false);
 
         taskAssignmentService.resetTimedOutTasks();
 
@@ -205,8 +205,8 @@ class TaskAssignmentServiceTest {
     void completeTask_whenMergeFails_marksJobFailed() {
         Job failingJob = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
                 "SELECT missing_column FROM partial_results", JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data"),
-                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data")
+                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null),
+                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null)
         ), 0);
         taskAssignmentService.start(failingJob);
 

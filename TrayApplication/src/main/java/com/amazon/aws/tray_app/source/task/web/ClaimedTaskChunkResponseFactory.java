@@ -60,11 +60,17 @@ class ClaimedTaskChunkResponseFactory {
             try {
                 OutputStream chunkOutput = encodedOutput(countedOutput, encoding);
                 try {
-                    csvChunkStreamWriter.write(
-                            assignment.sourceFile(),
-                            assignment.headerBoundary(),
-                            assignment.chunkBoundary(),
-                            chunkOutput);
+                    if (assignment.preparedChunkFile() != null) {
+                        csvChunkStreamWriter.writePrepared(
+                                assignment.preparedChunkFile(),
+                                chunkOutput);
+                    } else {
+                        csvChunkStreamWriter.write(
+                                assignment.sourceFile(),
+                                assignment.headerBoundary(),
+                                assignment.chunkBoundary(),
+                                chunkOutput);
+                    }
                 } catch (Exception e) {
                     finishAfterFailure(chunkOutput, encoding, e);
                     throw e;

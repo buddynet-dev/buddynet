@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app;
 import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.config.RegistryProperties;
 import com.amazon.aws.tray_app.config.TrayProperties;
+import com.amazon.aws.tray_app.source.chunking.PrechunkProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -14,7 +15,12 @@ import java.nio.file.Path;
 
 @SpringBootApplication
 @EnableScheduling
-@EnableConfigurationProperties({TrayProperties.class, RegistryProperties.class, BenchmarkProperties.class})
+@EnableConfigurationProperties({
+        TrayProperties.class,
+        RegistryProperties.class,
+        BenchmarkProperties.class,
+        PrechunkProperties.class
+})
 public class TrayApplication {
 
     private static final Path CONFIG_FILE = Path.of(

@@ -53,7 +53,8 @@ class TaskControllerTest {
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
-                new ChunkBoundary(8, 16));
+                new ChunkBoundary(8, 16),
+                null);
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
@@ -78,6 +79,34 @@ class TaskControllerTest {
     }
 
     @Test
+    void claimAndDownloadChunk_whenPreparedFileExists_streamsPreparedFile() throws Exception {
+        UUID workerId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        Path preparedFile = Path.of("prepared.csv");
+        TaskAssignmentResponse response = new TaskAssignmentResponse(
+                taskId, jobId, "SELECT * FROM input_table", schema());
+        AssignedTaskChunk chunk = new AssignedTaskChunk(
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 8),
+                new ChunkBoundary(8, 16),
+                preparedFile);
+
+        when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
+        when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
+
+        var result = mockMvc.perform(get("/jobs/tasks/claim-chunk")
+                        .param("workerId", workerId.toString()))
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(header().longValue("Content-Length", 16));
+
+        verify(csvChunkStreamWriter).writePrepared(eq(preparedFile), any());
+    }
+
+    @Test
     void claimAndDownloadChunk_whenWorkerAcceptsLz4_returnsLz4Stream() throws Exception {
         UUID workerId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
@@ -87,7 +116,8 @@ class TaskControllerTest {
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
-                new ChunkBoundary(8, 16));
+                new ChunkBoundary(8, 16),
+                null);
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
@@ -121,7 +151,8 @@ class TaskControllerTest {
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 3),
-                new ChunkBoundary(3, content.length));
+                new ChunkBoundary(3, content.length),
+                null);
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));
@@ -163,7 +194,8 @@ class TaskControllerTest {
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
-                new ChunkBoundary(8, 16));
+                new ChunkBoundary(8, 16),
+                null);
 
         when(taskAssignmentService.assignNextRemoteTask(workerId)).thenReturn(Optional.of(response));
         when(taskAssignmentService.assignedTaskChunk(taskId, workerId)).thenReturn(Optional.of(chunk));

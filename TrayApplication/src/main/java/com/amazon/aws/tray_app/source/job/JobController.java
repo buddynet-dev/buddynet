@@ -2,8 +2,6 @@ package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.job.result.JobResultDownloadService;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.util.unit.DataSize;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,24 +19,19 @@ public class JobController {
 
     private final JobService jobService;
     private final JobResultDownloadService jobResultDownloadService;
-    private final long defaultChunkSizeBytes;
 
     public JobController(JobService jobService,
-                         JobResultDownloadService jobResultDownloadService,
-                         @Value("${source.chunk-size:256MB}") DataSize defaultChunkSize) {
+                         JobResultDownloadService jobResultDownloadService) {
         this.jobService = jobService;
         this.jobResultDownloadService = jobResultDownloadService;
-        this.defaultChunkSizeBytes = defaultChunkSize.toBytes();
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public CreateJobResponse createJob(
             @RequestParam("fileId") UUID fileId,
-            @RequestParam("pipeline") String pipeline,
-            @RequestParam(value = "chunkSizeBytes", required = false) Long chunkSizeBytes) {
-        long resolvedChunkSize = chunkSizeBytes != null ? chunkSizeBytes : defaultChunkSizeBytes;
-        Job job = jobService.createJob(fileId, pipeline, resolvedChunkSize);
+            @RequestParam("pipeline") String pipeline) {
+        Job job = jobService.createJob(fileId, pipeline);
         return new CreateJobResponse(job.jobId());
     }
 

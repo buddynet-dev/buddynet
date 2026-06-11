@@ -99,12 +99,38 @@ class TaskExecutionServiceTest {
                 csv,
                 new ChunkBoundary(0, headerEnd),
                 new ChunkBoundary(headerEnd, firstRowEnd),
+                null,
                 schema(),
                 "SELECT SUM(sales) AS total_sales FROM input_table");
 
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
         assertThat(((Number) result.rows().get(0).get(0)).longValue()).isEqualTo(10L);
+    }
+
+    @Test
+    void executeLocal_reusesPreparedChunkWithoutDeletingIt() throws Exception {
+        Path source = Files.writeString(
+                tempDir.resolve("source.csv"),
+                "name,sales\nA,10\nB,20\n");
+        Path prepared = Files.writeString(
+                tempDir.resolve("prepared.csv"),
+                "name,sales\nA,10\n");
+        LocalTaskAssignment task = new LocalTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                source,
+                new ChunkBoundary(0, 11),
+                new ChunkBoundary(11, 16),
+                prepared,
+                schema(),
+                "SELECT SUM(sales) AS total_sales FROM input_table");
+
+        QueryResult result = taskExecutionService.executeLocal(task, null);
+
+        assertThat(((Number) result.rows().get(0).get(0)).longValue()).isEqualTo(10L);
+        assertThat(prepared).exists();
+        assertThat(chunkFileManager.deferredLocalFileCount(task.jobId())).isZero();
     }
 
     @Test

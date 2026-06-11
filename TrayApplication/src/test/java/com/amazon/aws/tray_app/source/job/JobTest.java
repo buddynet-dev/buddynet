@@ -48,7 +48,11 @@ class JobTest {
     }
 
     private static Task task(long startByte, long endByte) {
-        return new Task(UUID.randomUUID(), new ChunkBoundary(startByte, endByte), "SELECT * FROM data");
+        return new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(startByte, endByte),
+                "SELECT * FROM data",
+                null);
     }
 
     private static CsvSchema schema() {
