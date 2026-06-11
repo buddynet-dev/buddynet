@@ -1,18 +1,12 @@
-// Local CSV selection + visual pipeline builder + submit.
-
 import { useState } from "react";
-import SectionCard from "../SectionCard.jsx";
-import LeftSidebar from "./pipeline/LeftSidebar.jsx";
-import PipelineCanvas from "./pipeline/PipelineCanvas.jsx";
+import StepBuilder from "./pipeline/StepBuilder.jsx";
 import { createJob } from "../../api/jobsApi.js";
 import { useLocalFileSelection } from "../../hooks/useLocalFileSelection.js";
 import { validatePipeline } from "../../utils/pipelineSerializer.js";
 import { pipelineToSql } from "../../utils/pipelineToSql.js";
+import { describePipeline } from "../../utils/pipelineDescription.js";
 import "../../css/jobs/CreateJobForm.css";
 
-/**
- * @param {{ onJobCreated: (jobId: string) => void }} props
- */
 export default function CreateJobForm({ onJobCreated }) {
   const [operations, setOperations] = useState([]);
   const [selectedOperationId, setSelectedOperationId] = useState(null);
@@ -26,44 +20,39 @@ export default function CreateJobForm({ onJobCreated }) {
     columnOptions,
     selectFile,
     clearSelectedFile,
-    clearLocalFileError
+    clearLocalFileError,
   } = useLocalFileSelection();
 
-  // Pipeline state management methods
   const addOperation = (type) => {
     const newOperation = {
       id: `op-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       type,
-      config: {}
+      config: {},
     };
-    setOperations([...operations, newOperation]);
-    // Auto-select the newly added operation to show config
+    setOperations((prev) => [...prev, newOperation]);
     setSelectedOperationId(newOperation.id);
   };
 
   const removeOperation = (id) => {
-    setOperations(operations.filter(op => op.id !== id));
-    if (selectedOperationId === id) {
-      setSelectedOperationId(null);
-    }
+    setOperations((prev) => prev.filter((op) => op.id !== id));
+    if (selectedOperationId === id) setSelectedOperationId(null);
   };
 
   const updateOperationConfig = (id, config) => {
-    setOperations(operations.map(op => 
-      op.id === id ? { ...op, config } : op
-    ));
+    setOperations((prev) => prev.map((op) => (op.id === id ? { ...op, config } : op)));
   };
 
   const selectOperation = (id) => {
-    // Toggle selection: deselect if already selected
-    setSelectedOperationId(selectedOperationId === id ? null : id);
+    setSelectedOperationId((prev) => (prev === id ? null : id));
   };
 
   const reorderOperation = (fromIndex, toIndex) => {
-    const newOperations = [...operations];
-    const [movedOp] = newOperations.splice(fromIndex, 1);
-    newOperations.splice(toIndex, 0, movedOp);
-    setOperations(newOperations);
+    setOperations((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
   };
 
   const handleSelectLocalFile = async () => {
@@ -76,7 +65,6 @@ export default function CreateJobForm({ onJobCreated }) {
     e.preventDefault();
     clearLocalFileError();
 
-    // Validate pipeline using utility function
     const validation = validatePipeline(operations, selectedLocalFile);
     if (!validation.isValid) {
       setError(validation.error);
@@ -91,23 +79,14 @@ export default function CreateJobForm({ onJobCreated }) {
     try {
       const pipeline = pipelineToSql(operations);
       const jobId = await createJob({ fileId: selectedLocalFile.fileId, pipeline });
-      
-      // Display success message
-      setSuccessMessage(`Job created successfully! Job ID: ${jobId}`);
-      
-      // Clear canvas on success
+      setSuccessMessage(`job dispatched — id: ${jobId}`);
+      const summary = { fileName: selectedLocalFile.fileName, steps: describePipeline(operations), startedAt: Date.now() };
       setOperations([]);
       setSelectedOperationId(null);
       clearSelectedFile();
-      
-      // Notify parent component
-      onJobCreated(jobId);
+      onJobCreated(jobId, summary);
     } catch (err) {
-      if (err instanceof TypeError) {
-        setError("Network error. Please check your connection.");
-      } else {
-        setError(err.message);
-      }
+      setError(err instanceof TypeError ? "network error — check your connection" : err.message);
       setSuccessMessage(null);
     } finally {
       setLoading(false);
@@ -115,10 +94,15 @@ export default function CreateJobForm({ onJobCreated }) {
   };
 
   return (
-    <SectionCard title="Create Job">
+    <div className="create-job-panel">
+      <h2 className="section-card__title create-job-panel__title">Create Job</h2>
       <form onSubmit={handleSubmit} className="create-job-form">
+
+        {/* ── Step 1: CSV file ── */}
         <div className="csv-source-panel">
-          <label className="csv-source-label">CSV File</label>
+          <div className="workflow-step">
+            <span className="workflow-step__label">CSV File</span>
+          </div>
           <div className="csv-file-control">
             <button
               type="button"
@@ -126,63 +110,73 @@ export default function CreateJobForm({ onJobCreated }) {
               onClick={handleSelectLocalFile}
               disabled={selectingLocalFile}
             >
-              {selectingLocalFile ? "Selecting..." : "Select CSV"}
+              {selectingLocalFile ? "selecting…" : "select file"}
             </button>
             <span className="csv-file-control__name">
               {selectedLocalFile
-                ? `${selectedLocalFile.fileName} - ${formatBytes(selectedLocalFile.sizeBytes)}`
-                : "No file selected"}
+                ? `${selectedLocalFile.fileName} — ${formatBytes(selectedLocalFile.sizeBytes)}`
+                : "no file selected"}
             </span>
           </div>
 
-          {selectedLocalFile && (
+          {selectedLocalFile && columnOptions.length > 0 && (
             <div className="csv-source-panel__schema">
-              {columnOptions.map(column => (
-                <span key={column}>{column}</span>
+              {columnOptions.map((col) => (
+                <span key={col}>{col}</span>
               ))}
             </div>
           )}
         </div>
 
-        <div className="pipeline-builder-layout">
-          <LeftSidebar />
-          
-          <PipelineCanvas
-            operations={operations}
-            selectedOperationId={selectedOperationId}
-            onAddOperation={addOperation}
-            onRemoveOperation={removeOperation}
-            onSelectOperation={selectOperation}
-            onUpdateOperationConfig={updateOperationConfig}
-            onReorderOperation={reorderOperation}
-            columnOptions={columnOptions}
-          />
+        {/* ── Step 2: Pipeline ── */}
+        <div className={`pipeline-section${!selectedLocalFile ? ' pipeline-section--locked' : ''}`}>
+          <div className="workflow-step">
+            <span className="workflow-step__label">Pipeline Steps</span>
+          </div>
+
+          {!selectedLocalFile ? (
+            <div className="pipeline-locked-hint">
+              select a csv file to unlock pipeline builder
+            </div>
+          ) : (
+            <StepBuilder
+              operations={operations}
+              selectedOperationId={selectedOperationId}
+              onAddOperation={addOperation}
+              onRemoveOperation={removeOperation}
+              onSelectOperation={selectOperation}
+              onUpdateOperationConfig={updateOperationConfig}
+              onReorderOperation={reorderOperation}
+              columnOptions={columnOptions}
+            />
+          )}
         </div>
 
-        {(error || localFileError) && <p className="error">{error || localFileError}</p>}
-        {successMessage && <p className="success">{successMessage}</p>}
+        {/* ── Step 3: Submit ── */}
+        <div className="submit-section">
+          <div className="workflow-step">
+            <span className="workflow-step__label">Dispatch</span>
+          </div>
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Submitting…" : "Create Job"}
-        </button>
+          {(error || localFileError) && (
+            <p className="error">{error || localFileError}</p>
+          )}
+          {successMessage && <p className="success">{successMessage}</p>}
+
+          <button type="submit" disabled={loading || !selectedLocalFile}>
+            {loading ? "dispatching…" : "› dispatch"}
+          </button>
+        </div>
+
       </form>
-    </SectionCard>
+    </div>
   );
 }
 
 function formatBytes(bytes) {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes)) {
-    return '';
-  }
-
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-
-  const kilobytes = bytes / 1024;
-  if (kilobytes < 1024) {
-    return `${kilobytes.toFixed(1)} KB`;
-  }
-
-  return `${(kilobytes / 1024).toFixed(1)} MB`;
+  if (typeof bytes !== "number" || !Number.isFinite(bytes)) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
 }

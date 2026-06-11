@@ -2,26 +2,14 @@ import { useState, useEffect } from 'react';
 import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
-/**
- * MaxConfig - Configuration component for max operations
- * Requires specifying the target column
- * 
- * @param {{
- *   config: { column?: string },
- *   onChange: (config: object) => void,
- *   columnOptions?: string[]
- * }} props
- */
 export default function MaxConfig({ config, onChange, columnOptions = [] }) {
   const [column, setColumn] = useState(config.column || '');
 
   useEffect(() => {
-    // Update local state if config changes externally
     setColumn(config.column || '');
   }, [config]);
 
-  const handleColumnChange = (e) => {
-    const newColumn = e.target.value;
+  const handleColumnChange = (newColumn) => {
     setColumn(newColumn);
     onChange({ column: newColumn });
   };
@@ -31,15 +19,12 @@ export default function MaxConfig({ config, onChange, columnOptions = [] }) {
       <ColumnSelect
         label="Column"
         value={column}
-        onChange={(newColumn) => handleColumnChange({ target: { value: newColumn } })}
+        onChange={handleColumnChange}
         columnOptions={columnOptions}
         placeholder="e.g., salary"
         required
       />
-
-      <p className="config-hint">
-        Find the maximum value in the specified column
-      </p>
+      <p className="config-hint">Find the maximum value in the specified column</p>
     </div>
   );
 }
