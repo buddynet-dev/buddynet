@@ -34,6 +34,7 @@ export function pipelineToSql(operations) {
   const aggregateItems = [];
   const filters = [];
   const orderByItems = [];
+  const computedExpressions = [];
 
   for (const operation of operations) {
     const config = operation.config ?? {};
@@ -80,25 +81,66 @@ export function pipelineToSql(operations) {
         orderByItems.push(`${quoteIdentifier(config.column)} ${formatDirection(config.direction)}`);
         break;
 
+      case 'computedColumn':
+        requireColumn(config.leftColumn, 'computedColumn');
+        requireColumn(config.rightColumn, 'computedColumn');
+        requireColumn(config.outputColumn, 'computedColumn');
+        computedExpressions.push(buildComputedColumnExpression(config));
+        break;
+
+      case 'concatColumn':
+        requireColumnArray(config.columns, 'concatColumn');
+        requireColumn(config.outputColumn, 'concatColumn');
+        if (config.columns.length < 2) {
+          throw new Error('concatColumn requires at least two columns.');
+        }
+        computedExpressions.push(buildConcatColumnExpression(config));
+        break;
+
       default:
         throw new Error(`Unsupported pipeline operation: ${operation.type}`);
     }
   }
 
   const hasAggregates = aggregateItems.length > 0;
+
+  // Computed column output names shouldn't appear as plain column references
+  // since they're already produced by the computed expressions themselves.
+  const computedOutputNames = new Set(
+    operations
+      .filter(op => (op.type === 'computedColumn' || op.type === 'concatColumn') && op.config?.outputColumn?.trim())
+      .map(op => op.config.outputColumn)
+  );
+  const filteredSelectColumns = selectColumns.filter(col => !computedOutputNames.has(col));
+
   const selectItems = [
-    ...selectColumns.map(quoteIdentifier),
+    ...filteredSelectColumns.map(quoteIdentifier),
     ...aggregateItems
   ];
 
-  const sql = [`SELECT ${selectItems.length > 0 ? selectItems.join(', ') : '*'}`, 'FROM data'];
+  let selectClause;
+  const hasExplicitSelect = selectColumns.length > 0;
+  if (selectItems.length > 0 && computedExpressions.length > 0) {
+    selectClause = `SELECT ${selectItems.join(', ')}, ${computedExpressions.join(', ')}`;
+  } else if (selectItems.length > 0) {
+    selectClause = `SELECT ${selectItems.join(', ')}`;
+  } else if (computedExpressions.length > 0 && hasExplicitSelect) {
+    // User selected only computed column outputs — no need for *
+    selectClause = `SELECT ${computedExpressions.join(', ')}`;
+  } else if (computedExpressions.length > 0) {
+    selectClause = `SELECT *, ${computedExpressions.join(', ')}`;
+  } else {
+    selectClause = 'SELECT *';
+  }
+
+  const sql = [selectClause, 'FROM data'];
 
   if (filters.length > 0) {
     sql.push(`WHERE ${filters.join(' AND ')}`);
   }
 
-  if (hasAggregates && selectColumns.length > 0) {
-    sql.push(`GROUP BY ${selectColumns.map(quoteIdentifier).join(', ')}`);
+  if (hasAggregates && filteredSelectColumns.length > 0) {
+    sql.push(`GROUP BY ${filteredSelectColumns.map(quoteIdentifier).join(', ')}`);
   }
 
   if (orderByItems.length > 0) {
@@ -173,4 +215,25 @@ function formatDirection(direction = 'asc') {
   }
 
   return normalized === 'desc' ? 'DESC' : 'ASC';
+}
+
+function buildComputedColumnExpression(config) {
+  const { leftColumn, rightColumn, operator, outputColumn } = config;
+  const validOperators = ['+', '-', '*', '/'];
+
+  if (!validOperators.includes(operator)) {
+    throw new Error(`computedColumn operation requires a valid arithmetic operator (+, -, *, /). Got: ${operator}`);
+  }
+
+  if (operator === '/') {
+    return `${quoteIdentifier(leftColumn)} / NULLIF(${quoteIdentifier(rightColumn)}, 0) AS ${quoteIdentifier(outputColumn)}`;
+  }
+
+  return `${quoteIdentifier(leftColumn)} ${operator} ${quoteIdentifier(rightColumn)} AS ${quoteIdentifier(outputColumn)}`;
+}
+
+function buildConcatColumnExpression(config) {
+  const { columns, outputColumn } = config;
+  const cols = columns.map(quoteIdentifier).join(', ');
+  return `CONCAT_WS(' ', ${cols}) AS ${quoteIdentifier(outputColumn)}`;
 }

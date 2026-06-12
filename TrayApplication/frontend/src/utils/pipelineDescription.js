@@ -11,6 +11,8 @@ export const OPERATION_TYPES = [
   { type: 'max', label: 'max' },
   { type: 'average', label: 'average' },
   { type: 'orderBy', label: 'order by' },
+  { type: 'computedColumn', label: 'computed column' },
+  { type: 'concatColumn', label: 'concat column' },
 ];
 
 export function configSummary(op) {
@@ -28,6 +30,14 @@ export function configSummary(op) {
     case 'average': return config.column ? `avg(${config.column})` : '';
     case 'orderBy':
       return config.column && config.direction ? `${config.column} ${config.direction}` : '';
+    case 'computedColumn':
+      return config.leftColumn && config.rightColumn && config.operator && config.outputColumn
+        ? `${config.leftColumn} ${config.operator} ${config.rightColumn} → ${config.outputColumn}`
+        : '';
+    case 'concatColumn':
+      return config.columns?.length >= 2 && config.outputColumn
+        ? `${config.columns.join(' + ')} → ${config.outputColumn}`
+        : '';
     default: return '';
   }
 }
@@ -43,6 +53,18 @@ export function isConfigured(op) {
     case 'count': return true;
     case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
     case 'orderBy': return !!(config.column && config.column.trim() !== '' && config.direction);
+    case 'computedColumn':
+      return !!(
+        config.leftColumn && config.leftColumn.trim() !== '' &&
+        config.rightColumn && config.rightColumn.trim() !== '' &&
+        config.operator && ['+', '-', '*', '/'].includes(config.operator) &&
+        config.outputColumn && config.outputColumn.trim() !== ''
+      );
+    case 'concatColumn':
+      return !!(
+        config.columns && config.columns.length >= 2 &&
+        config.outputColumn && config.outputColumn.trim() !== ''
+      );
     default: return false;
   }
 }

@@ -6,20 +6,69 @@ import MinConfig from './config/MinConfig.jsx';
 import MaxConfig from './config/MaxConfig.jsx';
 import AverageConfig from './config/AverageConfig.jsx';
 import OrderByConfig from './config/OrderByConfig.jsx';
+import ComputedColumnConfig from './config/ComputedColumnConfig.jsx';
+import ConcatColumnConfig from './config/ConcatColumnConfig.jsx';
 import { OPERATION_TYPES, configSummary, isConfigured } from '../../../utils/pipelineDescription.js';
 import '../../../css/jobs/pipeline/StepBuilder.css';
 
-function ConfigPanel({ operation, onUpdateConfig, columnOptions }) {
+/**
+ * Computes the effective column options for a given step index,
+ * including outputColumns from preceding computedColumn and concatColumn steps.
+ */
+export function getEffectiveColumnOptions(baseColumns, operations, stepIndex) {
+  const effective = [...baseColumns];
+  for (let i = 0; i < stepIndex; i++) {
+    const op = operations[i];
+    if ((op.type === 'computedColumn' || op.type === 'concatColumn') && op.config?.outputColumn?.trim()) {
+      effective.push(op.config.outputColumn);
+    }
+  }
+  return effective;
+}
+
+/**
+ * Computes the effective numeric column options for a given step index,
+ * including outputColumns from preceding computedColumn steps (which are always numeric).
+ */
+export function getEffectiveNumericColumnOptions(baseNumericColumns, operations, stepIndex) {
+  const effective = [...baseNumericColumns];
+  for (let i = 0; i < stepIndex; i++) {
+    const op = operations[i];
+    if (op.type === 'computedColumn' && op.config?.outputColumn?.trim()) {
+      effective.push(op.config.outputColumn);
+    }
+  }
+  return effective;
+}
+
+/**
+ * Computes the effective string column options for a given step index,
+ * including outputColumns from preceding concatColumn steps (which are always VARCHAR).
+ */
+export function getEffectiveStringColumnOptions(baseStringColumns, operations, stepIndex) {
+  const effective = [...baseStringColumns];
+  for (let i = 0; i < stepIndex; i++) {
+    const op = operations[i];
+    if (op.type === 'concatColumn' && op.config?.outputColumn?.trim()) {
+      effective.push(op.config.outputColumn);
+    }
+  }
+  return effective;
+}
+
+function ConfigPanel({ operation, onUpdateConfig, columnOptions, numericColumnOptions, stringColumnOptions }) {
   const props = { config: operation.config, onChange: onUpdateConfig, columnOptions };
   switch (operation.type) {
-    case 'select':  return <SelectConfig {...props} />;
-    case 'filter':  return <FilterConfig {...props} />;
-    case 'count':   return <CountConfig {...props} />;
-    case 'min':     return <MinConfig {...props} />;
-    case 'max':     return <MaxConfig {...props} />;
-    case 'average': return <AverageConfig {...props} />;
-    case 'orderBy': return <OrderByConfig {...props} />;
-    default:        return null;
+    case 'select':         return <SelectConfig {...props} />;
+    case 'filter':         return <FilterConfig {...props} columnOptions={numericColumnOptions} />;
+    case 'count':          return <CountConfig {...props} />;
+    case 'min':            return <MinConfig {...props} />;
+    case 'max':            return <MaxConfig {...props} />;
+    case 'average':        return <AverageConfig {...props} columnOptions={numericColumnOptions} />;
+    case 'orderBy':        return <OrderByConfig {...props} />;
+    case 'computedColumn': return <ComputedColumnConfig {...props} columnOptions={numericColumnOptions} />;
+    case 'concatColumn':   return <ConcatColumnConfig {...props} columnOptions={stringColumnOptions} />;
+    default:               return null;
   }
 }
 
@@ -32,8 +81,10 @@ export default function StepBuilder({
   onUpdateOperationConfig,
   onReorderOperation,
   columnOptions = [],
+  numericColumnOptions = [],
+  stringColumnOptions = [],
 }) {
-  const [showPicker, setShowPicker] = useState(false);
+  const [showPicker, setShowPicker] = useState(operations.length === 0);
 
   const handleAdd = (type) => {
     onAddOperation(type);
@@ -103,7 +154,9 @@ export default function StepBuilder({
                     <ConfigPanel
                       operation={op}
                       onUpdateConfig={(cfg) => onUpdateOperationConfig(op.id, cfg)}
-                      columnOptions={columnOptions}
+                      columnOptions={getEffectiveColumnOptions(columnOptions, operations, index)}
+                      numericColumnOptions={getEffectiveNumericColumnOptions(numericColumnOptions, operations, index)}
+                      stringColumnOptions={getEffectiveStringColumnOptions(stringColumnOptions, operations, index)}
                     />
                     <button
                       type="button"
