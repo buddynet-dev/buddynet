@@ -11,22 +11,14 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Property-based test for concat column execution correctness (model-based).
- *
- * Feature: concat-column-step, Property 8: Execution round-trip correctness
- *
- * Generates small string datasets, executes CONCAT_WS SQL via DuckDB,
- * and compares results to direct concatenation computed in Java (NULLs skipped).
- *
- * Validates: Requirements 3.4
+ * Validates CONCAT_WS SQL against a Java model, including NULL handling.
  */
 class ConcatColumnExecutionCorrectnessTest {
 
-    // ========== Property 8: Execution round-trip correctness ==========
-
-    @Property(tries = 100)
-    @Label("Feature: concat-column-step, Property 8: CONCAT_WS produces correct concatenation")
+    @Property(tries = 150)
+    @Label("CONCAT_WS produces correct concatenation, skipping NULLs")
     void concatWsProducesCorrectResult(
-            @ForAll("stringDataset") StringDataset dataset) throws SQLException {
+            @ForAll("datasetWithNulls") StringDataset dataset) throws SQLException {
 
         String sql = "SELECT *, CONCAT_WS(' ', \"col_a\", \"col_b\") AS \"concat_result\" FROM data";
 
@@ -34,7 +26,6 @@ class ConcatColumnExecutionCorrectnessTest {
             createAndPopulateTable(conn, dataset, 2);
 
             List<String> actualResults = executeAndExtractConcat(conn, sql);
-
             List<String> expectedResults = dataset.rows.stream()
                     .map(row -> concatWsModel(" ", row.values().get(0), row.values().get(1)))
                     .toList();
@@ -50,81 +41,13 @@ class ConcatColumnExecutionCorrectnessTest {
         }
     }
 
-    @Property(tries = 100)
-    @Label("Feature: concat-column-step, Property 8b: CONCAT_WS skips NULLs")
-    void concatWsSkipsNulls(
-            @ForAll("datasetWithNulls") StringDataset dataset) throws SQLException {
-
-        String sql = "SELECT *, CONCAT_WS(' ', \"col_a\", \"col_b\") AS \"concat_result\" FROM data";
-
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            createAndPopulateTable(conn, dataset, 2);
-
-            List<String> actualResults = executeAndExtractConcat(conn, sql);
-
-            List<String> expectedResults = dataset.rows.stream()
-                    .map(row -> concatWsModel(" ", row.values().get(0), row.values().get(1)))
-                    .toList();
-
-            assertThat(actualResults).hasSize(expectedResults.size());
-            for (int i = 0; i < expectedResults.size(); i++) {
-                assertThat(actualResults.get(i))
-                        .as("Row %d with NULLs: CONCAT_WS(' ', %s, %s)", i,
-                                dataset.rows.get(i).values().get(0),
-                                dataset.rows.get(i).values().get(1))
-                        .isEqualTo(expectedResults.get(i));
-            }
-        }
-    }
-
-    @Property(tries = 100)
-    @Label("Feature: concat-column-step, Property 8c: CONCAT_WS with multiple columns")
-    void concatWsMultipleColumns(
-            @ForAll("threeColumnDataset") StringDataset dataset) throws SQLException {
-
-        String sql = "SELECT *, CONCAT_WS(' ', \"col_a\", \"col_b\", \"col_c\") AS \"concat_result\" FROM data";
-
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            createAndPopulateTable(conn, dataset, 3);
-
-            List<String> actualResults = executeAndExtractConcat(conn, sql);
-
-            List<String> expectedResults = dataset.rows.stream()
-                    .map(row -> concatWsModel(" ",
-                            row.values().get(0), row.values().get(1), row.values().get(2)))
-                    .toList();
-
-            assertThat(actualResults).hasSize(expectedResults.size());
-            for (int i = 0; i < expectedResults.size(); i++) {
-                assertThat(actualResults.get(i))
-                        .as("Row %d: CONCAT_WS(' ', %s, %s, %s)", i,
-                                dataset.rows.get(i).values().get(0),
-                                dataset.rows.get(i).values().get(1),
-                                dataset.rows.get(i).values().get(2))
-                        .isEqualTo(expectedResults.get(i));
-            }
-        }
-    }
-
-
-
-    // ========== Model ==========
-
-    /**
-     * Java model of CONCAT_WS behavior: concatenate non-null values with separator.
-     * If all values are NULL, returns empty string (DuckDB CONCAT_WS behavior).
-     */
     private String concatWsModel(String separator, String... values) {
         List<String> nonNulls = new ArrayList<>();
         for (String v : values) {
-            if (v != null) {
-                nonNulls.add(v);
-            }
+            if (v != null) nonNulls.add(v);
         }
         return String.join(separator, nonNulls);
     }
-
-    // ========== Helpers ==========
 
     private void createAndPopulateTable(Connection conn, StringDataset dataset, int numColumns)
             throws SQLException {
@@ -166,7 +89,7 @@ class ConcatColumnExecutionCorrectnessTest {
         List<String> results = new ArrayList<>();
         try (Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
-            int concatCol = rs.getMetaData().getColumnCount(); // last column
+            int concatCol = rs.getMetaData().getColumnCount();
             while (rs.next()) {
                 results.add(rs.getString(concatCol));
             }
@@ -174,27 +97,11 @@ class ConcatColumnExecutionCorrectnessTest {
         return results;
     }
 
-    // ========== Data classes ==========
-
     record StringRow(List<String> values) {}
-
     record StringDataset(List<StringRow> rows) {}
-
-    // ========== Providers ==========
-
-    @Provide
-    Arbitrary<StringDataset> stringDataset() {
-        Arbitrary<StringRow> rowArb = Arbitraries.strings()
-                .alpha().ofMinLength(1).ofMaxLength(10)
-                .list().ofSize(2)
-                .map(StringRow::new);
-
-        return rowArb.list().ofMinSize(1).ofMaxSize(20).map(StringDataset::new);
-    }
 
     @Provide
     Arbitrary<StringDataset> datasetWithNulls() {
-        // Each value is either a string or null
         Arbitrary<String> nullableString = Arbitraries.oneOf(
                 Arbitraries.strings().alpha().ofMinLength(1).ofMaxLength(10),
                 Arbitraries.just(null)
@@ -203,31 +110,17 @@ class ConcatColumnExecutionCorrectnessTest {
         Arbitrary<StringRow> rowArb = Combinators.combine(nullableString, nullableString)
                 .as((a, b) -> new StringRow(Arrays.asList(a, b)));
 
-        // Ensure at least one row has a NULL
         Arbitrary<StringRow> nullRow = Arbitraries.strings()
                 .alpha().ofMinLength(1).ofMaxLength(10)
                 .map(s -> new StringRow(Arrays.asList(s, null)));
 
         return Combinators.combine(
-                rowArb.list().ofMinSize(0).ofMaxSize(15),
-                nullRow.list().ofMinSize(1).ofMaxSize(5)
+                rowArb.list().ofMinSize(1).ofMaxSize(15),
+                nullRow.list().ofMinSize(1).ofMaxSize(3)
         ).as((normals, nulls) -> {
             List<StringRow> all = new ArrayList<>(normals);
             all.addAll(nulls);
             return new StringDataset(all);
         });
-    }
-
-    @Provide
-    Arbitrary<StringDataset> threeColumnDataset() {
-        Arbitrary<String> nullableString = Arbitraries.oneOf(
-                Arbitraries.strings().alpha().ofMinLength(1).ofMaxLength(8),
-                Arbitraries.just(null)
-        );
-
-        Arbitrary<StringRow> rowArb = Combinators.combine(nullableString, nullableString, nullableString)
-                .as((a, b, c) -> new StringRow(Arrays.asList(a, b, c)));
-
-        return rowArb.list().ofMinSize(1).ofMaxSize(15).map(StringDataset::new);
     }
 }

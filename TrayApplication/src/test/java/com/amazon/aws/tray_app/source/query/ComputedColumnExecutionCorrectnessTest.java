@@ -20,8 +20,6 @@ import static org.assertj.core.api.Assertions.*;
  */
 class ComputedColumnExecutionCorrectnessTest {
 
-    private static final String[] OPERATORS = {"+", "-", "*", "/"};
-
     // ========== Property 8: Execution correctness (model-based) ==========
 
     @Property(tries = 100)
@@ -178,11 +176,6 @@ class ComputedColumnExecutionCorrectnessTest {
             all.addAll(zeros);
             return new NumericDataset(all);
         });
-    }
-
-    @Provide
-    Arbitrary<String> operator() {
-        return Arbitraries.of("+", "-", "*", "/");
     }
 
     @Provide
