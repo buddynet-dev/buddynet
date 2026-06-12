@@ -8,19 +8,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
 
-/**
- * Property-based test for computed column execution correctness (model-based).
- *
- * Feature: computed-column-step, Property 8: Execution correctness (model-based)
- *
- * Generates small numeric datasets, executes computed column SQL via DuckDB,
- * and compares results to direct arithmetic computed in Java.
- *
- * Validates: Requirements 3.4
- */
 class ComputedColumnExecutionCorrectnessTest {
-
-    // ========== Property 8: Execution correctness (model-based) ==========
 
     @Property(tries = 100)
     @Label("Feature: computed-column-step, Property 8: Execution correctness for +,-,* operators")
@@ -82,8 +70,6 @@ class ComputedColumnExecutionCorrectnessTest {
 
 
 
-    // ========== Helpers ==========
-
     private Double applyOperator(double a, double b, String operator) {
         return switch (operator) {
             case "+" -> a + b;
@@ -137,13 +123,9 @@ class ComputedColumnExecutionCorrectnessTest {
         return results;
     }
 
-    // ========== Data classes ==========
-
     record NumericRow(double a, double b) {}
 
     record NumericDataset(List<NumericRow> rows) {}
-
-    // ========== Providers ==========
 
     @Provide
     Arbitrary<NumericDataset> numericDataset() {

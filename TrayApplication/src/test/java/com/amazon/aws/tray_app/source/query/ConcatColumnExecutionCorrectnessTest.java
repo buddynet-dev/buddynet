@@ -9,10 +9,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
 
-/**
- * Property-based test for concat column execution correctness (model-based).
- * Validates CONCAT_WS SQL against a Java model, including NULL handling.
- */
 class ConcatColumnExecutionCorrectnessTest {
 
     @Property(tries = 150)
