@@ -40,28 +40,29 @@ beforeEach(() => {
   vi.mocked(setWorkerEnabled).mockResolvedValue(makeStatus());
 });
 
-test('renders the "Worker Activity" section card title', () => {
+test('renders the worker mode and state on mount', () => {
   mockHook();
   render(<WorkerActivityPanel />);
-  expect(screen.getByRole('heading', { name: /worker activity/i })).toBeTruthy();
+  expect(screen.getByText('enabled')).toBeTruthy();
+  expect(screen.getByText('idle')).toBeTruthy();
 });
 
-test('renders "Disabled" when status.enabled is false', () => {
+test('renders "disabled" when status.enabled is false', () => {
   mockHook({ status: makeStatus({ enabled: false }) });
   render(<WorkerActivityPanel />);
-  expect(screen.getByText('Disabled')).toBeTruthy();
+  expect(screen.getByText('disabled')).toBeTruthy();
 });
 
-test('renders "Enabled" when status.enabled is true', () => {
+test('renders "enabled" when status.enabled is true', () => {
   mockHook({ status: makeStatus({ enabled: true }) });
   render(<WorkerActivityPanel />);
-  expect(screen.getByText('Enabled')).toBeTruthy();
+  expect(screen.getByText('enabled')).toBeTruthy();
 });
 
 test.each([
-  ['IDLE', 'Idle'],
-  ['RUNNING', 'Running'],
-  ['ERROR', 'Error'],
+  ['IDLE', 'idle'],
+  ['RUNNING', 'running'],
+  ['ERROR', 'error'],
 ])('renders "%s" state as "%s"', (state, label) => {
   mockHook({ status: makeStatus({ state }) });
   render(<WorkerActivityPanel />);
@@ -83,9 +84,6 @@ test('renders "—" for currentTaskId, currentSourceNode, lastCompletedTaskId wh
 });
 
 test('non-null task fields are rendered for arbitrary string values', () => {
-  // Constrain to non-whitespace-only strings: whitespace-only values collapse in the DOM.
-  // Scope queries to the render container to avoid false "multiple elements" errors
-  // from accumulated fast-check renders sharing the same document body.
   const nonBlankString = fc.string({ minLength: 1 }).filter((s) => s.trim().length > 0);
   fc.assert(
     fc.property(
@@ -101,8 +99,8 @@ test('non-null task fields are rendered for arbitrary string values', () => {
           }),
         });
         const { container, unmount } = render(<WorkerActivityPanel />);
-        const strongs = Array.from(container.querySelectorAll('strong'));
-        const texts = strongs.map((el) => el.textContent);
+        const vals = Array.from(container.querySelectorAll('.kv-list__val'));
+        const texts = vals.map((el) => el.textContent);
         const taskIdFound = texts.includes(taskId);
         const sourceNodeFound = texts.includes(sourceNode);
         const lastCompletedFound = texts.includes(lastCompleted);
@@ -237,8 +235,8 @@ test('stale status fields remain visible when useWorkerStatus returns a non-null
   render(<WorkerActivityPanel />);
 
   // Stale fields still visible
-  expect(screen.getByText('Enabled')).toBeTruthy();
-  expect(screen.getByText('Running')).toBeTruthy();
+  expect(screen.getByText('enabled')).toBeTruthy();
+  expect(screen.getByText('running')).toBeTruthy();
   expect(screen.getByText('task-stale-123')).toBeTruthy();
 
   // Error also displayed

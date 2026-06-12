@@ -16,6 +16,7 @@ public record LocalTaskAssignment(
         Path sourceFile,
         ChunkBoundary headerBoundary,
         ChunkBoundary chunkBoundary,
+        Path preparedChunkFile,
         CsvSchema schema,
         String perChunkSql
 ) {

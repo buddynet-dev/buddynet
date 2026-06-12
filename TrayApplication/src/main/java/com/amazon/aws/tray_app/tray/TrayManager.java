@@ -2,10 +2,9 @@ package com.amazon.aws.tray_app.tray;
 
 import com.amazon.aws.tray_app.config.PortSelector;
 import com.amazon.aws.tray_app.config.TrayProperties;
-import com.amazon.aws.tray_app.util.IconResourceLoader;
+import com.amazon.aws.tray_app.utils.IconResourceLoader;
 import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.*;
-import dorkbox.systemTray.Checkbox;
 import dorkbox.systemTray.Menu;
 import dorkbox.systemTray.MenuItem;
 import dorkbox.systemTray.SystemTray;
@@ -17,12 +16,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import javax.swing.*;
 import java.awt.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 public class TrayManager {
@@ -30,94 +29,80 @@ public class TrayManager {
     private static final Logger logger = LoggerFactory.getLogger(TrayManager.class);
 
     private final ConfigurableApplicationContext context;
-    private final TrayProperties trayProperties;
     private final SystemTray systemTray;
     private final PortSelector portSelector;
     private final WorkerService workerService;
+    private final TrayStateResolver stateResolver;
 
     volatile boolean initialized = false;
-    volatile boolean browserOpened = false;
-    volatile Boolean displayedWorkerEnabled = null;
 
-    Checkbox toggleCheckbox = new Checkbox();
+    MenuItem workerMenuItem;
+    MenuItem statusMenuItem;
 
-    /**
-     * Constructs a TrayManager with required dependencies.
-     *
-     * @param context the Spring application context
-     * @param trayProperties configuration properties for the tray
-     * @param systemTray the system tray instance on the platform (if it exists)
-     */
-    public TrayManager(ConfigurableApplicationContext context, TrayProperties trayProperties,
-                       SystemTray systemTray, PortSelector portSelector, WorkerService workerService) {
-        if(systemTray == null) {
+    // Single snapshot replaces the old volatile display fields.
+    private final AtomicReference<TraySnapshot> lastIconSnapshot = new AtomicReference<>();
+    private final AtomicReference<TraySnapshot> lastMenuSnapshot = new AtomicReference<>();
+
+    private record TraySnapshot(TrayState state, float progress, String statusText, boolean workerEnabled) {
+        boolean iconDiffersFrom(TraySnapshot other) {
+            if (other == null) return true;
+            if (state != other.state) return true;
+            return state == TrayState.SOURCE && Math.abs(progress - other.progress) >= 0.02f;
+        }
+
+        boolean menuDiffersFrom(TraySnapshot other) {
+            if (other == null) return true;
+            return !statusText.equals(other.statusText) || workerEnabled != other.workerEnabled;
+        }
+    }
+
+    public TrayManager(ConfigurableApplicationContext context,
+                       SystemTray systemTray,
+                       PortSelector portSelector,
+                       WorkerService workerService,
+                       TrayStateResolver stateResolver) {
+        if (systemTray == null) {
             throw new IllegalStateException("""
                     The application is not supported on this platform.
                     The application requires a system tray and it cannot run without one.
                     """);
         }
         this.context = context;
-        this.trayProperties = trayProperties;
         this.systemTray = systemTray;
         this.portSelector = portSelector;
         this.workerService = workerService;
+        this.stateResolver = stateResolver;
     }
 
-    /**
-     * Listens for ApplicationReadyEvent and initializes the system tray.
-     * Dorkbox handles threading itself. Therefore, there is no need to use SwingUtilities.invokeLater() to explicitly
-     * run the code on the Event Dispatch Thread.
-     *
-     * NOTE: If an AWT component is modified inside a handler, you must then wrap that functionality around
-     * SwingUtilities.invokeLater(() -> {…}) in order to prevent bugs. This class currently has no AWT components.
-     */
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         initialize();
     }
 
-    /**
-     * Initializes the system tray with icon and menu.
-     * Checks if SystemTray is supported before attempting initialization.
-     *
-     */
     void initialize() {
-        //initialize() should ignore any method call if the tray icon was already created. ∴ idempotent.
-        if(initialized) {
-            return;
-        }
-
+        if (initialized) return;
         try {
             logger.info("Creating tray icon…");
             createTrayIcon();
             logger.info("System tray initialization successful");
-
-
         } catch (Exception e) {
             logger.error("Failed to initialize system tray: {}", e.getMessage(), e);
         }
     }
 
-
-
-    /**
-     * Creates and configures the tray icon with popup menu.
-     * Loads the icon using IconResourceLoader and adds it to the system tray.
-     *
-     */
     void createTrayIcon() {
         try {
-            InputStream iconStream = IconResourceLoader.loadIcon(trayProperties.getIconPath());
+            TraySnapshot snap = snapshot();
 
-            systemTray.setImage(iconStream);
-            systemTray.setTooltip("Tray Application");
+            systemTray.setImage(iconFor(snap));
+            systemTray.setTooltip("BuddyNet");
+            buildMenu(systemTray.getMenu(), snap);
 
-            buildMenu(systemTray.getMenu());
-
+            lastIconSnapshot.set(snap);
+            lastMenuSnapshot.set(snap);
             initialized = true;
 
             logger.info("System tray initialized.");
-
         } catch (IllegalStateException e) {
             logger.error("Failed to add the image icon: {}", e.getMessage());
             shutdown();
@@ -127,89 +112,119 @@ public class TrayManager {
         }
     }
 
-    void buildMenu(Menu menu) {
-        toggleCheckbox = new Checkbox(workerToggleLabel(workerService.status().enabled()), e -> {
-            onCheckboxClicked();
-        });
-        displayedWorkerEnabled = workerService.status().enabled();
-        menu.add(toggleCheckbox);
+    void buildMenu(Menu menu, TraySnapshot snap) {
+        statusMenuItem = new MenuItem(statusLine(snap));
+        statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
+        menu.add(statusMenuItem);
 
-        menu.add(new MenuItem("Submit Job", e -> {
-            onSubmitJobClicked();
-        }));
+        menu.add(new Separator());
+
+        workerMenuItem = new MenuItem(workerLabel(snap.workerEnabled()), e -> onWorkerToggleClicked());
+        workerMenuItem.setImage(TrayIconPainter.menuIcon(snap.workerEnabled() ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
+        menu.add(workerMenuItem);
+
+        menu.add(new MenuItem("Open Dashboard", e -> onOpenDashboardClicked()));
 
         menu.add(new Separator());
 
         menu.add(new MenuItem("Exit", e -> onExitClicked()));
-
     }
 
-    void onCheckboxClicked() {
+    void onWorkerToggleClicked() {
         boolean enabled = !workerService.status().enabled();
         workerService.setWorkerEnabled(enabled);
-        updateWorkerToggle(enabled);
-
+        updateWorkerMenuItem(enabled);
     }
 
     @Scheduled(fixedDelay = 1000)
-    void syncWorkerToggleText() {
-        if (!initialized || toggleCheckbox == null) {
-            return;
-        }
+    void syncMenuItems() {
+        if (!initialized || workerMenuItem == null || statusMenuItem == null) return;
 
-        boolean enabled = workerService.status().enabled();
-        if (displayedWorkerEnabled == null || displayedWorkerEnabled != enabled) {
-            updateWorkerToggle(enabled);
-        }
-    }
+        TraySnapshot snap = snapshot();
+        TraySnapshot prev = lastMenuSnapshot.getAndSet(snap);
 
-    private void updateWorkerToggle(boolean enabled) {
-        toggleCheckbox.setText(workerToggleLabel(enabled));
-        displayedWorkerEnabled = enabled;
-    }
-
-    private String workerToggleLabel(boolean enabled) {
-        return enabled ? "Worker: ON" : "Worker: OFF";
-    }
-
-    void onSubmitJobClicked() {
-        if(!browserOpened) {
-            openBrowser("http://localhost:" + portSelector.getAvailablePort());
-            browserOpened = true;
+        if (snap.menuDiffersFrom(prev)) {
+            statusMenuItem.setText(statusLine(snap));
+            statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
+            updateWorkerMenuItem(snap.workerEnabled());
         }
     }
 
-     void openBrowser(String url) {
+    @Scheduled(fixedDelay = 500)
+    void syncTrayIcon() {
+        if (!initialized) return;
+
+        TraySnapshot snap = snapshot();
+        TraySnapshot prev = lastIconSnapshot.getAndSet(snap);
+
+        if (snap.iconDiffersFrom(prev)) {
+            systemTray.setImage(iconFor(snap));
+        }
+    }
+
+    private TraySnapshot snapshot() {
+        TrayState state = stateResolver.state();
+        float progress = state == TrayState.SOURCE ? stateResolver.progress() : 0f;
+        return new TraySnapshot(state, progress, stateResolver.statusText(), workerService.status().enabled());
+    }
+
+    private String statusLine(TraySnapshot snap) {
+        return switch (snap.state()) {
+            case WORKER_OFF -> "Idle";
+            case WORKER_ON  -> "Active";
+            case SOURCE     -> snap.statusText();
+        };
+    }
+
+    private String workerLabel(boolean enabled) {
+        return enabled ? "Pause Worker" : "Resume Worker";
+    }
+
+    private void updateWorkerMenuItem(boolean enabled) {
+        workerMenuItem.setText(workerLabel(enabled));
+        workerMenuItem.setImage(TrayIconPainter.menuIcon(enabled ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
+    }
+
+    private InputStream iconFor(TraySnapshot snap) {
+        return switch (snap.state()) {
+            case WORKER_OFF -> TrayIconPainter.workerOff();
+            case WORKER_ON  -> TrayIconPainter.workerOn();
+            case SOURCE     -> TrayIconPainter.source(snap.progress());
+        };
+    }
+
+    void onOpenDashboardClicked() {
+        openBrowser("http://localhost:" + portSelector.getAvailablePort());
+    }
+
+    void openBrowser(String url) {
+        // Try xdg-open first (works on KDE, GNOME, etc.)
         try {
-            if(Desktop.isDesktopSupported()) {
+            new ProcessBuilder("xdg-open", url).start();
+            return;
+        } catch (IOException e) {
+            logger.warn("xdg-open failed, falling back to AWT Desktop: {}", e.getMessage());
+        }
+        // Fallback to AWT Desktop
+        try {
+            if (Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().browse(new URI(url));
             }
-        } catch (IOException e) {
-            logger.error("Default browser cannot be found");
-        } catch (URISyntaxException ex) {
-            logger.error("Malformed URL.");
+        } catch (IOException | URISyntaxException e) {
+            logger.error("Failed to open browser for {}: {}", url, e.getMessage());
         }
-
     }
 
     void onExitClicked() {
         shutdown();
     }
 
-    /**
-     * Initiates shutdown of the application.
-     * After the system tray shutdown, closes the application context manually for graceful shutdown.
-     */
     void shutdown() {
         logger.info("Shutdown initiated from system tray");
-
         systemTray.shutdown();
-
-
         new Thread(() -> {
             logger.info("Closing Spring application context");
             context.close();
         }).start();
     }
-
 }

@@ -30,10 +30,12 @@ import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -42,7 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.main.allow-bean-definition-overriding=true")
+@SpringBootTest(properties = {
+        "spring.main.allow-bean-definition-overriding=true",
+        "source.chunk-size=32MB"
+})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class JobControllerTest {
 
@@ -84,7 +89,6 @@ class JobControllerTest {
             "2,Bob,200.0\n";
 
     private static final String PIPELINE = "SELECT name, COUNT(*) AS cnt FROM data GROUP BY name";
-    private static final long CHUNK_SIZE = 67108864L;
 
     @BeforeEach
     void setUp() {
@@ -97,10 +101,21 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", file.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.jobId").isNotEmpty());
+    }
+
+    @Test
+    void createJob_usesConfiguredChunkSize() throws Exception {
+        RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
+
+        mockMvc.perform(multipart("/jobs")
+                .param("fileId", file.fileId().toString())
+                .param("pipeline", PIPELINE))
+                .andExpect(status().isCreated());
+
+        assertThat(jobService.activeJob().chunkSizeBytes()).isEqualTo(32L * 1024 * 1024);
     }
 
     @Test
@@ -109,8 +124,7 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", file.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isCreated());
 
         assertThat(jobService.hasRunningJob()).isTrue();
@@ -123,14 +137,12 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", firstFile.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", secondFile.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This node already has an active job"));
     }
@@ -141,8 +153,7 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", file.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file has no data rows"));
 
@@ -160,8 +171,7 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", file.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isCreated());
 
         Job job = jobService.activeJob();
@@ -178,8 +188,7 @@ class JobControllerTest {
     @Test
     void createJob_missingFileId_returns400() throws Exception {
         mockMvc.perform(multipart("/jobs")
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isBadRequest());
     }
 
@@ -188,8 +197,7 @@ class JobControllerTest {
         RegisteredLocalFile file = registerCsv("test.csv", CSV_CONTENT);
 
         mockMvc.perform(multipart("/jobs")
-                .param("fileId", file.fileId().toString())
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("fileId", file.fileId().toString()))
                 .andExpect(status().isBadRequest());
     }
 
@@ -257,8 +265,7 @@ class JobControllerTest {
 
         mockMvc.perform(multipart("/jobs")
                 .param("fileId", file.fileId().toString())
-                .param("pipeline", PIPELINE)
-                .param("chunkSizeBytes", String.valueOf(CHUNK_SIZE)))
+                .param("pipeline", PIPELINE))
                 .andExpect(status().isCreated());
     }
 
@@ -280,6 +287,8 @@ class JobControllerTest {
         );
 
         assertThat(recorded).isTrue();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(jobService.activeJob().status()).isEqualTo(JobStatus.COMPLETED));
     }
 
     private RegisteredLocalFile registerCsv(String fileName, String content) throws Exception {

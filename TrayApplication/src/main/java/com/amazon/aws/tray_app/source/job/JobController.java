@@ -20,7 +20,8 @@ public class JobController {
     private final JobService jobService;
     private final JobResultDownloadService jobResultDownloadService;
 
-    public JobController(JobService jobService, JobResultDownloadService jobResultDownloadService) {
+    public JobController(JobService jobService,
+                         JobResultDownloadService jobResultDownloadService) {
         this.jobService = jobService;
         this.jobResultDownloadService = jobResultDownloadService;
     }
@@ -29,9 +30,8 @@ public class JobController {
     @ResponseStatus(HttpStatus.CREATED)
     public CreateJobResponse createJob(
             @RequestParam("fileId") UUID fileId,
-            @RequestParam("pipeline") String pipeline,
-            @RequestParam("chunkSizeBytes") long chunkSizeBytes) {
-        Job job = jobService.createJob(fileId, pipeline, chunkSizeBytes);
+            @RequestParam("pipeline") String pipeline) {
+        Job job = jobService.createJob(fileId, pipeline);
         return new CreateJobResponse(job.jobId());
     }
 

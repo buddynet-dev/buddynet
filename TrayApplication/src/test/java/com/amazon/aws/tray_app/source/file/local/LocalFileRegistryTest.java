@@ -1,5 +1,6 @@
 package com.amazon.aws.tray_app.source.file.local;
 
+import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,10 +11,15 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class LocalFileRegistryTest {
 
-    private final LocalFileRegistry registry = new LocalFileRegistry(new CsvSchemaService());
+    private final PreparedCsvChunkService preparedCsvChunkService =
+            mock(PreparedCsvChunkService.class);
+    private final LocalFileRegistry registry =
+            new LocalFileRegistry(new CsvSchemaService(), preparedCsvChunkService);
 
     @TempDir
     Path tempDir;
@@ -33,6 +39,7 @@ class LocalFileRegistryTest {
                 .extracting("name")
                 .containsExactly("country", "sales");
         assertThat(registry.require(registered.fileId())).isEqualTo(registered);
+        verify(preparedCsvChunkService).prepareAsync(registered);
     }
 
     @Test
@@ -58,6 +65,7 @@ class LocalFileRegistryTest {
         registry.remove(registered.fileId());
 
         assertThat(registry.size()).isZero();
+        verify(preparedCsvChunkService).discard(registered.fileId());
         assertThatThrownBy(() -> registry.require(registered.fileId()))
                 .isInstanceOf(IllegalArgumentException.class);
     }

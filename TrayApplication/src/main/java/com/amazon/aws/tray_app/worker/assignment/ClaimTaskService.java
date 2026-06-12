@@ -1,24 +1,29 @@
 package com.amazon.aws.tray_app.worker.assignment;
 
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
+import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,34 +34,69 @@ import java.util.UUID;
 public class ClaimTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimTaskService.class);
+    private static final int DOWNLOAD_BUFFER_BYTES = 1024 * 1024;
+    private static final String ACCEPTED_CHUNK_ENCODINGS = "zstd, lz4, gzip";
 
     private final UUID workerId;
     private final RestClient restClient;
+    private final ClaimedChunkInputDecoder chunkInputDecoder;
 
     public ClaimTaskService(NodeIdentityService nodeIdentityService,
+                            ClaimedChunkInputDecoder chunkInputDecoder,
                             @Value("${worker.task-claim.connect-timeout-ms:2000}") int connectTimeoutMs,
                             @Value("${worker.task-claim.read-timeout-ms:30000}") int readTimeoutMs) {
         this.workerId = nodeIdentityService.getNodeId();
+        this.chunkInputDecoder = chunkInputDecoder;
         this.restClient = buildRestClient(connectTimeoutMs, readTimeoutMs);
+        log.info("Worker task HTTP client initialized with pooled JDK HttpClient "
+                + "(connectTimeout={}ms, readTimeout={}ms)", connectTimeoutMs, readTimeoutMs);
     }
 
-    public Optional<WorkerTaskAssignment> claimAndDownloadTask(String sourceUrl) {
+    public Optional<WorkerTaskAssignment> claimAndDownloadChunk(String sourceUrl) {
         try {
-            ResponseEntity<TaskAssignmentResponse> response = restClient.get()
-                    .uri(sourceUrl + "/jobs/tasks/poll?workerId={workerId}", workerId)
-                    .retrieve()
-                    .toEntity(TaskAssignmentResponse.class);
+            WorkerTaskAssignment taskAssignment = restClient.get()
+                    .uri(sourceUrl + "/jobs/tasks/claim-chunk?workerId={workerId}", workerId)
+                    .header(HttpHeaders.ACCEPT_ENCODING, ACCEPTED_CHUNK_ENCODINGS)
+                    .exchange((request, response) -> {
+                        if (response.getStatusCode().value() == 204) {
+                            return null;
+                        }
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw new RestClientException(
+                                    "Claim and chunk download failed with status " + response.getStatusCode());
+                        }
 
-            TaskAssignmentResponse task = response.getBody();
-            if (task == null) {
-                return Optional.empty();
-            }
+                        TaskAssignmentResponse task = decodeTaskAssignment(response);
 
-            return Optional.of(downloadChunk(sourceUrl, task));
+                        Path chunkFile = createChunkFile();
+
+                        try (InputStream input = chunkInputDecoder.decode(response, response.getBody());
+                             OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
+                            copyDownloadedChunk(input, output);
+                            return new WorkerTaskAssignment(
+                                    task.taskId(),
+                                    task.jobId(),
+                                    task.perChunkSql(),
+                                    task.schema(),
+                                    chunkFile);
+                        } catch (IOException e) {
+                            deleteChunkFile(chunkFile);
+                            throw new UncheckedIOException("Failed to write claimed task chunk", e);
+                        }
+                    });
+            return Optional.ofNullable(taskAssignment);
         } catch (RestClientException e) {
             log.warn("Failed to claim task from {} as worker {}: {}",
                     sourceUrl, shortId(workerId), e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    private TaskAssignmentResponse decodeTaskAssignment(ClientHttpResponse response) {
+        try {
+            return ClaimedTaskChunkHeaders.toTaskAssignment(response.getHeaders());
+        } catch (IllegalArgumentException e) {
+            throw new RestClientException("Claimed chunk response has invalid task metadata", e);
         }
     }
 
@@ -76,39 +116,37 @@ public class ClaimTaskService {
         }
     }
 
-    private WorkerTaskAssignment downloadChunk(String sourceUrl, TaskAssignmentResponse task) {
-        Path chunkFile = createChunkFile();
-
+    public TaskReleaseOutcome releaseTask(String sourceUrl, WorkerTaskAssignment task) {
         try {
-            restClient.get()
-                    .uri(sourceUrl + "/jobs/tasks/{taskId}/chunk?workerId={workerId}",
+            restClient.post()
+                    .uri(sourceUrl + "/jobs/tasks/{taskId}/release?workerId={workerId}",
                             task.taskId(), workerId)
-                    .exchange((request, response) -> {
-                        if (!response.getStatusCode().is2xxSuccessful()) {
-                            throw new RestClientException(
-                                    "Chunk download failed with status " + response.getStatusCode());
-                        }
+                    .retrieve()
+                    .toBodilessEntity();
+            return TaskReleaseOutcome.RELEASED;
+        } catch (RestClientException e) {
+            log.debug("Failed to release task {} to {}: {}",
+                    shortId(task.taskId()), sourceUrl, e.getMessage());
+            return isRetryableReleaseFailure(e)
+                    ? TaskReleaseOutcome.RETRYABLE_FAILURE
+                    : TaskReleaseOutcome.REJECTED;
+        }
+    }
 
-                        try (InputStream input = response.getBody();
-                             OutputStream output = Files.newOutputStream(chunkFile, StandardOpenOption.WRITE)) {
-                            input.transferTo(output);
-                        } catch (IOException e) {
-                            throw new UncheckedIOException("Failed to write claimed task chunk", e);
-                        }
-                        return null;
-                    });
+    private boolean isRetryableReleaseFailure(RestClientException failure) {
+        if (!(failure instanceof RestClientResponseException responseFailure)) {
+            return true;
+        }
 
-            return new WorkerTaskAssignment(
-                    task.taskId(),
-                    task.jobId(),
-                    task.perChunkSql(),
-                    task.schema(),
-                    chunkFile);
-        } catch (RuntimeException e) {
-            log.warn("Deleting incomplete chunk file for task {} after download failure: {}",
-                    shortId(task.taskId()), e.getMessage());
-            deleteChunkFile(chunkFile);
-            throw e;
+        int status = responseFailure.getStatusCode().value();
+        return status == 408 || status == 429 || status >= 500;
+    }
+
+    private void copyDownloadedChunk(InputStream input, OutputStream output) throws IOException {
+        byte[] buffer = new byte[DOWNLOAD_BUFFER_BYTES];
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            output.write(buffer, 0, read);
         }
     }
 
@@ -129,9 +167,12 @@ public class ClaimTaskService {
     }
 
     private RestClient buildRestClient(int connectTimeoutMs, int readTimeoutMs) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(connectTimeoutMs);
-        factory.setReadTimeout(readTimeoutMs);
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
+                .version(HttpClient.Version.HTTP_1_1)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
         return RestClient.builder().requestFactory(factory).build();
     }
 

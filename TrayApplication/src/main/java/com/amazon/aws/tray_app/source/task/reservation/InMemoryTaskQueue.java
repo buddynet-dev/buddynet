@@ -45,6 +45,12 @@ public class InMemoryTaskQueue {
     }
 
     public Optional<AssignedTask> reserveNextTask(UUID workerId, Instant assignedAt) {
+        return reserveNextTask(workerId, assignedAt, false);
+    }
+
+    public Optional<AssignedTask> reserveNextTask(UUID workerId,
+                                                  Instant assignedAt,
+                                                  boolean local) {
         if (activeJob == null) {
             return Optional.empty();
         }
@@ -54,7 +60,7 @@ public class InMemoryTaskQueue {
             return Optional.empty();
         }
 
-        if (!assignTo(task, workerId, assignedAt)) {
+        if (!assignTo(task, workerId, assignedAt, local)) {
             pendingTasks.offer(task);
             return Optional.empty();
         }
@@ -78,25 +84,32 @@ public class InMemoryTaskQueue {
         return Optional.of(task);
     }
 
+    public void requeueReleasedTask(Task task) {
+        task.markPending();
+        pendingTasks.offer(task);
+    }
+
     public List<Task> requeueTasksAssignedBefore(Instant assignedBefore) {
         List<Task> requeuedTasks = new ArrayList<>();
         Task task = oldestAssignedTaskAssignedBefore(assignedBefore);
         while (task != null) {
             assignedTasksById.remove(task.taskId());
-            task.markPending();
-            pendingTasks.offer(task);
+            requeueReleasedTask(task);
             requeuedTasks.add(task);
             task = oldestAssignedTaskAssignedBefore(assignedBefore);
         }
         return requeuedTasks;
     }
 
-    private boolean assignTo(Task task, UUID workerId, Instant assignedAt) {
+    private boolean assignTo(Task task,
+                             UUID workerId,
+                             Instant assignedAt,
+                             boolean local) {
         if (task.status() != TaskStatus.PENDING) {
             return false;
         }
 
-        task.markAssigned(workerId, assignedAt);
+        task.markAssigned(workerId, assignedAt, local);
         return true;
     }
 

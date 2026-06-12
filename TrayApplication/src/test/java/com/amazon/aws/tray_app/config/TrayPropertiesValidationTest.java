@@ -31,7 +31,7 @@ class TrayPropertiesValidationTest {
     @Test
     void shouldFailValidationWhenFrontendUrlIsBlank() {
         contextRunner
-                .withPropertyValues("tray.icon-path=/icons/tray-icon.png", "tray.frontend-url=")
+                .withPropertyValues("tray.icon-path=/icons/icon_green.png", "tray.frontend-url=")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).rootCause()
@@ -43,13 +43,13 @@ class TrayPropertiesValidationTest {
     void shouldPassValidationWithValidProperties() {
         contextRunner
                 .withPropertyValues(
-                        "tray.icon-path=/icons/tray-icon.png",
+                        "tray.icon-path=/icons/icon_green.png",
                         "tray.frontend-url=http://localhost:5173"
                 )
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     TrayProperties props = context.getBean(TrayProperties.class);
-                    assertThat(props.getIconPath()).isEqualTo("/icons/tray-icon.png");
+                    assertThat(props.getIconPath()).isEqualTo("/icons/icon_green.png");
                     assertThat(props.getFrontendUrl()).isEqualTo("http://localhost:5173");
                 });
     }
@@ -60,7 +60,7 @@ class TrayPropertiesValidationTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     TrayProperties props = context.getBean(TrayProperties.class);
-                    assertThat(props.getIconPath()).isEqualTo("/icons/tray-icon.png");
+                    assertThat(props.getIconPath()).isEqualTo("/icons/icon_green.png");
                     assertThat(props.getFrontendUrl()).isEqualTo("http://localhost:5173");
                 });
     }

@@ -5,7 +5,7 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
 
 import java.nio.file.Path;
-import java.util.Collections;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,6 +20,8 @@ public class Job {
     private final CsvSchema schema;
     private final String combineSql;
     private final List<Task> tasks;
+    private final long chunkSizeBytes;
+    private final Instant startedAt;
 
     private volatile JobStatus status;
 
@@ -29,14 +31,17 @@ public class Job {
                CsvSchema schema,
                String combineSql,
                JobStatus status,
-               List<Task> tasks) {
+               List<Task> tasks,
+               long chunkSizeBytes) {
         this.jobId = jobId;
         this.filePath = filePath;
         this.headerBoundary = headerBoundary;
         this.schema = schema;
         this.combineSql = combineSql;
         this.status = status;
-        this.tasks = Collections.unmodifiableList(tasks);
+        this.tasks = List.copyOf(tasks);
+        this.chunkSizeBytes = chunkSizeBytes;
+        this.startedAt = Instant.now();
     }
 
     public UUID jobId() { return jobId; }
@@ -45,6 +50,8 @@ public class Job {
     public CsvSchema schema() { return schema; }
     public String combineSql() { return combineSql; }
     public List<Task> tasks() { return tasks; }
+    public long chunkSizeBytes() { return chunkSizeBytes; }
+    public Instant startedAt() { return startedAt; }
     public JobStatus status() { return status; }
 
     public void markCompleted() {

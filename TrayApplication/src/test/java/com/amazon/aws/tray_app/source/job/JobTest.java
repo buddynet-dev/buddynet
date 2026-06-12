@@ -44,11 +44,15 @@ class JobTest {
 
     private static Job jobWithTasks(Task... tasks) {
         return new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(), "SELECT * FROM data",
-                JobStatus.RUNNING, List.of(tasks));
+                JobStatus.RUNNING, List.of(tasks), 0);
     }
 
     private static Task task(long startByte, long endByte) {
-        return new Task(UUID.randomUUID(), new ChunkBoundary(startByte, endByte), "SELECT * FROM data");
+        return new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(startByte, endByte),
+                "SELECT * FROM data",
+                null);
     }
 
     private static CsvSchema schema() {
