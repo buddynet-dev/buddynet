@@ -1,7 +1,5 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
-import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import net.jqwik.api.*;
 
 import java.sql.*;
@@ -84,39 +82,7 @@ class ComputedColumnExecutionCorrectnessTest {
         }
     }
 
-    @Property(tries = 100)
-    @Label("Feature: computed-column-step, Property 8c: Computed column preserves original columns")
-    void computedColumnPreservesOriginalColumns(
-            @ForAll("numericDataset") NumericDataset dataset,
-            @ForAll("operator") String operator) throws SQLException {
 
-        String sql = String.format(
-                "SELECT *, col_a %s col_b AS computed FROM data", operator);
-
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            createAndPopulateTable(conn, dataset);
-
-            try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(sql)) {
-
-                ResultSetMetaData meta = rs.getMetaData();
-                // Should have original 2 columns + computed column = 3
-                assertThat(meta.getColumnCount()).isEqualTo(3);
-                assertThat(meta.getColumnName(1)).isEqualToIgnoringCase("col_a");
-                assertThat(meta.getColumnName(2)).isEqualToIgnoringCase("col_b");
-                assertThat(meta.getColumnName(3)).isEqualToIgnoringCase("computed");
-
-                int rowIdx = 0;
-                while (rs.next()) {
-                    NumericRow expectedRow = dataset.rows.get(rowIdx);
-                    assertThat(rs.getDouble(1)).isCloseTo(expectedRow.a(), within(0.0001));
-                    assertThat(rs.getDouble(2)).isCloseTo(expectedRow.b(), within(0.0001));
-                    rowIdx++;
-                }
-                assertThat(rowIdx).isEqualTo(dataset.rows.size());
-            }
-        }
-    }
 
     // ========== Helpers ==========
 

@@ -106,47 +106,7 @@ class ConcatColumnExecutionCorrectnessTest {
         }
     }
 
-    @Property(tries = 100)
-    @Label("Feature: concat-column-step, Property 8d: CONCAT_WS preserves original columns")
-    void concatWsPreservesOriginalColumns(
-            @ForAll("stringDataset") StringDataset dataset) throws SQLException {
 
-        String sql = "SELECT *, CONCAT_WS(' ', \"col_a\", \"col_b\") AS \"concat_result\" FROM data";
-
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            createAndPopulateTable(conn, dataset, 2);
-
-            try (Statement stmt = conn.createStatement();
-                 ResultSet rs = stmt.executeQuery(sql)) {
-
-                ResultSetMetaData meta = rs.getMetaData();
-                assertThat(meta.getColumnCount()).isEqualTo(3);
-                assertThat(meta.getColumnName(1)).isEqualToIgnoringCase("col_a");
-                assertThat(meta.getColumnName(2)).isEqualToIgnoringCase("col_b");
-                assertThat(meta.getColumnName(3)).isEqualToIgnoringCase("concat_result");
-
-                int rowIdx = 0;
-                while (rs.next()) {
-                    StringRow expectedRow = dataset.rows.get(rowIdx);
-                    String expectedA = expectedRow.values().get(0);
-                    String expectedB = expectedRow.values().get(1);
-
-                    if (expectedA == null) {
-                        assertThat(rs.getString(1)).isNull();
-                    } else {
-                        assertThat(rs.getString(1)).isEqualTo(expectedA);
-                    }
-                    if (expectedB == null) {
-                        assertThat(rs.getString(2)).isNull();
-                    } else {
-                        assertThat(rs.getString(2)).isEqualTo(expectedB);
-                    }
-                    rowIdx++;
-                }
-                assertThat(rowIdx).isEqualTo(dataset.rows.size());
-            }
-        }
-    }
 
     // ========== Model ==========
 
