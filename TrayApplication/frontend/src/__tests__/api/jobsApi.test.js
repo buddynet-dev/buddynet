@@ -7,7 +7,7 @@ vi.mock("../../../src/api/apiClient", () => ({
 }));
 
 import { apiPost } from "../../../src/api/apiClient";
-import { createJob } from "../../../src/api/jobsApi";
+import { cancelJob, createJob } from "../../../src/api/jobsApi";
 
 describe("jobsApi", () => {
   beforeEach(() => {
@@ -31,5 +31,11 @@ describe("jobsApi", () => {
 
     const formData = apiPost.mock.calls[0][1];
     expect(formData.get("chunkSizeBytes")).toBe(String(32 * 1024 * 1024));
+  });
+
+  test("cancelJob posts to the job cancel endpoint", async () => {
+    await cancelJob("job-123");
+
+    expect(apiPost).toHaveBeenCalledWith("/jobs/job-123/cancel", {});
   });
 });

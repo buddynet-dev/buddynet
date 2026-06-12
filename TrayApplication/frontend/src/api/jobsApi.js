@@ -16,6 +16,10 @@ export async function getJobProgress(jobId) {
   return apiGet("/jobs/" + jobId);
 }
 
+export async function cancelJob(jobId) {
+  return apiPost(`/jobs/${jobId}/cancel`, {});
+}
+
 export function getJobResultUrl(jobId) {
   return `${BASE_URL}/jobs/${jobId}/result`;
 }

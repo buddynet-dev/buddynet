@@ -22,6 +22,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [jobSummary, setJobSummary] = useState(null);
   const [progressPct, setProgressPct] = useState(null);
+  const [formResetKey, setFormResetKey] = useState(0);
 
   useEffect(() => {
     if (jobId) {
@@ -56,6 +57,7 @@ export default function App() {
     setAppState('idle');
     setJobSummary(null);
     setProgressPct(null);
+    setFormResetKey((key) => key + 1);
   }, []);
 
   const handleProgress = useCallback((pct) => {
@@ -76,7 +78,7 @@ export default function App() {
       <div className="dashboard-stack">
         <main className="dashboard-main">
           <div className={`builder-wrap${appState !== 'idle' ? ' builder-wrap--collapsed' : ''}`}>
-            <CreateJobForm onJobCreated={handleJobCreated} />
+            <CreateJobForm key={formResetKey} onJobCreated={handleJobCreated} />
           </div>
           <div className={`run-another${appState === 'done' ? ' run-another--visible' : ''}`}>
             <button type="button" onClick={resetToIdle}>
@@ -90,6 +92,7 @@ export default function App() {
           jobId={jobId}
           jobSummary={jobSummary}
           onComplete={handleJobComplete}
+          onCanceled={resetToIdle}
           onNotFound={resetToIdle}
           onProgress={handleProgress}
         />

@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
@@ -60,6 +61,27 @@ public class TaskAssignmentService {
         taskResultRecorder.start(job.jobId());
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
+    }
+
+    public synchronized boolean cancel(Job job) {
+        if (job == null || job.status() != JobStatus.RUNNING) {
+            return false;
+        }
+
+        int pendingTasks = taskQueue.pendingTaskCount();
+        int assignedTasks = taskQueue.assignedTaskCount();
+        log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
+                shortId(job.jobId()), pendingTasks, assignedTasks);
+        taskQueue.clearActiveJob(job.jobId());
+        log.info("Cleared task queue for canceled job {}; pendingTasks=0, assignedTasks=0",
+                shortId(job.jobId()));
+        taskResultRecorder.cancel(job.jobId());
+        job.markCanceled();
+        log.info("Marked job {} as CANCELED; source job is no longer assignable",
+                shortId(job.jobId()));
+        eventPublisher.publishEvent(new JobCanceledEvent(job.jobId()));
+        log.info("Published cancellation cleanup event for job {}", shortId(job.jobId()));
+        return true;
     }
 
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
@@ -221,6 +243,18 @@ public class TaskAssignmentService {
         }
 
         return job;
+    }
+
+    synchronized boolean markActiveJobCompleted(UUID jobId) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty()
+                || !jobId.equals(activeJob.get().jobId())
+                || activeJob.get().status() != JobStatus.RUNNING) {
+            return false;
+        }
+
+        activeJob.get().markCompleted();
+        return true;
     }
 
     /**

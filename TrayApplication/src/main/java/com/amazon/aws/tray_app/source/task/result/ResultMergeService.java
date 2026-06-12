@@ -2,6 +2,8 @@ package com.amazon.aws.tray_app.source.task.result;
 
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.springframework.beans.factory.DisposableBean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -25,6 +27,8 @@ import java.util.regex.Pattern;
 @Service
 public class ResultMergeService implements DisposableBean {
 
+    private static final Logger log = LoggerFactory.getLogger(ResultMergeService.class);
+
     private static final Pattern SAFE_COLUMN_TYPE = Pattern.compile(
             "[A-Za-z][A-Za-z0-9_]*(?:\\s*\\(\\s*\\d+\\s*(?:,\\s*\\d+\\s*)?\\))?"
     );
@@ -43,6 +47,27 @@ public class ResultMergeService implements DisposableBean {
         partialResultsTableCreated = false;
         mergeAttempted = false;
         mergedResult = null;
+    }
+
+    public synchronized boolean cancel(UUID jobId) {
+        if (!jobId.equals(activeJobId)) {
+            log.info("Skipping partial result store reset for canceled job {}; active store belongs to {}",
+                    shortId(jobId), shortId(activeJobId));
+            return false;
+        }
+
+        int partialResultCount = completedTaskIds.size();
+        boolean hadTable = partialResultsTableCreated;
+        boolean hadMergedResult = mergedResult != null;
+        completedTaskIds.clear();
+        closePartialResultsConnection();
+        activeJobId = null;
+        partialResultsTableCreated = false;
+        mergeAttempted = false;
+        mergedResult = null;
+        log.info("Reset partial result store for canceled job {}; partialResults={}, hadTable={}, hadMergedResult={}",
+                shortId(jobId), partialResultCount, hadTable, hadMergedResult);
+        return true;
     }
 
     /**
@@ -217,6 +242,10 @@ public class ResultMergeService implements DisposableBean {
 
     private String quoteIdentifier(String identifier) {
         return "\"" + identifier.replace("\"", "\"\"") + "\"";
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
     }
 
     private void closePartialResultsConnection() {

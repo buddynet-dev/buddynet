@@ -2,12 +2,14 @@ package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.schema.DuckDbCsvSchemaFormatter;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
@@ -33,7 +35,8 @@ public class DuckDbTaskExecutor implements DisposableBean {
 
     private final TaskMetricsCollector metricsCollector;
     private final Object connectionLock = new Object();
-    private Connection connection;
+    private volatile Connection connection;
+    private volatile Statement activeStatement;
 
     public DuckDbTaskExecutor(TaskMetricsCollector metricsCollector) {
         this.metricsCollector = metricsCollector;
@@ -50,6 +53,7 @@ public class DuckDbTaskExecutor implements DisposableBean {
             try {
                 Connection duckDb = connection();
                 try (Statement statement = duckDb.createStatement()) {
+                    activeStatement = statement;
                     recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, local);
 
                     long viewStart = System.nanoTime();
@@ -66,6 +70,8 @@ public class DuckDbTaskExecutor implements DisposableBean {
                         recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
                         return result;
                     }
+                } finally {
+                    activeStatement = null;
                 }
             } catch (SQLException e) {
                 log.warn("Task SQL failed for chunk {}: {}", chunkFile, e.getMessage());
@@ -98,8 +104,41 @@ public class DuckDbTaskExecutor implements DisposableBean {
                 .replace("'", "''");
     }
 
+    @EventListener
+    public void onJobCanceled(JobCanceledEvent event) {
+        log.info("Closing active DuckDB task execution resources for canceled job {}",
+                shortId(event.jobId()));
+        closeActiveExecution();
+    }
+
     @Override
     public void destroy() {
+        closeConnection();
+    }
+
+    private void closeActiveExecution() {
+        Statement statement = activeStatement;
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                log.debug("Failed to close active DuckDB statement: {}", e.getMessage());
+            }
+        }
+
+        Connection duckDb = connection;
+        if (duckDb != null) {
+            try {
+                duckDb.close();
+            } catch (SQLException e) {
+                log.debug("Failed to close active DuckDB connection: {}", e.getMessage());
+            } finally {
+                connection = null;
+            }
+        }
+    }
+
+    private void closeConnection() {
         synchronized (connectionLock) {
             if (connection == null) {
                 return;
@@ -113,5 +152,9 @@ public class DuckDbTaskExecutor implements DisposableBean {
                 connection = null;
             }
         }
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
     }
 }

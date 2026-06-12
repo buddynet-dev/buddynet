@@ -58,6 +58,14 @@ public class TaskResultRecorder implements DisposableBean {
         resultStats = new PhaseStats();
     }
 
+    public synchronized void cancel(UUID jobId) {
+        log.info("Canceling result recorder state for job {}", shortId(jobId));
+        boolean reset = resultMergeService.cancel(jobId);
+        resultStats = new PhaseStats();
+        log.info("Result recorder state canceled for job {}; partialResultStoreReset={}",
+                shortId(jobId), reset);
+    }
+
     /**
      * Queues an already ownership-validated task result for asynchronous storage.
      */
@@ -111,7 +119,11 @@ public class TaskResultRecorder implements DisposableBean {
             long mergeNanos = System.nanoTime() - t0;
             recordResultPhase("merge", mergeNanos);
             mergeMs = mergeNanos / 1_000_000;
-            job.markCompleted();
+            if (!assignmentService.markActiveJobCompleted(job.jobId())) {
+                log.warn("Merge finished for job {} but the job is no longer active; skipping completion",
+                        shortId(job.jobId()));
+                return;
+            }
             log.info("Job {} marked completed after merge", shortId(job.jobId()));
         } catch (RuntimeException e) {
             assignmentService.markActiveJobFailed(job.jobId(), "merge failed", e);
