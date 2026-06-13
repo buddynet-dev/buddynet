@@ -63,24 +63,37 @@ public class TaskAssignmentService {
                 shortId(job.jobId()), job.tasks().size());
     }
 
-    public synchronized boolean cancel(Job job) {
-        if (job == null || job.status() != JobStatus.RUNNING) {
-            return false;
+    /**
+     * Cancels the active task assignment state for the given running job.
+     * <p>Clears the task queue and marks the job as cancelled while holding its lock,
+     * calls other components outside the lock for safety.</p>
+     *
+     * @param job active running job to cancel
+     * @return true iff the job was running and its assignment state was canceled.
+     */
+    public boolean cancel(Job job) {
+        UUID jobId;
+        synchronized (this) {
+            if (job == null || job.status() != JobStatus.RUNNING) {
+                return false;
+            }
+
+            jobId = job.jobId();
+            int pendingTasks = taskQueue.pendingTaskCount();    //only for logging can be removed
+            int assignedTasks = taskQueue.assignedTaskCount();  //only for logging can be removed
+            log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
+                    shortId(jobId), pendingTasks, assignedTasks);
+            taskQueue.clearActiveJob(jobId);
+            log.info("Cleared task queue for canceled job {}; pendingTasks=0, assignedTasks=0",
+                    shortId(jobId));
+            job.markCanceled();
+            log.info("Marked job {} as CANCELED; source job is no longer assignable",
+                    shortId(jobId));
         }
 
-        int pendingTasks = taskQueue.pendingTaskCount();
-        int assignedTasks = taskQueue.assignedTaskCount();
-        log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
-                shortId(job.jobId()), pendingTasks, assignedTasks);
-        taskQueue.clearActiveJob(job.jobId());
-        log.info("Cleared task queue for canceled job {}; pendingTasks=0, assignedTasks=0",
-                shortId(job.jobId()));
-        taskResultRecorder.cancel(job.jobId());
-        job.markCanceled();
-        log.info("Marked job {} as CANCELED; source job is no longer assignable",
-                shortId(job.jobId()));
-        eventPublisher.publishEvent(new JobCanceledEvent(job.jobId()));
-        log.info("Published cancellation cleanup event for job {}", shortId(job.jobId()));
+        taskResultRecorder.cancel(jobId);
+        eventPublisher.publishEvent(new JobCanceledEvent(jobId));
+        log.info("Published cancellation cleanup event for job {}", shortId(jobId));
         return true;
     }
 

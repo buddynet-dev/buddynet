@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
+import com.amazon.aws.tray_app.source.task.result.exception.MergeCanceledException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -125,6 +126,9 @@ public class TaskResultRecorder implements DisposableBean {
                 return;
             }
             log.info("Job {} marked completed after merge", shortId(job.jobId()));
+        } catch (MergeCanceledException e) {
+            log.info("Merge stopped for canceled job {}", shortId(job.jobId()));
+            return;
         } catch (RuntimeException e) {
             assignmentService.markActiveJobFailed(job.jobId(), "merge failed", e);
             return;

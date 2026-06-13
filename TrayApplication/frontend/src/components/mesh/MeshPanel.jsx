@@ -164,18 +164,29 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
   const { progress } = useJobProgress(appState !== 'idle' ? jobId : null, { onNotFound });
 
   const startRef = useRef(null);
+  const cancelNotifiedRef = useRef(false);
   const [etaStr, setEtaStr] = useState('');
   const [canceling, setCanceling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
 
+  function notifyCanceled() {
+    if (cancelNotifiedRef.current) {
+      return;
+    }
+
+    cancelNotifiedRef.current = true;
+    onCanceled?.();
+  }
+
   useEffect(() => {
     if (appState === 'running') {
       startRef.current = Date.now();
+      cancelNotifiedRef.current = false;
     } else {
       setCanceling(false);
       setCancelError(null);
     }
-  }, [appState]);
+  }, [appState, jobId]);
 
   const totalTasks = progress?.totalTasks ?? 0;
   const completedTasks = progress?.completed ?? 0;
@@ -206,7 +217,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
 
   useEffect(() => {
     if (appState === 'running' && progress?.status === 'CANCELED') {
-      onCanceled?.();
+      notifyCanceled();
     }
   }, [appState, progress?.status, onCanceled]);
 
@@ -219,7 +230,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
     setCancelError(null);
     try {
       await cancelJob(jobId);
-      onCanceled?.();
+      notifyCanceled();
     } catch (err) {
       setCancelError(err instanceof TypeError
         ? 'Network error. Please check your connection.'
