@@ -145,6 +145,26 @@ public class JobService {
         return activeJob;
     }
 
+    public synchronized boolean cancelJob(UUID jobId) {
+        Job job = activeJob;
+        if (job == null || !job.jobId().equals(jobId)) {
+            log.info("Cancel requested for job {} but it is not the active job", shortId(jobId));
+            return false;
+        }
+
+        if (job.status() != JobStatus.RUNNING) {
+            log.info("Cancel requested for job {} but current status is {}", shortId(jobId), job.status());
+            return false;
+        }
+
+        log.info("Cancel requested for active job {}; hasRunningJobBefore={}",
+                shortId(jobId), hasRunningJob());
+        boolean canceled = taskAssignmentService.cancel(job);
+        log.info("Cancel request for job {} completed; canceled={}, status={}, hasRunningJobAfter={}",
+                shortId(jobId), canceled, job.status(), hasRunningJob());
+        return canceled;
+    }
+
     public Optional<JobProgressResponse> progress(UUID jobId) {
         Job job = activeJob;
         if (job == null || !job.jobId().equals(jobId)) {
@@ -166,6 +186,10 @@ public class JobService {
         return job.tasks().stream()
                 .filter(task -> task.status() == status)
                 .count();
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
     }
 
 }

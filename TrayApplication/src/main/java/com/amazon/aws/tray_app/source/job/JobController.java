@@ -42,6 +42,13 @@ public class JobController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    @PostMapping("/{jobId}/cancel")
+    public ResponseEntity<Void> cancelJob(@PathVariable UUID jobId) {
+        return jobService.cancelJob(jobId)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
+    }
+
     @GetMapping(value = "/{jobId}/result", produces = "text/csv")
     public ResponseEntity<byte[]> downloadResult(@PathVariable UUID jobId) {
         return jobResultDownloadService.prepareDownload(jobId)

@@ -2,6 +2,7 @@ package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
@@ -239,6 +240,29 @@ class TaskAssignmentServiceTest {
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
     }
 
+    @Test
+    void cancel_stopsAssignmentsAndRejectsLateResults() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        assertThat(taskAssignmentService.cancel(job)).isTrue();
+
+        assertThat(job.status()).isEqualTo(JobStatus.CANCELED);
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(taskAssignmentService.recordTaskResult(task.taskId(), workerId, queryResult(1))).isFalse();
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+        verify(eventPublisher).publishEvent(any(JobCanceledEvent.class));
+    }
+
+    @Test
+    void cancel_whenJobIsNotRunning_returnsFalse() {
+        job.markFailed();
+
+        assertThat(taskAssignmentService.cancel(job)).isFalse();
+
+        verify(eventPublisher, never()).publishEvent(any(JobCanceledEvent.class));
+    }
+
     private List<TaskStatus> taskStatuses() {
         return job.tasks().stream()
                 .map(Task::status)
@@ -286,5 +310,4 @@ class TaskAssignmentServiceTest {
         return new CsvSchema(List.of(new ColumnDefinition("value", "INTEGER")));
     }
 }
-
 

@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
@@ -60,6 +61,40 @@ public class TaskAssignmentService {
         taskResultRecorder.start(job.jobId());
         log.info("Started task assignment for job {} with {} task(s)",
                 shortId(job.jobId()), job.tasks().size());
+    }
+
+    /**
+     * Cancels the active task assignment state for the given running job.
+     * <p>Clears the task queue and marks the job as cancelled while holding its lock,
+     * calls other components outside the lock for safety.</p>
+     *
+     * @param job active running job to cancel
+     * @return true iff the job was running and its assignment state was canceled.
+     */
+    public boolean cancel(Job job) {
+        UUID jobId;
+        synchronized (this) {
+            if (job == null || job.status() != JobStatus.RUNNING) {
+                return false;
+            }
+
+            jobId = job.jobId();
+            int pendingTasks = taskQueue.pendingTaskCount();    //only for logging can be removed
+            int assignedTasks = taskQueue.assignedTaskCount();  //only for logging can be removed
+            log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
+                    shortId(jobId), pendingTasks, assignedTasks);
+            taskQueue.clearActiveJob(jobId);
+            log.info("Cleared task queue for canceled job {}; pendingTasks=0, assignedTasks=0",
+                    shortId(jobId));
+            job.markCanceled();
+            log.info("Marked job {} as CANCELED; source job is no longer assignable",
+                    shortId(jobId));
+        }
+
+        taskResultRecorder.cancel(jobId);
+        eventPublisher.publishEvent(new JobCanceledEvent(jobId));
+        log.info("Published cancellation cleanup event for job {}", shortId(jobId));
+        return true;
     }
 
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
@@ -223,6 +258,18 @@ public class TaskAssignmentService {
         }
 
         return job;
+    }
+
+    synchronized boolean markActiveJobCompleted(UUID jobId) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty()
+                || !jobId.equals(activeJob.get().jobId())
+                || activeJob.get().status() != JobStatus.RUNNING) {
+            return false;
+        }
+
+        activeJob.get().markCompleted();
+        return true;
     }
 
     /**

@@ -154,6 +154,28 @@ class JobServiceTest {
         assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
     }
 
+    @Test
+    void cancelJob_marksJobCanceledAndAllowsAnotherJob() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(job.jobId())).isTrue();
+
+        assertThat(job.status()).isEqualTo(JobStatus.CANCELED);
+        assertThat(jobService.hasRunningJob()).isFalse();
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
+    }
+
+    @Test
+    void cancelJob_whenJobDoesNotMatch_returnsFalse() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(UUID.randomUUID())).isFalse();
+
+        assertThat(job.status()).isEqualTo(JobStatus.RUNNING);
+        assertThat(jobService.hasRunningJob()).isTrue();
+    }
+
     private Job createJob() {
         return jobService.createJob(fileId, "SELECT * FROM data");
     }
@@ -165,5 +187,4 @@ class JobServiceTest {
                 List.of(List.of(id)));
     }
 }
-
 
