@@ -35,9 +35,10 @@ export function pipelineToSql(operations) {
   const filters = [];
   const orderByItems = [];
   const computedExpressions = [];
-  // Maps computed column output names to their raw SQL expression (without alias).
-  // Used to inline the expression when an aggregate references a computed column.
-  const computedColumnExprs = new Map();
+  // Maps derived output names to their fully expanded SQL expression.
+  // This lets later steps use derived columns without relying on SELECT aliases
+  // in clauses where SQL cannot see them yet, such as WHERE or aggregate args.
+  const derivedColumnExprs = new Map();
 
   for (const operation of operations) {
     const config = operation.config ?? {};
@@ -56,27 +57,27 @@ export function pipelineToSql(operations) {
         }
 
         filters.push(
-          `${quoteIdentifier(config.column)} ${operatorToSql(config.operator)} ${formatSqlValue(config.value)}`
+          `${columnExpression(config.column, derivedColumnExprs)} ${operatorToSql(config.operator)} ${formatSqlValue(config.value)}`
         );
         break;
 
       case 'count':
-        aggregateItems.push(buildCountItem(config.column, computedColumnExprs));
+        aggregateItems.push(buildCountItem(config.column, derivedColumnExprs));
         break;
 
       case 'min':
         requireColumn(config.column, 'min');
-        aggregateItems.push(buildAggregateItem('min', config.column, computedColumnExprs));
+        aggregateItems.push(buildAggregateItem('min', config.column, derivedColumnExprs));
         break;
 
       case 'max':
         requireColumn(config.column, 'max');
-        aggregateItems.push(buildAggregateItem('max', config.column, computedColumnExprs));
+        aggregateItems.push(buildAggregateItem('max', config.column, derivedColumnExprs));
         break;
 
       case 'average':
         requireColumn(config.column, 'average');
-        aggregateItems.push(buildAggregateItem('average', config.column, computedColumnExprs));
+        aggregateItems.push(buildAggregateItem('average', config.column, derivedColumnExprs));
         break;
 
       case 'orderBy':
@@ -88,8 +89,11 @@ export function pipelineToSql(operations) {
         requireColumn(config.leftColumn, 'computedColumn');
         requireColumn(config.rightColumn, 'computedColumn');
         requireColumn(config.outputColumn, 'computedColumn');
-        computedExpressions.push(buildComputedColumnExpression(config));
-        computedColumnExprs.set(config.outputColumn, buildComputedColumnRawExpr(config));
+        {
+          const expression = buildComputedColumnRawExpr(config, derivedColumnExprs);
+          computedExpressions.push(`${expression} AS ${quoteIdentifier(config.outputColumn)}`);
+          derivedColumnExprs.set(config.outputColumn, expression);
+        }
         break;
 
       case 'concatColumn':
@@ -98,8 +102,11 @@ export function pipelineToSql(operations) {
         if (config.columns.length < 2) {
           throw new Error('concatColumn requires at least two columns.');
         }
-        computedExpressions.push(buildConcatColumnExpression(config));
-        computedColumnExprs.set(config.outputColumn, buildConcatColumnRawExpr(config));
+        {
+          const expression = buildConcatColumnRawExpr(config, derivedColumnExprs);
+          computedExpressions.push(`${expression} AS ${quoteIdentifier(config.outputColumn)}`);
+          derivedColumnExprs.set(config.outputColumn, expression);
+        }
         break;
 
       default:
@@ -118,23 +125,17 @@ export function pipelineToSql(operations) {
   );
   const filteredSelectColumns = selectColumns.filter(col => !computedOutputNames.has(col));
 
-  // When aggregates are present, computed columns whose output is only used
-  // inside an aggregate must not appear as bare expressions in the SELECT
-  // (SQL requires all non-aggregated items to be in GROUP BY).
-  // We track which computed outputs are referenced by aggregates and exclude
-  // those from the standalone computed expressions list.
-  const aggregatedComputedNames = new Set(
-    operations
-      .filter(op => ['count', 'min', 'max', 'average'].includes(op.type)
-        && computedColumnExprs.has(op.config?.column))
-      .map(op => op.config.column)
-  );
-  const filteredComputedExpressions = hasAggregates
-    ? computedExpressions.filter((_, idx) => {
-        const op = operations.filter(o => o.type === 'computedColumn' || o.type === 'concatColumn')[idx];
-        return op && !aggregatedComputedNames.has(op.config?.outputColumn);
-      })
-    : computedExpressions;
+  if (hasAggregates) {
+    const selectedDerivedColumns = selectColumns.filter(col => computedOutputNames.has(col));
+    if (selectedDerivedColumns.length > 0) {
+      throw new Error('Aggregations cannot group by derived columns yet. Aggregate the derived column directly instead.');
+    }
+  }
+
+  // Aggregate queries cannot include standalone derived expressions unless they
+  // are grouped. The distributed planner only supports grouping by source
+  // columns, so derived expressions are inlined where they are consumed instead.
+  const filteredComputedExpressions = hasAggregates ? [] : computedExpressions;
 
   const selectItems = [
     ...filteredSelectColumns.map(quoteIdentifier),
@@ -173,26 +174,22 @@ export function pipelineToSql(operations) {
   return sql.join(' ');
 }
 
-function buildCountItem(column, computedColumnExprs = new Map()) {
+function buildCountItem(column, derivedColumnExprs = new Map()) {
   if (column == null || String(column).trim() === '') {
     return 'COUNT(*) AS "count"';
   }
 
   requireColumn(column, 'count');
-  const columnRef = computedColumnExprs.has(column)
-    ? computedColumnExprs.get(column)
-    : quoteIdentifier(column);
+  const columnRef = columnExpression(column, derivedColumnExprs);
   return `COUNT(${columnRef}) AS ${quoteIdentifier(`count_${column}`)}`;
 }
 
-function buildAggregateItem(type, column, computedColumnExprs = new Map()) {
+function buildAggregateItem(type, column, derivedColumnExprs = new Map()) {
   requireColumn(column, type);
 
   const sqlFunction = type === 'average' ? 'AVG' : type.toUpperCase();
   const aliasPrefix = type === 'average' ? 'avg' : type;
-  const columnRef = computedColumnExprs.has(column)
-    ? computedColumnExprs.get(column)
-    : quoteIdentifier(column);
+  const columnRef = columnExpression(column, derivedColumnExprs);
   return `${sqlFunction}(${columnRef}) AS ${quoteIdentifier(`${aliasPrefix}_${column}`)}`;
 }
 
@@ -214,6 +211,14 @@ function requireColumnArray(columns, operationType) {
 
 function quoteIdentifier(identifier) {
   return `"${String(identifier).replaceAll('"', '""')}"`;
+}
+
+function columnExpression(column, derivedColumnExprs = new Map(), wrapDerived = false) {
+  const derivedExpression = derivedColumnExprs.get(column);
+  if (derivedExpression == null) {
+    return quoteIdentifier(column);
+  }
+  return wrapDerived ? `(${derivedExpression})` : derivedExpression;
 }
 
 function formatSqlValue(value) {
@@ -246,39 +251,26 @@ function formatDirection(direction = 'asc') {
   return normalized === 'desc' ? 'DESC' : 'ASC';
 }
 
-function buildComputedColumnExpression(config) {
-  const { leftColumn, rightColumn, operator, outputColumn } = config;
+function buildComputedColumnRawExpr(config, derivedColumnExprs = new Map()) {
+  const { leftColumn, rightColumn, operator } = config;
   const validOperators = ['+', '-', '*', '/'];
 
   if (!validOperators.includes(operator)) {
     throw new Error(`computedColumn operation requires a valid arithmetic operator (+, -, *, /). Got: ${operator}`);
   }
 
-  if (operator === '/') {
-    return `${quoteIdentifier(leftColumn)} / NULLIF(${quoteIdentifier(rightColumn)}, 0) AS ${quoteIdentifier(outputColumn)}`;
-  }
-
-  return `${quoteIdentifier(leftColumn)} ${operator} ${quoteIdentifier(rightColumn)} AS ${quoteIdentifier(outputColumn)}`;
-}
-
-function buildComputedColumnRawExpr(config) {
-  const { leftColumn, rightColumn, operator } = config;
+  const left = columnExpression(leftColumn, derivedColumnExprs, true);
+  const right = columnExpression(rightColumn, derivedColumnExprs, true);
 
   if (operator === '/') {
-    return `${quoteIdentifier(leftColumn)} / NULLIF(${quoteIdentifier(rightColumn)}, 0)`;
+    return `${left} / NULLIF(${right}, 0)`;
   }
 
-  return `${quoteIdentifier(leftColumn)} ${operator} ${quoteIdentifier(rightColumn)}`;
+  return `${left} ${operator} ${right}`;
 }
 
-function buildConcatColumnExpression(config) {
-  const { columns, outputColumn } = config;
-  const cols = columns.map(quoteIdentifier).join(', ');
-  return `CONCAT_WS(' ', ${cols}) AS ${quoteIdentifier(outputColumn)}`;
-}
-
-function buildConcatColumnRawExpr(config) {
+function buildConcatColumnRawExpr(config, derivedColumnExprs = new Map()) {
   const { columns } = config;
-  const cols = columns.map(quoteIdentifier).join(', ');
+  const cols = columns.map(col => columnExpression(col, derivedColumnExprs)).join(', ');
   return `CONCAT_WS(' ', ${cols})`;
 }
