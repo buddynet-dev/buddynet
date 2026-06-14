@@ -4,15 +4,15 @@
 import { isSupportedOperator, operatorLabel } from './pipelineToSql.js';
 
 export const OPERATION_TYPES = [
-  { type: 'select', label: 'select' },
-  { type: 'filter', label: 'filter' },
-  { type: 'count', label: 'count' },
-  { type: 'min', label: 'min' },
-  { type: 'max', label: 'max' },
-  { type: 'average', label: 'average' },
-  { type: 'orderBy', label: 'order by' },
-  { type: 'computedColumn', label: 'custom column' },
-  { type: 'concatColumn', label: 'combine columns' },
+  { type: 'select', label: 'Select' },
+  { type: 'filter', label: 'Filter' },
+  { type: 'count', label: 'Count' },
+  { type: 'min', label: 'Min' },
+  { type: 'max', label: 'Max' },
+  { type: 'average', label: 'Average' },
+  { type: 'orderBy', label: 'Sort' },
+  { type: 'computedColumn', label: 'Create Column' },
+  { type: 'concatColumn', label: 'Combine Columns' },
 ];
 
 export function configSummary(op) {
