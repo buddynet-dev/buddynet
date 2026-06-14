@@ -73,12 +73,21 @@ export function isConfigured(op) {
 // so prefixing them with their label would read as "average avg(revenue)".
 const AGGREGATE_TYPES = new Set(['count', 'min', 'max', 'average']);
 
+// Lowercase descriptive labels used in pipeline summaries.
+const DESCRIPTION_LABELS = {
+  select: 'select',
+  filter: 'filter',
+  orderBy: 'order by',
+  computedColumn: 'computed column',
+  concatColumn: 'concat',
+};
+
 export function describePipeline(operations) {
   return operations
     .map((op) => {
       const summary = configSummary(op);
       if (AGGREGATE_TYPES.has(op.type)) return summary || op.type;
-      const label = OPERATION_TYPES.find((t) => t.type === op.type)?.label ?? op.type;
+      const label = DESCRIPTION_LABELS[op.type] ?? op.type;
       return summary ? `${label} ${summary}` : label;
     })
     .join('  →  ');
