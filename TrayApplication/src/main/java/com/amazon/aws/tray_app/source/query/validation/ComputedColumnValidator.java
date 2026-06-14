@@ -37,12 +37,12 @@ class ComputedColumnValidator {
         PlainSelect plainSelect = select.getPlainSelect();
         if (plainSelect == null) return;
 
-        Map<String, ColumnDefinition> columnsByName = schema.columns().stream()
+        Map<String, ColumnDefinition> columnsByName = new java.util.HashMap<>(schema.columns().stream()
                 .collect(Collectors.toMap(
                         col -> col.name().toLowerCase(Locale.ROOT),
                         col -> col,
                         (existing, ignored) -> existing
-                ));
+                )));
 
         Set<String> schemaColumnNames = schema.columns().stream()
                 .map(col -> col.name().toLowerCase(Locale.ROOT))
@@ -53,6 +53,14 @@ class ComputedColumnValidator {
             if (isArithmeticExpression(expr)) {
                 validateArithmeticColumns(expr, columnsByName);
                 validateOutputColumnAlias(item, schemaColumnNames);
+
+                // Register this computed column's alias so subsequent expressions can reference it.
+                // DuckDB allows referencing earlier aliases in the same SELECT clause.
+                if (item.getAlias() != null && item.getAlias().getName() != null) {
+                    String alias = SqlIdentifierUtils.normalizeColumnName(item.getAlias().getName())
+                            .toLowerCase(Locale.ROOT);
+                    columnsByName.put(alias, new ColumnDefinition(item.getAlias().getName(), "DOUBLE"));
+                }
             }
         }
     }
