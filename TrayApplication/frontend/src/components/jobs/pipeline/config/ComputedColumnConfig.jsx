@@ -3,7 +3,7 @@ import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
- * ComputedColumnConfig - Configuration component for computed column operations.
+ * ComputedColumnConfig - Configuration component for custom column operations.
  * Renders two column pickers (intended for numeric columns), an operator dropdown,
  * and an output column name input.
  *

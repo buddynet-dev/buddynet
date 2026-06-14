@@ -60,7 +60,7 @@ function ConfigPanel({ operation, onUpdateConfig, columnOptions, numericColumnOp
   const props = { config: operation.config, onChange: onUpdateConfig, columnOptions };
   switch (operation.type) {
     case 'select':         return <SelectConfig {...props} />;
-    case 'filter':         return <FilterConfig {...props} columnOptions={numericColumnOptions} />;
+    case 'filter':         return <FilterConfig {...props} />;
     case 'count':          return <CountConfig {...props} />;
     case 'min':            return <MinConfig {...props} />;
     case 'max':            return <MaxConfig {...props} />;

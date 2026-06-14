@@ -11,8 +11,8 @@ export const OPERATION_TYPES = [
   { type: 'max', label: 'max' },
   { type: 'average', label: 'average' },
   { type: 'orderBy', label: 'order by' },
-  { type: 'computedColumn', label: 'computed column' },
-  { type: 'concatColumn', label: 'concat column' },
+  { type: 'computedColumn', label: 'custom column' },
+  { type: 'concatColumn', label: 'combine columns' },
 ];
 
 export function configSummary(op) {

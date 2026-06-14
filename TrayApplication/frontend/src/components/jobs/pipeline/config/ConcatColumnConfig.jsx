@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
- * ConcatColumnConfig - Configuration component for concat column operations.
+ * ConcatColumnConfig - Configuration component for combine columns operations.
  * Uses chip toggle pattern (like SelectConfig) for multi-select of string columns,
  * plus a text input for the output column name. Separator is always a space.
  *
@@ -53,7 +53,7 @@ function ConcatColumnConfig({ config, onChange, columnOptions = [] }) {
       <p className="config-hint">
         {selectedColumns.length > 0
           ? `${selectedColumns.length} column${selectedColumns.length !== 1 ? 's' : ''} selected`
-          : 'select at least 2 string columns to concatenate'}
+          : 'select at least 2 string columns to combine'}
       </p>
 
       <label>
@@ -72,7 +72,7 @@ function ConcatColumnConfig({ config, onChange, columnOptions = [] }) {
           {selectedColumns.length < 2 && outputColumn.trim() === ''
             ? 'Select at least 2 columns and provide an output column name.'
             : selectedColumns.length < 2
-              ? 'Select at least 2 columns to concatenate.'
+              ? 'Select at least 2 columns to combine.'
               : 'Output column name is required.'}
         </p>
       )}
