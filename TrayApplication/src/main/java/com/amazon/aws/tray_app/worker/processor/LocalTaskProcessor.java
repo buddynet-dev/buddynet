@@ -52,7 +52,7 @@ public class LocalTaskProcessor {
      */
     public boolean drainAvailableTasks(PhaseStats stats) {
         boolean executedTask = false;
-        while (jobService.hasRunningJob()) {
+        while (!Thread.currentThread().isInterrupted() && jobService.hasRunningJob()) {
             var task = taskAssignmentService.assignNextLocalTask(workerId);
             if (task.isEmpty()) {
                 return executedTask;
@@ -65,6 +65,12 @@ public class LocalTaskProcessor {
     }
 
     private void executeAndComplete(LocalTaskAssignment task, PhaseStats stats) {
+        if (Thread.currentThread().isInterrupted()) {
+            log.info("Local task {} was assigned as shutdown started; skipping execution",
+                    shortId(task.taskId()));
+            return;
+        }
+
         workerStatusTracker.startTask(task.taskId(), "local");
         try {
             long executeStart = System.nanoTime();
@@ -74,6 +80,12 @@ public class LocalTaskProcessor {
             metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, true);
             stats.recordPhase("execute", executeNanos);
             stats.recordTask(true);
+
+            if (Thread.currentThread().isInterrupted()) {
+                log.info("Local task {} finished after shutdown started; skipping result recording",
+                        shortId(task.taskId()));
+                return;
+            }
 
             long resultStart = System.nanoTime();
             boolean accepted = taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);

@@ -12,6 +12,7 @@ import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
 import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
+import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.processor.LocalTaskProcessor;
 import com.amazon.aws.tray_app.worker.processor.RemoteTaskProcessor;
 import com.amazon.aws.tray_app.worker.recovery.RemoteTaskReleaseRecovery;
@@ -19,6 +20,7 @@ import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.status.WorkerState;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import com.amazon.aws.tray_app.worker.status.WorkerStatus;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -348,6 +350,35 @@ class WorkerServiceTest {
         verifyNoInteractions(taskAssignmentService);
     }
 
+    @Test
+    void destroy_interruptsLocalTaskAndDoesNotRecordResultAfterShutdown() throws Exception {
+        LocalTaskAssignment task = localTaskAssignment();
+        QueryResult result = queryResult();
+        CountDownLatch taskStarted = new CountDownLatch(1);
+
+        when(jobService.hasRunningJob()).thenReturn(true);
+        when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task));
+        when(taskExecutionService.executeLocal(eq(task), any())).thenAnswer(invocation -> {
+            taskStarted.countDown();
+            try {
+                Thread.sleep(TimeUnit.SECONDS.toMillis(30));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return result;
+        });
+
+        workerService.onApplicationEvent(mock(ApplicationReadyEvent.class));
+        workerService.onLocalWorkAvailable(new LocalWorkAvailableEvent());
+
+        assertThat(taskStarted.await(2, TimeUnit.SECONDS)).isTrue();
+
+        workerService.destroy();
+
+        verify(taskAssignmentService, never()).recordTaskResult(any(), any(), any());
+        assertThat(workerService.status().enabled()).isFalse();
+    }
+
     private static LocalTaskAssignment localTaskAssignment() {
         return new LocalTaskAssignment(
                 UUID.randomUUID(),
@@ -388,4 +419,3 @@ class WorkerServiceTest {
         return new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT")));
     }
 }
-
