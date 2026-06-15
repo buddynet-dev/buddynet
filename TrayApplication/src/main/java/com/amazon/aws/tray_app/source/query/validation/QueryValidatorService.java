@@ -32,6 +32,8 @@ public class QueryValidatorService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryValidatorService.class);
     private final AggregationTypeValidator aggregationTypeValidator = new AggregationTypeValidator();
+    private final ComputedColumnValidator computedColumnValidator = new ComputedColumnValidator();
+    private final ConcatColumnValidator concatColumnValidator = new ConcatColumnValidator();
 
     /**
      * Validates a SQL query for syntax correctness, distributed execution support,
@@ -66,6 +68,8 @@ public class QueryValidatorService {
         Select select = (Select) statement;
         detectNonParallelizable(select);
         aggregationTypeValidator.validate(select, schema);
+        computedColumnValidator.validate(select, schema);
+        concatColumnValidator.validate(select, schema);
         validateWithDuckDB(sql, schema);
         validateColumnReferences(select, schema);
 
@@ -219,20 +223,43 @@ public class QueryValidatorService {
     }
 
     /**
-     * Validates that all referenced columns are present in the CSV schema.
+     * Validates that all referenced columns are present in the CSV schema
+     * or are aliases defined within the SELECT clause (e.g., computed columns).
      */
     private void validateColumnReferences(Select select, CsvSchema schema) throws SchemaValidationException {
         Set<String> schemaColumns = new HashSet<>();
         for (ColumnDefinition col : schema.columns()) {
             schemaColumns.add(col.name().toLowerCase());
         }
+
+        Set<String> selectAliases = extractSelectAliases(select);
+        Set<String> validColumns = new HashSet<>(schemaColumns);
+        validColumns.addAll(selectAliases);
+
         Set<String> referencedColumns = extractColumnReferences(select);
         for (String col : referencedColumns) {
-            if (!schemaColumns.contains(col.toLowerCase())) {
+            if (!validColumns.contains(col.toLowerCase())) {
                 throw new SchemaValidationException(
                     String.format("Column '%s' not found in schema. Available columns: %s", col, schemaColumns));
             }
         }
+    }
+
+    /**
+     * Extracts alias names defined in the SELECT clause (e.g., from computed column expressions).
+     */
+    private Set<String> extractSelectAliases(Select select) {
+        Set<String> aliases = new HashSet<>();
+        PlainSelect plainSelect = select.getPlainSelect();
+        if (plainSelect == null) return aliases;
+
+        for (SelectItem<?> item : plainSelect.getSelectItems()) {
+            if (item.getAlias() != null && item.getAlias().getName() != null) {
+                String aliasName = SqlIdentifierUtils.normalizeColumnName(item.getAlias().getName());
+                aliases.add(aliasName.toLowerCase());
+            }
+        }
+        return aliases;
     }
 
     /**
