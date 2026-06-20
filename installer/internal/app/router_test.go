@@ -71,7 +71,7 @@ func TestRoute_DockerUnavailable_BlocksDockerRequiringScreens(t *testing.T) {
 	}{
 		{"DockerCheck -> GuidedInstall", ScreenDockerCheck, TransitionDockerOKNoContainer, ScreenGuidedInstall},
 		{"DockerCheck -> Menu", ScreenDockerCheck, TransitionDockerOKManaged, ScreenMenu},
-		{"GuidedInstall -> AddressPrompt", ScreenGuidedInstall, TransitionConfirmInstall, ScreenAddressPrompt},
+		{"GuidedInstall -> PullProgress", ScreenGuidedInstall, TransitionConfirmInstall, ScreenPullProgress},
 		{"Menu -> Logs", ScreenMenu, TransitionOpenLogs, ScreenLogs},
 		{"Menu -> Update", ScreenMenu, TransitionOpenUpdate, ScreenUpdate},
 		{"Menu -> Uninstall", ScreenMenu, TransitionOpenUninstall, ScreenUninstall},
@@ -96,8 +96,7 @@ func TestRoute_DockerUnavailable_BlocksDockerRequiringScreens(t *testing.T) {
 }
 
 // R3.5: Informational screens remain reachable even when Docker is unavailable.
-// Splash, docker guidance, advanced settings, error, success, and too-small
-// do not require Docker.
+// Splash, docker guidance, error, success, and too-small do not require Docker.
 func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 	state := &AppState{
 		DockerCLI:    false,
@@ -114,7 +113,6 @@ func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 		{"Splash -> DockerCheck", ScreenSplash, TransitionSplashDone, ScreenDockerCheck},
 		{"DockerCheck -> DockerGuidance", ScreenDockerCheck, TransitionDockerUnavailable, ScreenDockerGuidance},
 		{"DockerGuidance -> DockerCheck (recheck)", ScreenDockerGuidance, TransitionRecheck, ScreenDockerCheck},
-		{"GuidedInstall -> AdvancedSettings", ScreenGuidedInstall, TransitionOpenAdvanced, ScreenAdvancedSettings},
 		{"PullProgress -> Error (pull failed)", ScreenPullProgress, TransitionPullFailed, ScreenError},
 		{"PullProgress -> Success (pull succeeded)", ScreenPullProgress, TransitionPullOK, ScreenSuccess},
 	}
@@ -133,7 +131,6 @@ func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 func TestRequiresDocker_Classification(t *testing.T) {
 	dockerRequired := []Screen{
 		ScreenGuidedInstall,
-		ScreenAddressPrompt,
 		ScreenPullProgress,
 		ScreenMenu,
 		ScreenLogs,
@@ -145,7 +142,6 @@ func TestRequiresDocker_Classification(t *testing.T) {
 		ScreenSplash,
 		ScreenDockerCheck,
 		ScreenDockerGuidance,
-		ScreenAdvancedSettings,
 		ScreenError,
 		ScreenSuccess,
 		ScreenTooSmall,
@@ -161,48 +157,5 @@ func TestRequiresDocker_Classification(t *testing.T) {
 		if RequiresDocker(s) {
 			t.Errorf("expected RequiresDocker(%d) = false", s)
 		}
-	}
-}
-
-// R3.5: AdvancedSettings save is blocked from reaching GuidedInstall when
-// Docker is unavailable (GuidedInstall requires Docker).
-func TestRoute_DockerUnavailable_AdvancedSaveBlocked(t *testing.T) {
-	state := &AppState{
-		DockerCLI:    false,
-		DockerDaemon: false,
-		Status:       domain.StatusNotInstalled,
-	}
-
-	got := Route(state, ScreenAdvancedSettings, TransitionSaveAdvanced)
-	if got != ScreenAdvancedSettings {
-		t.Errorf("expected transition blocked (stay on ScreenAdvancedSettings), got %d", got)
-	}
-}
-
-// AdvancedSettings save routes to Menu when a managed container exists.
-func TestRoute_AdvancedSave_WithContainer_RoutesToMenu(t *testing.T) {
-	state := &AppState{
-		DockerCLI:    true,
-		DockerDaemon: true,
-		Status:       domain.StatusRunning,
-	}
-
-	got := Route(state, ScreenAdvancedSettings, TransitionSaveAdvanced)
-	if got != ScreenMenu {
-		t.Errorf("expected ScreenMenu, got %d", got)
-	}
-}
-
-// AdvancedSettings save routes to GuidedInstall when no container exists.
-func TestRoute_AdvancedSave_NoContainer_RoutesToGuidedInstall(t *testing.T) {
-	state := &AppState{
-		DockerCLI:    true,
-		DockerDaemon: true,
-		Status:       domain.StatusNotInstalled,
-	}
-
-	got := Route(state, ScreenAdvancedSettings, TransitionSaveAdvanced)
-	if got != ScreenGuidedInstall {
-		t.Errorf("expected ScreenGuidedInstall, got %d", got)
 	}
 }

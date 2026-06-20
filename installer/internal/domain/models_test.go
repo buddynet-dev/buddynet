@@ -1,9 +1,13 @@
-package domain
+package domain_test
 
-import "testing"
+import (
+	"testing"
+
+	"buddynet.dev/installer/internal/domain"
+)
 
 func TestDefaultConfig(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := domain.DefaultConfig()
 
 	if cfg.HostPort != 1881 {
 		t.Errorf("HostPort: got %d, want 1881", cfg.HostPort)

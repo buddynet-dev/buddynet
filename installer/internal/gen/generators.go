@@ -14,7 +14,7 @@ func GenRegistryConfig(t *rapid.T) domain.RegistryConfig {
 	staleness := GenBoundaryStaleness(t)
 	tag := GenImageTag(t)
 	policy := rapid.SampledFrom(append(
-		domain.AllowedRestartPolicies,
+		append([]string{}, domain.AllowedRestartPolicies...),
 		"invalid-policy", "", " ",
 	)).Draw(t, "restartPolicy")
 
@@ -37,24 +37,14 @@ func GenRegistryConfig(t *rapid.T) domain.RegistryConfig {
 		GenArbitraryString(),
 	).Draw(t, "imageReference")
 
-	registryAddr := rapid.OneOf(
-		rapid.Just(""),
-		rapid.Just("192.168.1.50"),
-		rapid.Just("10.0.0.1"),
-		rapid.Just("registry.myserver.com"),
-		rapid.Just("my-host.local"),
-		GenArbitraryString(),
-	).Draw(t, "registryAddress")
-
 	return domain.RegistryConfig{
-		HostPort:        port,
-		StalenessMs:     staleness,
-		ImageTag:        tag,
-		VolumeMappings:  volumes,
-		EnvVars:         envVars,
-		RestartPolicy:   policy,
-		ImageReference:  imageRef,
-		RegistryAddress: registryAddr,
+		HostPort:       port,
+		StalenessMs:    staleness,
+		ImageTag:       tag,
+		VolumeMappings: volumes,
+		EnvVars:        envVars,
+		RestartPolicy:  policy,
+		ImageReference: imageRef,
 	}
 }
 

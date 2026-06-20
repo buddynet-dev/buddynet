@@ -9,8 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func runCmd(cmd tea.Cmd) tea.Msg { return cmd() }
-func run(cmd tea.Cmd) tea.Msg  { return cmd() }
+func run(cmd tea.Cmd) tea.Msg { return cmd() }
 
 func TestStartCmd(t *testing.T) {
 	tests := []struct {

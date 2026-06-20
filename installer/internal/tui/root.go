@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"net"
 	"strings"
 	"time"
 
@@ -38,7 +37,6 @@ type RootModel struct {
 	dockerChk DockerCheckModel
 	guidance  DockerGuidanceModel
 	guided    GuidedInstallModel
-	address   AddressPromptModel
 	pull      PullProgressModel
 	success   SuccessModel
 	menu      MenuModel
@@ -46,7 +44,6 @@ type RootModel struct {
 	update    UpdateModel
 	logs      LogsModel
 	tooSmall  TooSmallModel
-	advanced  AdvancedSettingsModel
 	errScr    ErrorModel
 
 	// creating tracks whether we're in the container-creation phase.
@@ -124,7 +121,7 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				width:      m.width,
 				height:     m.height,
 				kind:       SuccessInstall,
-				address:    fmt.Sprintf("Error: %v", msg.err),
+				addresses:  []string{fmt.Sprintf("Error: %v", msg.err)},
 				port:       m.state.Config.HostPort,
 				typewriter: NewTypewriterModel("Registry is running.", 0),
 				selected:   successActionContinue,
@@ -134,22 +131,9 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// management menu shows the correct status.
 			m.state.Status = domain.StatusRunning
 
-			addr := m.state.Config.RegistryAddress
-			if addr == "" {
-				addr = getLocalIP()
-			}
-
-			var fwWarning, fwCommand string
-			if msg.firewallStatus.IsBlocking {
-				fwWarning = fmt.Sprintf("Firewall detected — other nodes may not be able to reach port %d.", m.state.Config.HostPort)
-				fwCommand = msg.firewallStatus.OpenCommand
-			}
-
 			m.success = NewSuccessModelInstall(m.theme, m.width, m.height, SuccessInstallParams{
-				Address:         addr,
-				Port:            m.state.Config.HostPort,
-				FirewallWarning: fwWarning,
-				FirewallCommand: fwCommand,
+				Addresses: reachableAddressLabels(),
+				Port:      m.state.Config.HostPort,
 			})
 		}
 		return m, m.success.Init()
@@ -183,14 +167,6 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case app.ScreenGuidedInstall:
 		var cmd tea.Cmd
 		m.guided, cmd = m.guided.Update(msg)
-		return m, cmd
-
-	case app.ScreenAddressPrompt:
-		var cmd tea.Cmd
-		m.address, cmd = m.address.Update(msg)
-		if t := m.address.Transition(); t >= 0 {
-			return m.handleTransition(t)
-		}
 		return m, cmd
 
 	case app.ScreenPullProgress:
@@ -241,14 +217,6 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
-	case app.ScreenAdvancedSettings:
-		var cmd tea.Cmd
-		m.advanced, cmd = m.advanced.Update(msg)
-		if t := m.advanced.Transition(); t >= 0 {
-			return m.handleTransition(t)
-		}
-		return m, cmd
-
 	case app.ScreenError:
 		var cmd tea.Cmd
 		m.errScr, cmd = m.errScr.Update(msg)
@@ -265,27 +233,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 	// Capture old content for the transition effect.
 	oldContent := m.viewCurrentScreen()
 
-	// Confirm install: proceed to address prompt.
-	if t == app.TransitionConfirmInstall {
-		m.current = app.ScreenAddressPrompt
-		m.address = NewAddressPromptModel(m.state, m.theme, m.width, m.height)
-		return m.startTransition(oldContent, m.address.Init())
-	}
-
-	// Address confirmed: proceed to pull.
-	if t == app.TransitionAddressConfirmed {
-		m.current = app.ScreenPullProgress
-		m.pull = NewPullProgressModel(m.state, m.theme, m.docker, m.width, m.height)
-		return m.startTransition(oldContent, m.pull.Init())
-	}
-
-	// Address back: return to guided install.
-	if t == app.TransitionAddressBack {
-		m.current = app.ScreenGuidedInstall
-		m.guided = NewGuidedInstallModel(m.state, m.theme, m.width, m.height)
-		return m.startTransition(oldContent, m.guided.Init())
-	}
-
 	// Uninstall confirmed: show success screen for uninstall (no container creation).
 	if t == app.TransitionUninstallConfirmed {
 		m.current = app.ScreenSuccess
@@ -299,11 +246,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 			selected:   successActionQuit,
 		}
 		return m.startTransition(oldContent, nil)
-	}
-
-	// Save config when advanced settings are saved and returning to menu.
-	if t == app.TransitionSaveAdvanced && m.state.Status != domain.StatusNotInstalled {
-		_ = m.config.Save(m.state.Config)
 	}
 
 	next := app.Route(m.state, m.current, t)
@@ -327,10 +269,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 		m.guided = NewGuidedInstallModel(m.state, m.theme, m.width, m.height)
 		return m.startTransition(oldContent, m.guided.Init())
 
-	case app.ScreenAddressPrompt:
-		m.address = NewAddressPromptModel(m.state, m.theme, m.width, m.height)
-		return m.startTransition(oldContent, m.address.Init())
-
 	case app.ScreenPullProgress:
 		m.pull = NewPullProgressModel(m.state, m.theme, m.docker, m.width, m.height)
 		return m.startTransition(oldContent, m.pull.Init())
@@ -346,7 +284,7 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 		return m.startTransition(oldContent, m.menu.Init())
 
 	case app.ScreenLogs:
-		m.logs = NewLogsModel(m.state, m.theme, m.docker, m.width, m.height)
+		m.logs = NewLogsModel()
 		return m.startTransition(oldContent, m.logs.Init())
 
 	case app.ScreenUpdate:
@@ -356,10 +294,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 	case app.ScreenUninstall:
 		m.uninstall = NewUninstallModel(m.state, m.theme, m.docker, m.config, m.width, m.height)
 		return m.startTransition(oldContent, m.uninstall.Init())
-
-	case app.ScreenAdvancedSettings:
-		m.advanced = NewAdvancedSettingsModel(m.state, m.theme, m.width, m.height)
-		return m.startTransition(oldContent, m.advanced.Init())
 
 	case app.ScreenError:
 		// Build a FriendlyError from the last known failure context.
@@ -398,8 +332,6 @@ func (m RootModel) viewCurrentScreen() string {
 		return m.guidance.View()
 	case app.ScreenGuidedInstall:
 		return m.guided.View()
-	case app.ScreenAddressPrompt:
-		return m.address.View()
 	case app.ScreenPullProgress:
 		return m.pull.View()
 	case app.ScreenSuccess:
@@ -414,8 +346,6 @@ func (m RootModel) viewCurrentScreen() string {
 		return m.uninstall.View()
 	case app.ScreenTooSmall:
 		return m.tooSmall.View()
-	case app.ScreenAdvancedSettings:
-		return m.advanced.View()
 	case app.ScreenError:
 		return m.errScr.View()
 	default:
@@ -490,8 +420,6 @@ func (m RootModel) View() string {
 		content = m.guidance.View()
 	case app.ScreenGuidedInstall:
 		content = m.guided.View()
-	case app.ScreenAddressPrompt:
-		content = m.address.View()
 	case app.ScreenPullProgress:
 		content = m.pull.View()
 	case app.ScreenSuccess:
@@ -504,8 +432,6 @@ func (m RootModel) View() string {
 		content = m.update.View()
 	case app.ScreenUninstall:
 		content = m.uninstall.View()
-	case app.ScreenAdvancedSettings:
-		content = m.advanced.View()
 	case app.ScreenTooSmall:
 		content = m.tooSmall.View()
 	case app.ScreenError:
@@ -585,8 +511,6 @@ func (m RootModel) chromeFooterHints() string {
 func (m RootModel) screenHasBack() bool {
 	switch m.current {
 	case app.ScreenGuidedInstall,
-		app.ScreenAddressPrompt,
-		app.ScreenAdvancedSettings,
 		app.ScreenLogs,
 		app.ScreenUpdate,
 		app.ScreenUninstall,
@@ -677,10 +601,6 @@ func screenDisplayName(s app.Screen) string {
 		return "Docker Setup"
 	case app.ScreenGuidedInstall:
 		return "Install"
-	case app.ScreenAdvancedSettings:
-		return "Advanced Settings"
-	case app.ScreenAddressPrompt:
-		return "Address"
 	case app.ScreenPullProgress:
 		return "Pulling Image"
 	case app.ScreenMenu:
@@ -700,15 +620,4 @@ func screenDisplayName(s app.Screen) string {
 	default:
 		return "BuddyNet"
 	}
-}
-
-// getLocalIP returns the machine's LAN IP for display purposes.
-func getLocalIP() string {
-	conn, err := net.Dial("udp", "8.8.8.8:80")
-	if err != nil {
-		return "localhost"
-	}
-	defer conn.Close()
-	addr := conn.LocalAddr().(*net.UDPAddr)
-	return addr.IP.String()
 }

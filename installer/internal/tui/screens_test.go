@@ -34,7 +34,7 @@ var _ driver.ConfigStore = (*fakeConfigStore)(nil)
 
 // --- Guided Install ---
 
-func TestGuidedInstall_ConfirmAndAdvanced(t *testing.T) {
+func TestGuidedInstall_Confirm(t *testing.T) {
 	state := &app.AppState{
 		Config:   domain.DefaultConfig(),
 		Platform: domain.PlatformInfo{OS: "linux", Arch: "amd64"},
@@ -42,19 +42,9 @@ func TestGuidedInstall_ConfirmAndAdvanced(t *testing.T) {
 	m := NewGuidedInstallModel(state, testTheme(), 80, 24)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}) // skip typewriter
 
-	// Default selection is install → confirm triggers transition.
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if tr, ok := extractTransition(cmd); !ok || tr != app.TransitionConfirmInstall {
 		t.Fatalf("confirm: got transition %d, ok=%v", tr, ok)
-	}
-
-	// Navigate to advanced → triggers that transition.
-	m2 := NewGuidedInstallModel(state, testTheme(), 80, 24)
-	m2, _ = m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
-	m2, _ = m2.Update(tea.KeyMsg{Type: tea.KeyDown})
-	_, cmd = m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if tr, ok := extractTransition(cmd); !ok || tr != app.TransitionOpenAdvanced {
-		t.Fatalf("advanced: got transition %d, ok=%v", tr, ok)
 	}
 }
 
@@ -67,16 +57,6 @@ func TestGuidedInstall_TypewriterSkippable(t *testing.T) {
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	if !m.introDone {
 		t.Fatal("keypress should skip typewriter")
-	}
-}
-
-func TestGuidedInstall_ViewShowsDefaults(t *testing.T) {
-	state := &app.AppState{Config: domain.DefaultConfig(), Platform: domain.PlatformInfo{OS: "linux", Arch: "amd64"}}
-	m := NewGuidedInstallModel(state, testTheme(), 80, 24)
-	m.introDone = true
-	view := m.View()
-	if !strings.Contains(view, "1881") || !strings.Contains(view, "1500") {
-		t.Fatalf("view should show default port and staleness, got:\n%s", view)
 	}
 }
 
@@ -183,7 +163,7 @@ func fakePullChannel(events []domain.PullProgress) <-chan domain.PullProgress {
 
 // --- Uninstall ---
 
-func TestUninstall_RequiresYesConfirmation(t *testing.T) {
+func TestUninstall_DefaultSelectionIsCancel(t *testing.T) {
 	state := testAppState()
 	state.Config = domain.DefaultConfig()
 	state.Config.ImageReference = "sfirat/registry:latest"
@@ -191,20 +171,18 @@ func TestUninstall_RequiresYesConfirmation(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 	m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
 
-	// Enter without typing "yes" → stays in confirm.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if m.phase != uninstallPhaseConfirm || m.confirmErr == "" {
-		t.Fatal("should reject empty confirmation")
+	if m.selected != 1 {
+		t.Fatalf("expected default selection to be Cancel, got %d", m.selected)
 	}
 
-	// Type "yes" → proceeds.
-	m2 := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
-	for _, r := range "yes" {
-		m2, _ = m2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	// Enter on the default "Cancel" selection returns to the menu without
+	// touching Docker.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.Transition() != app.TransitionUninstallCancel {
+		t.Fatal("enter on default Cancel selection should cancel")
 	}
-	m2, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if m2.phase != uninstallPhaseOptions {
-		t.Fatalf("expected options after yes, got %d", m2.phase)
+	if len(fake.Calls()) != 0 {
+		t.Fatal("no Docker calls when cancelling")
 	}
 }
 
@@ -224,44 +202,31 @@ func TestUninstall_CancelReturnsToMenu(t *testing.T) {
 	}
 }
 
-func TestUninstall_FullFlow_WithAndWithoutImageRemoval(t *testing.T) {
-	for _, removeImage := range []bool{true, false} {
-		state := testAppState()
-		state.Config = domain.DefaultConfig()
-		state.Config.ImageReference = "sfirat/registry:latest"
-		state.Status = domain.StatusRunning
-		fake := driver.NewFakeDockerClient()
-		m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
+func TestUninstall_FullFlow_CleanWipe(t *testing.T) {
+	state := testAppState()
+	state.Config = domain.DefaultConfig()
+	state.Config.ImageReference = "sfirat/registry:latest"
+	state.Status = domain.StatusRunning
+	fake := driver.NewFakeDockerClient()
+	m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
 
-		// Confirm.
-		for _, r := range "yes" {
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-		}
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	// Move selection to "Uninstall" and confirm.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.phase != uninstallPhaseExecuting {
+		t.Fatalf("expected executing, got %d", m.phase)
+	}
 
-		// Toggle image removal if needed.
-		if removeImage {
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
-		}
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	// Simulate completion: clean wipe removes container, image, and config.
+	m, _ = m.Update(app.UninstallDoneMsg{ContainerRemoved: true, ImageRemoved: true})
 
-		// Simulate completion.
-		m, _ = m.Update(app.UninstallDoneMsg{ContainerRemoved: true, ImageRemoved: removeImage})
-
-		if m.phase != uninstallPhaseSummary {
-			t.Fatalf("removeImage=%v: expected summary, got %d", removeImage, m.phase)
-		}
-		view := m.View()
-		if !strings.Contains(view, "Container") {
-			t.Fatalf("removeImage=%v: summary missing container", removeImage)
-		}
-		hasImage := strings.Contains(view, "Docker image")
-		if hasImage != removeImage {
-			t.Fatalf("removeImage=%v: image in summary=%v", removeImage, hasImage)
+	if m.phase != uninstallPhaseSummary {
+		t.Fatalf("expected summary, got %d", m.phase)
+	}
+	view := m.View()
+	for _, want := range []string{"Container", "Docker image", "Configuration file"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("summary missing %q, got:\n%s", want, view)
 		}
 	}
 }
@@ -274,11 +239,9 @@ func TestUninstall_Error_ShowsReasonAndReturns(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 	m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
 
-	for _, r := range "yes" {
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-	}
+	// Move selection to "Uninstall" and confirm.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter}) // proceed
 
 	fe := domain.FriendlyError{Summary: "permission denied"}
 	m, _ = m.Update(app.UninstallDoneMsg{Err: &fe})
@@ -350,5 +313,25 @@ func TestError_RecoverableShowsRetry_NonRecoverableDoesNot(t *testing.T) {
 		if hasRetry != recoverable {
 			t.Fatalf("recoverable=%v: retry shown=%v", recoverable, hasRetry)
 		}
+	}
+}
+
+// TestSuccessUninstall_UpDownIgnored verifies that the uninstall-success
+// screen, which only renders a "quit" option, cannot be navigated to the
+// hidden "continue" action via up/down - "enter" must always quit.
+func TestSuccessUninstall_UpDownIgnored(t *testing.T) {
+	m := SuccessModel{
+		theme:      testTheme(),
+		kind:       SuccessUninstall,
+		typewriter: NewTypewriterModel("Registry removed.", 0),
+		twDone:     true,
+		selected:   successActionQuit,
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	if m.transition != app.TransitionSuccessQuit {
+		t.Fatalf("expected TransitionSuccessQuit, got %d", m.transition)
 	}
 }

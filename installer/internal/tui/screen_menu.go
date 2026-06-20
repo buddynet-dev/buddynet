@@ -39,7 +39,6 @@ const (
 	menuActionRestart
 	menuActionLogs
 	menuActionUpdate
-	menuActionChangeSettings
 	menuActionUninstall
 	menuActionQuit
 )
@@ -58,8 +57,7 @@ var menuItems = []menuEntry{
 	{menuActionRestart, "Restart", "Stop and restart the container"},
 	{menuActionLogs, "View Logs", "Show recent container output"},
 	{menuActionUpdate, "Update", "Pull a newer image and recreate"},
-	{menuActionChangeSettings, "Change Settings", "Edit port, image tag, and other options"},
-	{menuActionUninstall, "Uninstall", "Remove the container and optionally the image"},
+	{menuActionUninstall, "Uninstall", "Remove the container, image, and configuration"},
 	{menuActionQuit, "Quit", "Exit the installer"},
 }
 
@@ -372,15 +370,13 @@ func (m MenuModel) renderStatus() string {
 
 	// Address and image reference (shown regardless of state when available).
 	if !m.loading {
-		addr := m.state.Config.RegistryAddress
-		if addr == "" {
-			addr = getLocalIP()
-		}
 		port := m.hostPort
 		if port == 0 {
 			port = m.state.Config.HostPort
 		}
-		b.WriteString(fmt.Sprintf("  Address: %s:%d\n", addr, port))
+		for _, addr := range reachableAddressLabels() {
+			b.WriteString(fmt.Sprintf("  Address: %s:%d\n", addr, port))
+		}
 
 		imgRef := m.imageRef
 		if imgRef == "" {
@@ -710,10 +706,6 @@ func (m MenuModel) handleSelection() tea.Cmd {
 	case menuActionUninstall:
 		return func() tea.Msg {
 			return screenTransitionMsg{transition: app.TransitionOpenUninstall}
-		}
-	case menuActionChangeSettings:
-		return func() tea.Msg {
-			return screenTransitionMsg{transition: app.TransitionMenuAdvanced}
 		}
 	case menuActionStart:
 		return func() tea.Msg {

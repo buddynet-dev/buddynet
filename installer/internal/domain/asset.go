@@ -13,21 +13,21 @@ var (
 
 // AssetName returns the release binary name for the given platform.
 // Format: buddynet-installer-<os>-<arch>.
-// Returns an error if os is not in {darwin, linux} or arch is not in {amd64, arm64}.
-func AssetName(os, arch string) (string, error) {
-	if !supportedOS[os] {
-		return "", fmt.Errorf("unsupported os: %q", os)
+// Returns an error if goos is not in {darwin, linux} or arch is not in {amd64, arm64}.
+func AssetName(goos, arch string) (string, error) {
+	if !supportedOS[goos] {
+		return "", fmt.Errorf("unsupported os: %q", goos)
 	}
 	if !supportedArch[arch] {
 		return "", fmt.Errorf("unsupported arch: %q", arch)
 	}
-	return "buddynet-installer-" + os + "-" + arch, nil
+	return "buddynet-installer-" + goos + "-" + arch, nil
 }
 
 const assetPrefix = "buddynet-installer-"
 
 // ParseAssetName parses a name produced by AssetName back into its os and arch components.
-func ParseAssetName(name string) (os, arch string, err error) {
+func ParseAssetName(name string) (goos, arch string, err error) {
 	if !strings.HasPrefix(name, assetPrefix) {
 		return "", "", errors.New("invalid asset name: missing prefix")
 	}
@@ -39,15 +39,15 @@ func ParseAssetName(name string) (os, arch string, err error) {
 		return "", "", errors.New("invalid asset name: expected os-arch format")
 	}
 
-	os = parts[0]
+	goos = parts[0]
 	arch = parts[1]
 
-	if !supportedOS[os] {
-		return "", "", fmt.Errorf("invalid asset name: unsupported os %q", os)
+	if !supportedOS[goos] {
+		return "", "", fmt.Errorf("invalid asset name: unsupported os %q", goos)
 	}
 	if !supportedArch[arch] {
 		return "", "", fmt.Errorf("invalid asset name: unsupported arch %q", arch)
 	}
 
-	return os, arch, nil
+	return goos, arch, nil
 }

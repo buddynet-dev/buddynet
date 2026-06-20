@@ -100,30 +100,6 @@ func TestFakeDockerClient_PullStreamsEvents(t *testing.T) {
 	}
 }
 
-func TestFakeDockerClient_LogsStreamsLines(t *testing.T) {
-	fake := NewFakeDockerClient()
-	ctx := context.Background()
-
-	fake.LogLines = []string{"line1", "line2", "line3"}
-
-	ch, err := fake.Logs(ctx, "buddynet-registry", domain.LogOptions{Tail: 100, Follow: false})
-	if err != nil {
-		t.Fatalf("Logs returned error: %v", err)
-	}
-
-	var received []string
-	for line := range ch {
-		received = append(received, line)
-	}
-
-	if len(received) != 3 {
-		t.Fatalf("got %d lines, want 3", len(received))
-	}
-	if received[0] != "line1" || received[2] != "line3" {
-		t.Errorf("unexpected lines: %v", received)
-	}
-}
-
 func TestFakeDockerClient_ContainerStateTracking(t *testing.T) {
 	fake := NewFakeDockerClient()
 	ctx := context.Background()

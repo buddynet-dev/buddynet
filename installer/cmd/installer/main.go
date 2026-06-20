@@ -20,15 +20,13 @@ func main() {
 }
 
 func run() error {
-	// Load config (defaults on missing/parse error).
+	// Load config. Load() itself returns domain.DefaultConfig() alongside
+	// ErrNotFound/ErrParse, so cfg is always usable even when err != nil.
 	configStore := driver.NewTOMLConfigStore("")
 	cfg, err := configStore.Load()
-	if err != nil && !errors.Is(err, driver.ErrNotFound) && !errors.Is(err, driver.ErrParse) {
-		cfg = domain.DefaultConfig()
-	}
 
 	// Detect platform.
-	platform := driver.RuntimePlatformDetector{}.Detect()
+	platform := driver.DetectPlatform()
 
 	// Build app state.
 	state := &app.AppState{

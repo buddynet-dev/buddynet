@@ -28,8 +28,6 @@ type DockerClient interface {
 	Restart(ctx context.Context, name string) error
 	// Inspect returns the container state and created-from image reference.
 	Inspect(ctx context.Context, name string) (domain.InspectResult, error)
-	// Logs returns recent lines and, when follow is true, streams new lines.
-	Logs(ctx context.Context, name string, opts domain.LogOptions) (<-chan string, error)
 	RemoveContainer(ctx context.Context, name string) error
 	RemoveImage(ctx context.Context, imageRef string) error
 }

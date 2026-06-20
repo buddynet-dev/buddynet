@@ -10,8 +10,6 @@ const (
 	ScreenDockerCheck
 	ScreenDockerGuidance
 	ScreenGuidedInstall
-	ScreenAdvancedSettings
-	ScreenAddressPrompt
 	ScreenPullProgress
 	ScreenMenu
 	ScreenLogs
@@ -25,11 +23,11 @@ const (
 // AppState holds the shared application state accessible to all screens.
 type AppState struct {
 	Config         domain.RegistryConfig
-	ConfigLoaded   bool   // false means running on defaults (R13.6)
-	ConfigParseErr error  // set when Config_File exists but is unparseable (R13.4)
+	ConfigLoaded   bool  // false means running on defaults (R13.6)
+	ConfigParseErr error // set when Config_File exists but is unparseable (R13.4)
 	Platform       domain.PlatformInfo
-	DockerCLI      bool   // true when the docker CLI is available
-	DockerDaemon   bool   // true when the docker daemon is reachable
+	DockerCLI      bool // true when the docker CLI is available
+	DockerDaemon   bool // true when the docker daemon is reachable
 	Status         domain.ContainerStatus
 	LayoutTier     domain.LayoutTier // Standard | Reduced | TooSmall
 	ColorEnabled   bool              // false when NO_COLOR is set (R15.1)
@@ -52,14 +50,7 @@ const (
 	TransitionRecheck
 
 	// GuidedInstall transitions
-	TransitionOpenAdvanced
 	TransitionConfirmInstall
-
-	// AddressPrompt transitions
-	TransitionAddressConfirmed
-
-	// AdvancedSettings transitions
-	TransitionSaveAdvanced
 
 	// PullProgress transitions
 	TransitionPullOK
@@ -69,7 +60,6 @@ const (
 	TransitionOpenLogs
 	TransitionOpenUpdate
 	TransitionOpenUninstall
-	TransitionMenuAdvanced
 
 	// Logs transitions
 	TransitionLogsReturn
@@ -89,8 +79,7 @@ const (
 	TransitionSuccessQuit
 
 	// Back navigation transitions
-	TransitionGuidedBack  // guided install → docker check
-	TransitionAddressBack // address prompt → guided install
+	TransitionGuidedBack // guided install → docker check
 )
 
 // RequiresDocker returns true for screens that need Docker to be available
@@ -98,7 +87,6 @@ const (
 func RequiresDocker(s Screen) bool {
 	switch s {
 	case ScreenGuidedInstall,
-		ScreenAddressPrompt,
 		ScreenPullProgress,
 		ScreenMenu,
 		ScreenLogs,
@@ -157,25 +145,10 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 
 	case ScreenGuidedInstall:
 		switch t {
-		case TransitionOpenAdvanced:
-			return ScreenAdvancedSettings
 		case TransitionConfirmInstall:
-			return ScreenAddressPrompt
+			return ScreenPullProgress
 		case TransitionGuidedBack:
 			return ScreenDockerCheck
-		}
-
-	case ScreenAddressPrompt:
-		switch t {
-		case TransitionAddressConfirmed:
-			return ScreenPullProgress
-		case TransitionAddressBack:
-			return ScreenGuidedInstall
-		}
-
-	case ScreenAdvancedSettings:
-		if t == TransitionSaveAdvanced {
-			return routeAdvancedSave(state)
 		}
 
 	case ScreenPullProgress:
@@ -194,8 +167,6 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 			return ScreenUpdate
 		case TransitionOpenUninstall:
 			return ScreenUninstall
-		case TransitionMenuAdvanced:
-			return ScreenAdvancedSettings
 		}
 
 	case ScreenLogs:
@@ -229,14 +200,4 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 
 	// Unknown or inapplicable transition: stay on the current screen.
 	return current
-}
-
-// routeAdvancedSave determines where to go after saving advanced settings.
-// If a managed container already exists, return to the menu; otherwise return
-// to the guided install flow.
-func routeAdvancedSave(state *AppState) Screen {
-	if state.Status == domain.StatusNotInstalled {
-		return ScreenGuidedInstall
-	}
-	return ScreenMenu
 }

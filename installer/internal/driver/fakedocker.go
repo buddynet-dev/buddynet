@@ -13,7 +13,7 @@ import (
 type ContainerState int
 
 const (
-	ContainerStateNone    ContainerState = iota
+	ContainerStateNone ContainerState = iota
 	ContainerStateCreated
 	ContainerStateRunning
 	ContainerStateStopped
@@ -30,7 +30,7 @@ var _ DockerClient = (*FakeDockerClient)(nil)
 
 // FakeDockerClient is a scriptable, in-memory DockerClient for deterministic testing.
 // It records all method calls in order, supports per-call or default responses,
-// canned pull/log streams, and internal container state tracking.
+// canned pull progress, and internal container state tracking.
 // Safe for concurrent use.
 type FakeDockerClient struct {
 	mu sync.Mutex
@@ -38,17 +38,16 @@ type FakeDockerClient struct {
 	calls []string
 
 	// Per-method scripted responses, consumed in order (FIFO).
-	detectCLIResults    []CallResult
-	pingResults         []CallResult
-	pullResults         []CallResult
-	createAndStartResults []CallResult
-	startResults        []CallResult
-	stopResults         []CallResult
-	restartResults      []CallResult
-	inspectResults      []CallResult
-	logsResults         []CallResult
+	detectCLIResults       []CallResult
+	pingResults            []CallResult
+	pullResults            []CallResult
+	createAndStartResults  []CallResult
+	startResults           []CallResult
+	stopResults            []CallResult
+	restartResults         []CallResult
+	inspectResults         []CallResult
 	removeContainerResults []CallResult
-	removeImageResults  []CallResult
+	removeImageResults     []CallResult
 
 	// Simulated delays for methods. When non-zero, the method sleeps for
 	// this duration (or until the context expires) before returning.
@@ -56,24 +55,20 @@ type FakeDockerClient struct {
 	PingDelay      time.Duration
 
 	// Default responses used when the per-call queue is exhausted.
-	DefaultDetectCLIErr    error
-	DefaultPingErr         error
-	DefaultPullErr         error
-	DefaultCreateAndStartErr error
-	DefaultStartErr        error
-	DefaultStopErr         error
-	DefaultRestartErr      error
-	DefaultInspectResult   domain.InspectResult
-	DefaultInspectErr      error
-	DefaultLogsErr         error
+	DefaultDetectCLIErr       error
+	DefaultPingErr            error
+	DefaultPullErr            error
+	DefaultCreateAndStartErr  error
+	DefaultStartErr           error
+	DefaultStopErr            error
+	DefaultRestartErr         error
+	DefaultInspectResult      domain.InspectResult
+	DefaultInspectErr         error
 	DefaultRemoveContainerErr error
-	DefaultRemoveImageErr  error
+	DefaultRemoveImageErr     error
 
 	// Canned pull progress events sent when Pull is called.
 	PullEvents []domain.PullProgress
-
-	// Canned log lines sent when Logs is called.
-	LogLines []string
 
 	// Internal container state for realistic behavior.
 	State ContainerState
@@ -107,11 +102,9 @@ func (f *FakeDockerClient) Reset() {
 	f.stopResults = nil
 	f.restartResults = nil
 	f.inspectResults = nil
-	f.logsResults = nil
 	f.removeContainerResults = nil
 	f.removeImageResults = nil
 	f.PullEvents = nil
-	f.LogLines = nil
 	f.State = ContainerStateNone
 
 	f.DefaultDetectCLIErr = nil
@@ -123,7 +116,6 @@ func (f *FakeDockerClient) Reset() {
 	f.DefaultRestartErr = nil
 	f.DefaultInspectResult = domain.InspectResult{}
 	f.DefaultInspectErr = nil
-	f.DefaultLogsErr = nil
 	f.DefaultRemoveContainerErr = nil
 	f.DefaultRemoveImageErr = nil
 	f.DetectCLIDelay = 0
@@ -184,13 +176,6 @@ func (f *FakeDockerClient) EnqueueInspect(result domain.InspectResult, err error
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inspectResults = append(f.inspectResults, CallResult{InspectResult: result, Err: err})
-}
-
-// EnqueueLogs adds a scripted response for Logs.
-func (f *FakeDockerClient) EnqueueLogs(err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.logsResults = append(f.logsResults, CallResult{Err: err})
 }
 
 // EnqueueRemoveContainer adds a scripted response for RemoveContainer.
@@ -390,38 +375,6 @@ func (f *FakeDockerClient) Inspect(_ context.Context, name string) (domain.Inspe
 		return r.InspectResult, r.Err
 	}
 	return f.DefaultInspectResult, f.DefaultInspectErr
-}
-
-func (f *FakeDockerClient) Logs(_ context.Context, name string, opts domain.LogOptions) (<-chan string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.record(fmt.Sprintf("Logs(%s,tail=%d,follow=%t)", name, opts.Tail, opts.Follow))
-
-	var logsErr error
-	if len(f.logsResults) > 0 {
-		r := f.logsResults[0]
-		f.logsResults = f.logsResults[1:]
-		logsErr = r.Err
-	} else {
-		logsErr = f.DefaultLogsErr
-	}
-
-	if logsErr != nil {
-		return nil, logsErr
-	}
-
-	lines := make([]string, len(f.LogLines))
-	copy(lines, f.LogLines)
-
-	ch := make(chan string, len(lines)+1)
-	go func() {
-		defer close(ch)
-		for _, line := range lines {
-			ch <- line
-		}
-	}()
-
-	return ch, nil
 }
 
 func (f *FakeDockerClient) RemoveContainer(_ context.Context, name string) error {

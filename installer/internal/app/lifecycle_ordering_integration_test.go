@@ -18,7 +18,7 @@ func inspectRunning() domain.InspectResult {
 func TestRestartLifecycleOrdering_StopThenStart(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 
-	msg := runCmd(RestartCmd(fake))
+	msg := run(RestartCmd(fake))
 	done, ok := msg.(LifecycleDoneMsg)
 	if !ok {
 		t.Fatalf("expected LifecycleDoneMsg, got %T", msg)
@@ -71,7 +71,7 @@ func TestRestartLifecycleOrdering_StopFailure_StartNotCalled(t *testing.T) {
 	// Provide an inspect result for the fallback status query.
 	fake.EnqueueInspect(inspectRunning(), nil)
 
-	msg := runCmd(RestartCmd(fake))
+	msg := run(RestartCmd(fake))
 	done, ok := msg.(LifecycleDoneMsg)
 	if !ok {
 		t.Fatalf("expected LifecycleDoneMsg, got %T", msg)
@@ -96,7 +96,7 @@ func TestRestartLifecycleOrdering_NoExtraneousCalls(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 	fake.EnqueueInspect(inspectRunning(), nil)
 
-	msg := runCmd(RestartCmd(fake))
+	msg := run(RestartCmd(fake))
 	done, ok := msg.(LifecycleDoneMsg)
 	if !ok {
 		t.Fatalf("expected LifecycleDoneMsg, got %T", msg)

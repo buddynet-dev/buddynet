@@ -13,7 +13,6 @@ import (
 func newTestMenuModel() (MenuModel, *app.AppState, *driver.FakeDockerClient) {
 	state := testAppState()
 	state.Config = domain.DefaultConfig()
-	state.Config.RegistryAddress = "192.168.1.10"
 	state.Config.ImageReference = "sfirat/registry:latest"
 	state.Status = domain.StatusRunning
 	fake := driver.NewFakeDockerClient()
@@ -22,7 +21,7 @@ func newTestMenuModel() (MenuModel, *app.AppState, *driver.FakeDockerClient) {
 }
 
 func TestMenu_ItemsMatchSpec(t *testing.T) {
-	expected := []string{"Start", "Stop", "Restart", "View Logs", "Update", "Change Settings", "Uninstall", "Quit"}
+	expected := []string{"Start", "Stop", "Restart", "View Logs", "Update", "Uninstall", "Quit"}
 	if len(menuItems) != len(expected) {
 		t.Fatalf("len(menuItems) = %d, want %d", len(menuItems), len(expected))
 	}
@@ -46,9 +45,8 @@ func TestMenu_EnterEmitsCorrectAction(t *testing.T) {
 		{2, menuActionRestart},
 		{3, app.TransitionOpenLogs},
 		{4, app.TransitionOpenUpdate},
-		{5, app.TransitionMenuAdvanced},
-		{6, app.TransitionOpenUninstall},
-		{7, "quit"},
+		{5, app.TransitionOpenUninstall},
+		{6, "quit"},
 	}
 
 	for _, tt := range tests {
@@ -124,7 +122,7 @@ func TestMenu_ViewShowsStatus(t *testing.T) {
 	m.imageRef = "sfirat/registry:latest"
 
 	view := m.View()
-	for _, want := range []string{"[running]", "192.168.1.10:1881", "sfirat/registry:latest"} {
+	for _, want := range []string{"[running]", "Address:", ":1881", "sfirat/registry:latest"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q", want)
 		}

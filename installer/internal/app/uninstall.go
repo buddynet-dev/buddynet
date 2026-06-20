@@ -33,7 +33,8 @@ func UninstallCmd(docker driver.DockerClient, opts UninstallOptions) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), uninstallTimeout)
 		defer cancel()
 
-		// Stop the container (ignore errors if already stopped).
+		// Stop the container. "docker stop" on an already-stopped container
+		// is a no-op (returns success), so no special-casing is needed here.
 		if err := docker.Stop(ctx, containerName); err != nil {
 			// If stop fails, report the error and abort.
 			friendly := timeoutOrFriendly(ctx, err, "stop (during uninstall)")

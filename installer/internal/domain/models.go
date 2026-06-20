@@ -2,14 +2,13 @@ package domain
 
 // RegistryConfig is the persisted, user-controllable configuration for the Registry.
 type RegistryConfig struct {
-	HostPort        int             `toml:"host_port"`
-	StalenessMs     int             `toml:"staleness_threshold_ms"`
-	ImageTag        string          `toml:"image_tag"`
-	VolumeMappings  []VolumeMapping `toml:"volumes"`
-	EnvVars         []EnvVar        `toml:"env"`
-	RestartPolicy   string          `toml:"restart_policy"`
-	ImageReference  string          `toml:"image_reference"`
-	RegistryAddress string          `toml:"registry_address"`
+	HostPort       int             `toml:"host_port"`
+	StalenessMs    int             `toml:"staleness_threshold_ms"`
+	ImageTag       string          `toml:"image_tag"`
+	VolumeMappings []VolumeMapping `toml:"volumes"`
+	EnvVars        []EnvVar        `toml:"env"`
+	RestartPolicy  string          `toml:"restart_policy"`
+	ImageReference string          `toml:"image_reference"`
 }
 
 // VolumeMapping represents a host-to-container volume bind mount.
@@ -62,12 +61,6 @@ type PullProgress struct {
 	Indeterminate bool
 	Done          bool
 	Err           error
-}
-
-// LogOptions configures how container logs are retrieved.
-type LogOptions struct {
-	Tail   int
-	Follow bool
 }
 
 // LayoutTier classifies the terminal dimensions into rendering tiers.
@@ -132,23 +125,6 @@ func SelectLayoutTier(w, h int) LayoutTier {
 		return LayoutStandard
 	}
 	return LayoutReduced
-}
-
-// LogTail returns the last max lines from lines. If lines has fewer than max
-// entries, all lines are returned. Returns an empty slice (not nil) when lines
-// is empty or max is 0.
-func LogTail(lines []string, max int) []string {
-	if len(lines) == 0 || max <= 0 {
-		return []string{}
-	}
-	if len(lines) <= max {
-		result := make([]string, len(lines))
-		copy(result, lines)
-		return result
-	}
-	result := make([]string, max)
-	copy(result, lines[len(lines)-max:])
-	return result
 }
 
 // UninstallOptions captures the user's choices during the uninstall flow.

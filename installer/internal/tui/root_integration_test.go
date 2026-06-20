@@ -131,8 +131,8 @@ func pumpModel(t *testing.T, m tea.Model, cmd tea.Cmd, limit int) (tea.Model, te
 }
 
 // TestFirstRunFlow_Integration drives the full first-run flow through the
-// RootModel: splash -> docker check -> guided install -> address prompt ->
-// pull progress -> container creation -> success screen.
+// RootModel: splash -> docker check -> guided install -> pull progress ->
+// container creation -> success screen.
 // It uses a fake DockerClient, ConfigStore, and PortChecker to exercise
 // the screen transitions without any real Docker or filesystem interaction.
 func TestFirstRunFlow_Integration(t *testing.T) {
@@ -193,22 +193,11 @@ func TestFirstRunFlow_Integration(t *testing.T) {
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m, cmd = pumpModel(t, m, cmd, 5)
 
-	if getScreen(m) != app.ScreenAddressPrompt {
-		t.Fatalf("step 4: expected ScreenAddressPrompt, got %d", getScreen(m))
-	}
-
-	// --- Step 5: Confirm the address (default: local network) ---
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m, cmd = pumpModel(t, m, cmd, 5)
-
 	if getScreen(m) != app.ScreenPullProgress {
-		t.Fatalf("step 5: expected ScreenPullProgress, got %d", getScreen(m))
-	}
-	if state.Config.RegistryAddress == "" {
-		t.Fatal("step 5: expected RegistryAddress to be set")
+		t.Fatalf("step 4: expected ScreenPullProgress, got %d", getScreen(m))
 	}
 
-	// --- Step 6: Pump pull commands ---
+	// --- Step 5: Pump pull commands ---
 	// The pull screen Init starts the pull operation. Pump commands to drive
 	// through pullStartedMsg -> pullProgressMsg events -> pull done.
 	m, cmd = pumpModel(t, m, cmd, 20)
@@ -220,8 +209,8 @@ func TestFirstRunFlow_Integration(t *testing.T) {
 		m, cmd = m.Update(pullAutoTransitionMsg{})
 	}
 
-	// --- Step 7: Pump to success (createContainerCmd) ---
-	// TransitionPullOKPortFree -> ScreenSuccess triggers createContainerCmd.
+	// --- Step 6: Pump to success (createContainerCmd) ---
+	// TransitionPullOK -> ScreenSuccess triggers createContainerCmd.
 	m, cmd = pumpModel(t, m, cmd, 10)
 
 	if getScreen(m) != app.ScreenSuccess {
@@ -230,7 +219,7 @@ func TestFirstRunFlow_Integration(t *testing.T) {
 	}
 
 	if getScreen(m) != app.ScreenSuccess {
-		t.Fatalf("step 7: expected ScreenSuccess, got %d", getScreen(m))
+		t.Fatalf("step 6: expected ScreenSuccess, got %d", getScreen(m))
 	}
 
 	// --- Verify final state ---

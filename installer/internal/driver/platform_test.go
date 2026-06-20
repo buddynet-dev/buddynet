@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-func TestRuntimePlatformDetector_Detect(t *testing.T) {
-	detector := RuntimePlatformDetector{}
-	info := detector.Detect()
+func TestDetectPlatform(t *testing.T) {
+	info := DetectPlatform()
 
 	if info.OS != runtime.GOOS {
 		t.Errorf("expected OS %q, got %q", runtime.GOOS, info.OS)

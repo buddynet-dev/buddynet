@@ -75,24 +75,14 @@ func genValidRegistryConfig(t *rapid.T) domain.RegistryConfig {
 		rapid.StringMatching(`[a-zA-Z0-9/:.@_\-]{0,60}`),
 	).Draw(t, "imageReference")
 
-	registryAddr := rapid.OneOf(
-		rapid.Just(""),
-		rapid.Just("192.168.1.50"),
-		rapid.Just("10.0.0.1"),
-		rapid.Just("registry.myserver.com"),
-		rapid.Just("my-host.local"),
-		rapid.StringMatching(`[a-zA-Z0-9.\-]{0,40}`),
-	).Draw(t, "registryAddress")
-
 	return domain.RegistryConfig{
-		HostPort:        port,
-		StalenessMs:     staleness,
-		ImageTag:        tag,
-		VolumeMappings:  volumes,
-		EnvVars:         envVars,
-		RestartPolicy:   policy,
-		ImageReference:  imageRef,
-		RegistryAddress: registryAddr,
+		HostPort:       port,
+		StalenessMs:    staleness,
+		ImageTag:       tag,
+		VolumeMappings: volumes,
+		EnvVars:        envVars,
+		RestartPolicy:  policy,
+		ImageReference: imageRef,
 	}
 }
 

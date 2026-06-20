@@ -120,42 +120,6 @@ func (c *CLIDockerClient) Inspect(ctx context.Context, name string) (domain.Insp
 	return parseInspectJSON(out)
 }
 
-func (c *CLIDockerClient) Logs(ctx context.Context, name string, opts domain.LogOptions) (<-chan string, error) {
-	args := []string{"logs", "--tail", strconv.Itoa(opts.Tail)}
-	if opts.Follow {
-		args = append(args, "--follow")
-	}
-	args = append(args, name)
-
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("stdout pipe: %w", err)
-	}
-	cmd.Stderr = cmd.Stdout
-
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start docker logs: %w", err)
-	}
-
-	ch := make(chan string, 64)
-
-	go func() {
-		defer close(ch)
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			select {
-			case ch <- scanner.Text():
-			case <-ctx.Done():
-				return
-			}
-		}
-		_ = cmd.Wait()
-	}()
-
-	return ch, nil
-}
-
 func (c *CLIDockerClient) RemoveContainer(ctx context.Context, name string) error {
 	return runCmd(ctx, "docker", "rm", "-f", name)
 }
@@ -174,15 +138,6 @@ func runCmd(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
-// isNotFoundError reports whether output from `docker inspect` indicates the
-// named object doesn't exist. Docker's wording varies by CLI version/casing,
-// e.g. "Error: No such object: <name>" (older CLI) vs.
-// "error: no such object: <name>" (Docker 29+).
-func isNotFoundError(output string) bool {
-	lower := strings.ToLower(output)
-	return strings.Contains(lower, "no such object") || strings.Contains(lower, "no such container")
-}
-
 // dockerInspectEntry represents the relevant fields from docker inspect JSON output.
 type dockerInspectEntry struct {
 	State struct {
@@ -196,6 +151,15 @@ type dockerInspectEntry struct {
 			HostPort string `json:"HostPort"`
 		} `json:"Ports"`
 	} `json:"NetworkSettings"`
+}
+
+// isNotFoundError reports whether output from `docker inspect` indicates the
+// named object doesn't exist. Docker's wording varies by CLI version/casing,
+// e.g. "Error: No such object: <name>" (older CLI) vs.
+// "error: no such object: <name>" (Docker 29+).
+func isNotFoundError(output string) bool {
+	lower := strings.ToLower(output)
+	return strings.Contains(lower, "no such object") || strings.Contains(lower, "no such container")
 }
 
 // parseInspectJSON parses the JSON output from docker inspect --format json.

@@ -6,7 +6,6 @@ import (
 
 	"buddynet.dev/installer/internal/app"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // SuccessKind distinguishes the operation that completed successfully.
@@ -31,17 +30,14 @@ const (
 // a hint about next steps, and offers continue or quit.
 // After update: displays old and new image references.
 type SuccessModel struct {
-	theme    Theme
-	width    int
-	height   int
-	kind     SuccessKind
-	address  string // reachable address (install)
-	port     int    // host port (install)
-	oldImage string // previous image reference (update)
-	newImage string // new image reference (update)
-
-	firewallWarning string // non-empty when firewall is blocking
-	firewallCommand string // command to open the port
+	theme     Theme
+	width     int
+	height    int
+	kind      SuccessKind
+	addresses []string // reachable address labels, one per interface (install)
+	port      int      // host port (install)
+	oldImage  string   // previous image reference (update)
+	newImage  string   // new image reference (update)
 
 	typewriter TypewriterModel
 	twDone     bool
@@ -52,10 +48,8 @@ type SuccessModel struct {
 
 // SuccessInstallParams holds the data needed for an install success screen.
 type SuccessInstallParams struct {
-	Address         string
-	Port            int
-	FirewallWarning string // non-empty when a firewall is likely blocking the port
-	FirewallCommand string // the command to open the port
+	Addresses []string
+	Port      int
 }
 
 // SuccessUpdateParams holds the data needed for an update success screen.
@@ -67,16 +61,14 @@ type SuccessUpdateParams struct {
 // NewSuccessModelInstall creates a success screen for a completed install.
 func NewSuccessModelInstall(theme Theme, width, height int, params SuccessInstallParams) SuccessModel {
 	return SuccessModel{
-		theme:           theme,
-		width:           width,
-		height:          height,
-		kind:            SuccessInstall,
-		address:         params.Address,
-		port:            params.Port,
-		firewallWarning: params.FirewallWarning,
-		firewallCommand: params.FirewallCommand,
-		typewriter:      NewTypewriterModel("Registry is running.", 0),
-		selected:        successActionContinue,
+		theme:      theme,
+		width:      width,
+		height:     height,
+		kind:       SuccessInstall,
+		addresses:  params.Addresses,
+		port:       params.Port,
+		typewriter: NewTypewriterModel("Registry is running.", 0),
+		selected:   successActionContinue,
 	}
 }
 
@@ -143,11 +135,12 @@ func (m SuccessModel) Update(msg tea.Msg) (SuccessModel, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "up", "k":
-			if m.selected > successActionContinue {
+			// Uninstall offers only "quit" - no other option to select.
+			if m.kind != SuccessUninstall && m.selected > successActionContinue {
 				m.selected--
 			}
 		case "down", "j":
-			if m.selected < successActionQuit {
+			if m.kind != SuccessUninstall && m.selected < successActionQuit {
 				m.selected++
 			}
 		case "enter":
@@ -218,29 +211,16 @@ func (m SuccessModel) viewInstall() string {
 	b.WriteByte('\n')
 	b.WriteByte('\n')
 
-	// Prominent address display in a double-line box.
-	addrLine := fmt.Sprintf("  %s:%d  ", m.address, m.port)
-	boxWidth := lipgloss.Width(addrLine) + 2
-	topBorder := "\u2554" + strings.Repeat("\u2550", boxWidth) + "\u2557"
-	bottomBorder := "\u255a" + strings.Repeat("\u2550", boxWidth) + "\u255d"
-
+	// Reachable address list: every detected interface, labeled.
 	b.WriteString("    ")
-	b.WriteString(m.theme.Border.Render(topBorder))
-	b.WriteByte('\n')
-	b.WriteString("    ")
-	b.WriteString(m.theme.Border.Render("\u2551"))
-	b.WriteString(m.theme.Title.Render(addrLine))
-	b.WriteString(m.theme.Border.Render("\u2551"))
-	b.WriteByte('\n')
-	b.WriteString("    ")
-	b.WriteString(m.theme.Border.Render(bottomBorder))
+	b.WriteString(m.theme.Item.Render("Other nodes can reach this registry at:"))
 	b.WriteByte('\n')
 	b.WriteByte('\n')
-
-	// Next-step hint.
-	b.WriteString("    ")
-	b.WriteString(m.theme.Item.Render("Other nodes can now connect to this address."))
-	b.WriteByte('\n')
+	for _, addr := range m.addresses {
+		b.WriteString("      ")
+		b.WriteString(m.theme.Title.Render(fmt.Sprintf("%s:%d", addr, m.port)))
+		b.WriteByte('\n')
+	}
 	b.WriteByte('\n')
 
 	// Wave separator.

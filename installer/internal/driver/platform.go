@@ -6,10 +6,8 @@ import (
 	"buddynet.dev/installer/internal/domain"
 )
 
-// RuntimePlatformDetector detects the host platform from the Go runtime.
-type RuntimePlatformDetector struct{}
-
-func (RuntimePlatformDetector) Detect() domain.PlatformInfo {
+// DetectPlatform returns the host operating system and CPU architecture.
+func DetectPlatform() domain.PlatformInfo {
 	return domain.PlatformInfo{
 		OS:   runtime.GOOS,
 		Arch: runtime.GOARCH,
