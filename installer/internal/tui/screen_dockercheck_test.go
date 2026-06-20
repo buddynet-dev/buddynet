@@ -193,3 +193,65 @@ func TestDockerGuidance_RecheckIgnoredWhileChecking(t *testing.T) {
 		t.Fatal("second 'r' while checking should be ignored")
 	}
 }
+
+// TestDockerGuidance_AutoRecheck verifies that the guidance screen checks
+// Docker availability on its own tick, without the user pressing "r" — so
+// starting Docker Desktop is enough to move on.
+func TestDockerGuidance_AutoRecheck(t *testing.T) {
+	state := testAppState()
+	m := NewDockerGuidanceModel(state, testTheme(), driver.NewFakeDockerClient(), true)
+
+	m, cmd := m.Update(guidanceAutoRecheckTickMsg{})
+	if !m.checking {
+		t.Fatal("should be checking after auto-recheck tick")
+	}
+	if cmd == nil {
+		t.Fatal("expected a command batch (spinner + recheck + next tick)")
+	}
+
+	_, cmd = m.Update(dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: false})
+	tr, ok := extractTransition(cmd)
+	if !ok || tr != app.TransitionDockerOKNoContainer {
+		t.Fatalf("transition: got %d, ok=%v, want %d", tr, ok, app.TransitionDockerOKNoContainer)
+	}
+}
+
+// TestDockerGuidance_AutoRecheckFailure_NoTimeoutBanner verifies that a
+// failed automatic re-check stays quiet (just keeps polling) instead of
+// showing the alarming "Docker remains unavailable" banner, which is
+// reserved for an explicit manual "r" press.
+func TestDockerGuidance_AutoRecheckFailure_NoTimeoutBanner(t *testing.T) {
+	state := testAppState()
+	m := NewDockerGuidanceModel(state, testTheme(), driver.NewFakeDockerClient(), true)
+
+	m, _ = m.Update(guidanceAutoRecheckTickMsg{})
+	m, cmd := m.Update(dockerRecheckResultMsg{cliOK: false})
+
+	if m.timeout {
+		t.Fatal("automatic re-check failure should not set the timeout banner")
+	}
+	if m.checking {
+		t.Fatal("should not be checking after result")
+	}
+	if cmd != nil {
+		t.Fatal("failed auto-recheck should not produce a transition")
+	}
+}
+
+// TestDockerGuidance_AutoRecheckTick_SkipsWhileChecking verifies that a tick
+// arriving while a check is already in flight only reschedules the next
+// tick, without starting a second concurrent check.
+func TestDockerGuidance_AutoRecheckTick_SkipsWhileChecking(t *testing.T) {
+	state := testAppState()
+	m := NewDockerGuidanceModel(state, testTheme(), driver.NewFakeDockerClient(), true)
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	if !m.checking {
+		t.Fatal("should be checking after 'r'")
+	}
+
+	_, cmd := m.Update(guidanceAutoRecheckTickMsg{})
+	if cmd == nil {
+		t.Fatal("expected the next tick to be rescheduled")
+	}
+}

@@ -34,6 +34,40 @@ func TestRoute_DockerOKManaged_RoutesToMenu(t *testing.T) {
 	}
 }
 
+// Regression: DockerGuidanceModel's re-check (manual "[r]" or automatic)
+// emits the same TransitionDockerOKManaged/TransitionDockerOKNoContainer
+// transitions as the initial DockerCheck screen, but ScreenDockerGuidance's
+// case in computeNext only handled TransitionRecheck — so a successful
+// re-check updated AppState correctly but never advanced the visible
+// screen. A user who started Docker Desktop after landing on the guidance
+// screen would see no change no matter how many times they re-checked.
+func TestRoute_DockerGuidanceRecheck_AdvancesScreen(t *testing.T) {
+	tests := []struct {
+		name       string
+		transition Transition
+		status     domain.ContainerStatus
+		want       Screen
+	}{
+		{"managed container found", TransitionDockerOKManaged, domain.StatusRunning, ScreenMenu},
+		{"no container found", TransitionDockerOKNoContainer, domain.StatusNotInstalled, ScreenGuidedInstall},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			state := &AppState{
+				DockerCLI:    true,
+				DockerDaemon: true,
+				Status:       tt.status,
+			}
+
+			got := Route(state, ScreenDockerGuidance, tt.transition)
+			if got != tt.want {
+				t.Errorf("expected %d, got %d", tt.want, got)
+			}
+		})
+	}
+}
+
 // R4.1: When Docker check succeeds and no managed container exists
 // (Status == StatusNotInstalled), route to ScreenGuidedInstall.
 func TestRoute_DockerOKNoContainer_RoutesToGuidedInstall(t *testing.T) {

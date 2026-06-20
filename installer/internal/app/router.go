@@ -139,8 +139,13 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 		}
 
 	case ScreenDockerGuidance:
-		if t == TransitionRecheck {
+		switch t {
+		case TransitionRecheck:
 			return ScreenDockerCheck
+		case TransitionDockerOKManaged:
+			return ScreenMenu
+		case TransitionDockerOKNoContainer:
+			return ScreenGuidedInstall
 		}
 
 	case ScreenGuidedInstall:

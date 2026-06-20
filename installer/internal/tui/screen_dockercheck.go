@@ -182,6 +182,15 @@ func (m DockerCheckModel) inspectContainerCmd() tea.Cmd {
 	}
 }
 
+// guidanceAutoRecheckInterval is how often the guidance screen automatically
+// re-checks Docker availability while it's displayed, so a user who starts
+// Docker Desktop doesn't have to remember to press "r" — the screen notices
+// on its own and moves on.
+const guidanceAutoRecheckInterval = 4 * time.Second
+
+// guidanceAutoRecheckTickMsg triggers the next automatic re-check.
+type guidanceAutoRecheckTickMsg struct{}
+
 // DockerGuidanceModel displays platform-specific guidance when Docker is
 // unavailable and provides a re-check control.
 type DockerGuidanceModel struct {
@@ -191,6 +200,7 @@ type DockerGuidanceModel struct {
 	reason   guidanceReason
 	spin     spinner.Model
 	checking bool
+	auto     bool // true while the in-flight check was triggered automatically
 	timeout  bool
 }
 
@@ -215,7 +225,14 @@ func NewDockerGuidanceModel(state *app.AppState, theme Theme, docker driver.Dock
 }
 
 func (m DockerGuidanceModel) Init() tea.Cmd {
-	return nil
+	return m.scheduleAutoRecheck()
+}
+
+// scheduleAutoRecheck schedules the next automatic re-check tick.
+func (m DockerGuidanceModel) scheduleAutoRecheck() tea.Cmd {
+	return tea.Tick(guidanceAutoRecheckInterval, func(_ time.Time) tea.Msg {
+		return guidanceAutoRecheckTickMsg{}
+	})
 }
 
 func (m DockerGuidanceModel) Update(msg tea.Msg) (DockerGuidanceModel, tea.Cmd) {
@@ -223,9 +240,18 @@ func (m DockerGuidanceModel) Update(msg tea.Msg) (DockerGuidanceModel, tea.Cmd) 
 	case tea.KeyMsg:
 		if msg.String() == "r" && !m.checking {
 			m.checking = true
+			m.auto = false
 			m.timeout = false
 			return m, tea.Batch(m.spin.Tick, m.recheckCmd())
 		}
+
+	case guidanceAutoRecheckTickMsg:
+		if m.checking {
+			return m, m.scheduleAutoRecheck()
+		}
+		m.checking = true
+		m.auto = true
+		return m, tea.Batch(m.spin.Tick, m.recheckCmd(), m.scheduleAutoRecheck())
 
 	case spinner.TickMsg:
 		if m.checking {
@@ -237,7 +263,9 @@ func (m DockerGuidanceModel) Update(msg tea.Msg) (DockerGuidanceModel, tea.Cmd) 
 	case dockerRecheckResultMsg:
 		m.checking = false
 		if msg.timedOut {
-			m.timeout = true
+			if !m.auto {
+				m.timeout = true
+			}
 			return m, nil
 		}
 		if msg.cliOK && msg.daemonOK {
@@ -263,7 +291,9 @@ func (m DockerGuidanceModel) Update(msg tea.Msg) (DockerGuidanceModel, tea.Cmd) 
 		} else {
 			m.reason = reasonDaemonDown
 		}
-		m.timeout = true
+		if !m.auto {
+			m.timeout = true
+		}
 		return m, nil
 	}
 
@@ -312,7 +342,7 @@ func (m DockerGuidanceModel) View() string {
 		b.WriteByte('\n')
 	} else {
 		b.WriteString("  ")
-		b.WriteString(m.theme.KeyHint.Render("[r] re-check"))
+		b.WriteString(m.theme.KeyHint.Render("Checking automatically — press [r] to check now"))
 		b.WriteByte('\n')
 	}
 
