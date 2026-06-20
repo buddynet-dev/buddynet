@@ -10,7 +10,8 @@ set -eu
 
 # --- Configuration ---
 
-BUDDYNET_RELEASE_BASE_URL="${BUDDYNET_RELEASE_BASE_URL:-https://releases.buddynet.dev/installer/latest}"
+BUDDYNET_RELEASE_BASE_URL="${BUDDYNET_RELEASE_BASE_URL:-https://releases.selimhan.dev/installer/latest}"
+BUDDYNET_INSTALL_DIR="${BUDDYNET_INSTALL_DIR:-$HOME/.local/bin}"
 
 # --- Helpers ---
 
@@ -131,8 +132,30 @@ fi
 
 printf 'Checksum verified.\n'
 
-# --- Launch the installer ---
-
 rm -f "$CHECKSUMS_PATH"
 chmod +x "$BINARY_PATH"
-exec "$BINARY_PATH"
+
+# --- Install the binary so "buddynet" is available afterwards ---
+
+INSTALL_PATH="${BUDDYNET_INSTALL_DIR}/buddynet"
+
+mkdir -p "$BUDDYNET_INSTALL_DIR" || die "could not create install directory $BUDDYNET_INSTALL_DIR"
+mv "$BINARY_PATH" "$INSTALL_PATH" || die "could not install binary to $INSTALL_PATH"
+
+printf 'Installed buddynet to %s\n' "$INSTALL_PATH"
+
+case ":$PATH:" in
+    *":$BUDDYNET_INSTALL_DIR:"*) ;;
+    *)
+        printf '\n%s is not on your PATH yet.\n' "$BUDDYNET_INSTALL_DIR" >&2
+        printf 'Add it to your shell profile to run "buddynet" directly next time, e.g.:\n' >&2
+        printf '  export PATH="%s:$PATH"\n\n' "$BUDDYNET_INSTALL_DIR" >&2
+        ;;
+esac
+
+# --- Launch the installer ---
+
+# Re-attach stdin to the controlling terminal: when this script runs via
+# `curl | sh`, fd 0 is the (now-exhausted) pipe from curl, not the user's
+# keyboard, which would leave the TUI unable to read any input.
+exec "$INSTALL_PATH" < /dev/tty
