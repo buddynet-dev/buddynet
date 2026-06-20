@@ -61,13 +61,18 @@ func TestDockerCheck_DaemonDown(t *testing.T) {
 
 func TestDockerCheck_AllOK(t *testing.T) {
 	tests := []struct {
-		name    string
-		exists  bool
-		wantTr  app.Transition
-		wantSt  domain.ContainerStatus
+		name       string
+		exists     bool
+		inspectErr error
+		wantTr     app.Transition
+		wantSt     domain.ContainerStatus
 	}{
-		{"managed container", true, app.TransitionDockerOKManaged, domain.StatusRunning},
-		{"no container", false, app.TransitionDockerOKNoContainer, domain.StatusNotInstalled},
+		{"managed container", true, nil, app.TransitionDockerOKManaged, domain.StatusRunning},
+		{"no container", false, nil, app.TransitionDockerOKNoContainer, domain.StatusNotInstalled},
+		// Inspect itself failing (CLI + daemon reachable) must not be treated
+		// as "not installed" — it should fall through to the menu, which
+		// performs its own status refresh.
+		{"inspect error", false, errors.New("boom"), app.TransitionDockerOKManaged, domain.StatusNotInstalled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -82,6 +87,7 @@ func TestDockerCheck_AllOK(t *testing.T) {
 			}
 			_, cmd := m.Update(dockerInspectResultMsg{
 				result: domain.InspectResult{Exists: tt.exists, DockerState: dockerState},
+				err:    tt.inspectErr,
 			})
 
 			if tr, ok := extractTransition(cmd); !ok || tr != tt.wantTr {
@@ -124,10 +130,10 @@ func TestDockerGuidance_PlatformSpecificMessages(t *testing.T) {
 
 func TestDockerGuidance_Recheck(t *testing.T) {
 	tests := []struct {
-		name    string
-		result  dockerRecheckResultMsg
-		wantTr  app.Transition
-		wantOK  bool
+		name   string
+		result dockerRecheckResultMsg
+		wantTr app.Transition
+		wantOK bool
 	}{
 		{"managed", dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: true, dockerState: "running"}, app.TransitionDockerOKManaged, true},
 		{"no container", dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: false}, app.TransitionDockerOKNoContainer, true},
@@ -162,6 +168,19 @@ func TestDockerGuidance_Recheck(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDockerGuidance_RecheckCmd_InspectError(t *testing.T) {
+	fake := driver.NewFakeDockerClient()
+	fake.EnqueueInspect(domain.InspectResult{}, errors.New("boom"))
+
+	state := testAppState()
+	m := NewDockerGuidanceModel(state, testTheme(), fake, true)
+
+	msg := m.recheckCmd()().(dockerRecheckResultMsg)
+	if !msg.cliOK || !msg.daemonOK || !msg.managed {
+		t.Fatalf("inspect error: got %+v, want cliOK/daemonOK/managed all true", msg)
 	}
 }
 

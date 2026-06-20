@@ -118,7 +118,16 @@ func (m DockerCheckModel) Update(msg tea.Msg) (DockerCheckModel, tea.Cmd) {
 
 	case dockerInspectResultMsg:
 		m.phase = phaseDone
-		if msg.err != nil || !msg.result.Exists {
+		if msg.err != nil {
+			// Inspect failed even though the CLI and daemon are reachable —
+			// let the management menu's own status refresh sort this out
+			// rather than routing to Guided Install as if nothing were
+			// installed.
+			return m, func() tea.Msg {
+				return screenTransitionMsg{transition: app.TransitionDockerOKManaged}
+			}
+		}
+		if !msg.result.Exists {
 			m.state.Status = domain.StatusNotInstalled
 			return m, func() tea.Msg {
 				return screenTransitionMsg{transition: app.TransitionDockerOKNoContainer}
@@ -327,9 +336,10 @@ func (m DockerGuidanceModel) recheckCmd() tea.Cmd {
 		// Step 1: Detect CLI (5s timeout).
 		cliCtx, cliCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		cliErr := docker.DetectCLI(cliCtx)
+		cliTimedOut := cliCtx.Err() != nil
 		cliCancel()
 		if cliErr != nil {
-			if cliCtx.Err() != nil {
+			if cliTimedOut {
 				return dockerRecheckResultMsg{timedOut: true}
 			}
 			return dockerRecheckResultMsg{cliOK: false}
@@ -338,9 +348,10 @@ func (m DockerGuidanceModel) recheckCmd() tea.Cmd {
 		// Step 2: Ping daemon (10s timeout).
 		pingCtx, pingCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		pingErr := docker.Ping(pingCtx)
+		pingTimedOut := pingCtx.Err() != nil
 		pingCancel()
 		if pingErr != nil {
-			if pingCtx.Err() != nil {
+			if pingTimedOut {
 				return dockerRecheckResultMsg{cliOK: true, timedOut: true}
 			}
 			return dockerRecheckResultMsg{cliOK: true, daemonOK: false}
@@ -350,7 +361,12 @@ func (m DockerGuidanceModel) recheckCmd() tea.Cmd {
 		inspCtx, inspCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		result, err := docker.Inspect(inspCtx, containerName)
 		inspCancel()
-		if err != nil || !result.Exists {
+		if err != nil {
+			// Inspect failed even though the CLI and daemon are reachable —
+			// treat as managed so the menu's own status refresh sorts it out.
+			return dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: true}
+		}
+		if !result.Exists {
 			return dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: false}
 		}
 
