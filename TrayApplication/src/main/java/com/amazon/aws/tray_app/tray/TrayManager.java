@@ -134,13 +134,11 @@ public class TrayManager {
 
     void buildMenu(Menu menu, TraySnapshot snap) {
         statusMenuItem = new MenuItem(statusLine(snap));
-        statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
         menu.add(statusMenuItem);
 
         menu.add(new Separator());
 
         workerMenuItem = new MenuItem(workerLabel(snap.workerEnabled()), e -> onWorkerToggleClicked());
-        workerMenuItem.setImage(TrayIconPainter.menuIcon(snap.workerEnabled() ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
         menu.add(workerMenuItem);
 
         menu.add(new MenuItem("Open Dashboard", e -> onOpenDashboardClicked()));
@@ -165,7 +163,6 @@ public class TrayManager {
 
         if (snap.menuDiffersFrom(prev)) {
             statusMenuItem.setText(statusLine(snap));
-            statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
             updateWorkerMenuItem(snap.workerEnabled());
         }
     }
@@ -202,7 +199,6 @@ public class TrayManager {
 
     private void updateWorkerMenuItem(boolean enabled) {
         workerMenuItem.setText(workerLabel(enabled));
-        workerMenuItem.setImage(TrayIconPainter.menuIcon(enabled ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
     }
 
     private InputStream iconFor(TraySnapshot snap) {
