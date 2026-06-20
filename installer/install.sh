@@ -24,20 +24,21 @@ cleanup() {
     rm -f "${BINARY_PATH:-}" "${CHECKSUMS_PATH:-}"
 }
 
-# --- Validate base URL is HTTPS (R17.4, R17.8) ---
+# --- Validate base URL is HTTPS ---
 
 case "$BUDDYNET_RELEASE_BASE_URL" in
     https://*) ;;
     *) die "secure connection required: release URL must use HTTPS (got: $BUDDYNET_RELEASE_BASE_URL)" ;;
 esac
 
-# --- Platform detection (R2.1, R2.4) ---
+# --- Platform detection ---
 
 detect_os() {
     _raw="$(uname -s 2>/dev/null)" || die "platform detection failed: unable to determine operating system (uname -s returned an error)"
     case "$_raw" in
         Linux|linux)   echo "linux" ;;
-        *)             die "unsupported platform: os=$_raw arch=${ARCH:-unknown}. Only Linux is supported." ;;
+        Darwin|darwin) echo "darwin" ;;
+        *)             die "unsupported platform: os=$_raw arch=${ARCH:-unknown}. Only Linux and macOS are supported." ;;
     esac
 }
 
@@ -65,7 +66,7 @@ CHECKSUMS_PATH="${WORK_DIR}/SHA256SUMS.buddynet"
 
 trap cleanup EXIT
 
-# --- Download binary (R1.5: HTTPS only, R1.9: 60s stall abort) ---
+# --- Download binary ---
 
 BINARY_URL="${BUDDYNET_RELEASE_BASE_URL}/${ASSET_NAME}"
 CHECKSUMS_URL="${BUDDYNET_RELEASE_BASE_URL}/SHA256SUMS"
@@ -80,7 +81,7 @@ if ! curl --proto '=https' --tlsv1.2 -fSL \
     die "network failure: unable to download binary from $BINARY_URL (connection failed or transfer stalled for 60s)"
 fi
 
-# --- Download SHA256SUMS (R1.8: abort if checksum unavailable) ---
+# --- Download SHA256SUMS ---
 
 printf 'Downloading checksums ...\n'
 
@@ -123,7 +124,7 @@ compute_sha256() {
 
 ACTUAL_CHECKSUM="$(compute_sha256 "$BINARY_PATH")"
 
-# --- Verify checksum (R1.6, R1.7: delete + exit non-zero on mismatch) ---
+# --- Verify checksum ---
 
 if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
     rm -f "$BINARY_PATH" "$CHECKSUMS_PATH"
