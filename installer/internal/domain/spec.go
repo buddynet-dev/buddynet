@@ -28,13 +28,14 @@ func ResolveTag(userTag, configTag string) string {
 // BuildContainerSpec assembles a ContainerSpec from the given RegistryConfig.
 // Invalid env vars (those failing ValidateEnvVar) are silently filtered out.
 //
-// The registry runs with host networking (see the Docker driver), so there is
-// no port mapping. Instead the registry is told which port to bind via the
-// SERVER_PORT environment variable, which Spring Boot resolves to server.port.
+// The container always listens on the fixed internal containerPort; the
+// Docker driver publishes it to the host's HostPort via -p (see
+// driver.CreateAndStart). This works identically on Linux and on Docker
+// Desktop's Mac/Windows VM, unlike host networking.
 func BuildContainerSpec(cfg RegistryConfig) ContainerSpec {
 	env := map[string]string{
 		stalenessEnvKey:  strconv.Itoa(cfg.StalenessMs),
-		serverPortEnvKey: strconv.Itoa(cfg.HostPort),
+		serverPortEnvKey: strconv.Itoa(containerPort),
 	}
 	for _, e := range cfg.EnvVars {
 		if ValidateEnvVar(e) {

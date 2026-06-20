@@ -63,18 +63,16 @@ func (c *CLIDockerClient) Pull(ctx context.Context, imageRef string) (<-chan dom
 }
 
 func (c *CLIDockerClient) CreateAndStart(ctx context.Context, spec domain.ContainerSpec) error {
-	// Host networking: the registry is a discovery service that every LAN node
-	// must reach directly, and bridge-NAT port forwarding is unreliable behind
-	// host firewalls (packets to the bridge IP get dropped, so docker-proxy
-	// accepts the connection then resets it). Host networking binds the
-	// registry straight to the host interface on the configured port (passed
-	// via SERVER_PORT in the spec env), bypassing NAT entirely.
+	// Publish the container's fixed internal port to the host's configured
+	// port. Works identically on Linux and on Docker Desktop (Mac/Windows),
+	// unlike --network host, which only binds to the Desktop VM's network
+	// namespace and is unreachable from the actual host or LAN.
 	args := []string{
 		"run", "-d",
 		"--name", spec.Name,
 		"--label", managedLabel,
 		"--restart", spec.RestartPolicy,
-		"--network", "host",
+		"-p", fmt.Sprintf("%d:%d", spec.HostPort, spec.ContainerPort),
 	}
 
 	for k, v := range spec.Env {
