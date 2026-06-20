@@ -72,6 +72,3 @@ func TestValidateRestartPolicy_Property(t *testing.T) {
 		}
 	})
 }
-
-
-
