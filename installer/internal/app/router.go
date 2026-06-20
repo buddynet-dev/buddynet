@@ -13,7 +13,6 @@ const (
 	ScreenAdvancedSettings
 	ScreenAddressPrompt
 	ScreenPullProgress
-	ScreenPortConflict
 	ScreenMenu
 	ScreenLogs
 	ScreenUpdate
@@ -64,13 +63,8 @@ const (
 	TransitionSaveAdvanced
 
 	// PullProgress transitions
-	TransitionPullOKPortFree
-	TransitionPullOKPortConflict
+	TransitionPullOK
 	TransitionPullFailed
-
-	// PortConflict transitions
-	TransitionPortAccepted
-	TransitionPortCancelled
 
 	// Menu transitions
 	TransitionOpenLogs
@@ -111,7 +105,6 @@ func RequiresDocker(s Screen) bool {
 	case ScreenGuidedInstall,
 		ScreenAddressPrompt,
 		ScreenPullProgress,
-		ScreenPortConflict,
 		ScreenMenu,
 		ScreenLogs,
 		ScreenNodes,
@@ -193,20 +186,10 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 
 	case ScreenPullProgress:
 		switch t {
-		case TransitionPullOKPortFree:
+		case TransitionPullOK:
 			return ScreenSuccess
-		case TransitionPullOKPortConflict:
-			return ScreenPortConflict
 		case TransitionPullFailed:
 			return ScreenError
-		}
-
-	case ScreenPortConflict:
-		switch t {
-		case TransitionPortAccepted:
-			return ScreenPullProgress
-		case TransitionPortCancelled:
-			return ScreenGuidedInstall
 		}
 
 	case ScreenMenu:

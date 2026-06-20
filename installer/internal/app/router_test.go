@@ -116,7 +116,7 @@ func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 		{"DockerGuidance -> DockerCheck (recheck)", ScreenDockerGuidance, TransitionRecheck, ScreenDockerCheck},
 		{"GuidedInstall -> AdvancedSettings", ScreenGuidedInstall, TransitionOpenAdvanced, ScreenAdvancedSettings},
 		{"PullProgress -> Error (pull failed)", ScreenPullProgress, TransitionPullFailed, ScreenError},
-		{"PullProgress -> Success (port free)", ScreenPullProgress, TransitionPullOKPortFree, ScreenSuccess},
+		{"PullProgress -> Success (pull succeeded)", ScreenPullProgress, TransitionPullOK, ScreenSuccess},
 	}
 
 	for _, rt := range reachableTransitions {
@@ -135,7 +135,6 @@ func TestRequiresDocker_Classification(t *testing.T) {
 		ScreenGuidedInstall,
 		ScreenAddressPrompt,
 		ScreenPullProgress,
-		ScreenPortConflict,
 		ScreenMenu,
 		ScreenLogs,
 		ScreenUpdate,
@@ -162,35 +161,6 @@ func TestRequiresDocker_Classification(t *testing.T) {
 		if RequiresDocker(s) {
 			t.Errorf("expected RequiresDocker(%d) = false", s)
 		}
-	}
-}
-
-// R3.5: PortConflict -> GuidedInstall is blocked when Docker is unavailable
-// because GuidedInstall requires Docker.
-func TestRoute_DockerUnavailable_PortConflictCancelBlocked(t *testing.T) {
-	state := &AppState{
-		DockerCLI:    true,
-		DockerDaemon: false,
-		Status:       domain.StatusNotInstalled,
-	}
-
-	got := Route(state, ScreenPortConflict, TransitionPortCancelled)
-	if got != ScreenPortConflict {
-		t.Errorf("expected transition blocked (stay on ScreenPortConflict), got %d", got)
-	}
-}
-
-// When Docker is available, PortConflict -> GuidedInstall works.
-func TestRoute_DockerAvailable_PortConflictCancelAllowed(t *testing.T) {
-	state := &AppState{
-		DockerCLI:    true,
-		DockerDaemon: true,
-		Status:       domain.StatusNotInstalled,
-	}
-
-	got := Route(state, ScreenPortConflict, TransitionPortCancelled)
-	if got != ScreenGuidedInstall {
-		t.Errorf("expected ScreenGuidedInstall, got %d", got)
 	}
 }
 

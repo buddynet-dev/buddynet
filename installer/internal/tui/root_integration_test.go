@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"buddynet.dev/installer/internal/app"
@@ -8,6 +10,37 @@ import (
 	"buddynet.dev/installer/internal/driver"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+// fakePortChecker is a scriptable PortChecker double: each call to Check
+// consumes the next queued result, defaulting to (true, nil) once the queue
+// is empty.
+type fakePortChecker struct {
+	calls   []int
+	results []portCheckEntry
+}
+
+type portCheckEntry struct {
+	bindable bool
+	err      error
+}
+
+func newFakePortChecker() *fakePortChecker { return &fakePortChecker{} }
+
+func (f *fakePortChecker) Enqueue(bindable bool, err error) {
+	f.results = append(f.results, portCheckEntry{bindable, err})
+}
+
+func (f *fakePortChecker) Check(_ context.Context, port int) (bool, error) {
+	f.calls = append(f.calls, port)
+	if len(f.results) == 0 {
+		return true, nil
+	}
+	r := f.results[0]
+	f.results = f.results[1:]
+	return r.bindable, r.err
+}
+
+var _ driver.PortChecker = (*fakePortChecker)(nil)
 
 // inMemoryConfigStore is a minimal in-memory ConfigStore for integration tests.
 type inMemoryConfigStore struct {
@@ -228,5 +261,74 @@ func TestFirstRunFlow_Integration(t *testing.T) {
 	}
 	if configStore.cfg.ImageReference == "" {
 		t.Error("final: expected ImageReference to be set in saved config")
+	}
+}
+
+// TestSelectAvailablePort verifies that selectAvailablePort scans upward from
+// start until it finds a bindable port, treating check errors the same as an
+// unbindable port.
+func TestSelectAvailablePort(t *testing.T) {
+	tests := []struct {
+		name    string
+		results []portCheckEntry
+		start   int
+		want    int
+	}{
+		{"first port free", []portCheckEntry{{bindable: true}}, 1881, 1881},
+		{"first in use, second free", []portCheckEntry{{bindable: false}, {bindable: true}}, 1881, 1882},
+		{"first errors, second free", []portCheckEntry{{err: errors.New("boom")}, {bindable: true}}, 1881, 1882},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checker := newFakePortChecker()
+			for _, r := range tt.results {
+				checker.Enqueue(r.bindable, r.err)
+			}
+			if got := selectAvailablePort(checker, tt.start); got != tt.want {
+				t.Errorf("selectAvailablePort() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSelectAvailablePort_NilChecker verifies that a nil PortChecker leaves
+// the requested port unchanged.
+func TestSelectAvailablePort_NilChecker(t *testing.T) {
+	if got := selectAvailablePort(nil, 1881); got != 1881 {
+		t.Errorf("selectAvailablePort(nil, 1881) = %d, want 1881", got)
+	}
+}
+
+// TestCreateContainerCmd_AutoSelectsAvailablePort verifies that
+// createContainerCmd picks the next free port when the configured one is in
+// use, and persists the chosen port to state and config.
+func TestCreateContainerCmd_AutoSelectsAvailablePort(t *testing.T) {
+	fake := driver.NewFakeDockerClient()
+	configStore := &inMemoryConfigStore{cfg: domain.DefaultConfig()}
+	checker := newFakePortChecker()
+	checker.Enqueue(false, nil) // 1881 in use
+	checker.Enqueue(true, nil)  // 1882 free
+
+	state := &app.AppState{
+		Config:   domain.DefaultConfig(),
+		Platform: domain.PlatformInfo{OS: "linux", Arch: "amd64"},
+	}
+
+	root := NewRootModel(state, fake, configStore, checker, nil)
+
+	msg := root.createContainerCmd()()
+	created, ok := msg.(containerCreatedMsg)
+	if !ok {
+		t.Fatalf("expected containerCreatedMsg, got %T", msg)
+	}
+	if created.err != nil {
+		t.Fatalf("unexpected error: %v", created.err)
+	}
+	if state.Config.HostPort != 1882 {
+		t.Errorf("expected HostPort 1882, got %d", state.Config.HostPort)
+	}
+	if len(checker.calls) != 2 || checker.calls[0] != 1881 || checker.calls[1] != 1882 {
+		t.Errorf("expected checks for 1881 then 1882, got %v", checker.calls)
 	}
 }

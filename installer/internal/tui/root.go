@@ -48,7 +48,6 @@ type RootModel struct {
 	nodes     NodesModel
 	tooSmall  TooSmallModel
 	advanced  AdvancedSettingsModel
-	portConf  PortConflictModel
 	errScr    ErrorModel
 
 	// creating tracks whether we're in the container-creation phase.
@@ -259,14 +258,6 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
-	case app.ScreenPortConflict:
-		var cmd tea.Cmd
-		m.portConf, cmd = m.portConf.Update(msg)
-		if t := m.portConf.Transition(); t >= 0 {
-			return m.handleTransition(t)
-		}
-		return m, cmd
-
 	case app.ScreenError:
 		var cmd tea.Cmd
 		m.errScr, cmd = m.errScr.Update(msg)
@@ -383,10 +374,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 		m.advanced = NewAdvancedSettingsModel(m.state, m.theme, m.width, m.height)
 		return m.startTransition(oldContent, m.advanced.Init())
 
-	case app.ScreenPortConflict:
-		m.portConf = NewPortConflictModel(m.state, m.theme, m.docker, m.port, m.width, m.height)
-		return m.startTransition(oldContent, m.portConf.Init())
-
 	case app.ScreenError:
 		// Build a FriendlyError from the last known failure context.
 		fe := domain.FriendlyError{
@@ -444,8 +431,6 @@ func (m RootModel) viewCurrentScreen() string {
 		return m.tooSmall.View()
 	case app.ScreenAdvancedSettings:
 		return m.advanced.View()
-	case app.ScreenPortConflict:
-		return m.portConf.View()
 	case app.ScreenError:
 		return m.errScr.View()
 	default:
@@ -459,7 +444,10 @@ func (m RootModel) createContainerCmd() tea.Cmd {
 	configStore := m.config
 	state := m.state
 	firewall := m.firewall
+	checker := m.port
 	return func() tea.Msg {
+		state.Config.HostPort = selectAvailablePort(checker, state.Config.HostPort)
+
 		spec := domain.BuildContainerSpec(state.Config)
 
 		// Create and start the container.
@@ -484,6 +472,21 @@ func (m RootModel) createContainerCmd() tea.Cmd {
 
 		return containerCreatedMsg{err: nil, firewallStatus: fwStatus}
 	}
+}
+
+// selectAvailablePort returns the first port >= start that checker reports as
+// bindable, scanning up to the maximum valid port. If none are available (or
+// checker is nil), start is returned unchanged.
+func selectAvailablePort(checker driver.PortChecker, start int) int {
+	if checker == nil {
+		return start
+	}
+	for port := start; port <= 65535; port++ {
+		if bindable, err := checker.Check(context.Background(), port); err == nil && bindable {
+			return port
+		}
+	}
+	return start
 }
 
 func (m RootModel) View() string {
@@ -522,8 +525,6 @@ func (m RootModel) View() string {
 		content = m.advanced.View()
 	case app.ScreenTooSmall:
 		content = m.tooSmall.View()
-	case app.ScreenPortConflict:
-		content = m.portConf.View()
 	case app.ScreenError:
 		content = m.errScr.View()
 	default:
@@ -607,8 +608,7 @@ func (m RootModel) screenHasBack() bool {
 		app.ScreenNodes,
 		app.ScreenUpdate,
 		app.ScreenUninstall,
-		app.ScreenError,
-		app.ScreenPortConflict:
+		app.ScreenError:
 		return true
 	default:
 		return false
@@ -701,8 +701,6 @@ func screenDisplayName(s app.Screen) string {
 		return "Address"
 	case app.ScreenPullProgress:
 		return "Pulling Image"
-	case app.ScreenPortConflict:
-		return "Port Conflict"
 	case app.ScreenMenu:
 		return "Management"
 	case app.ScreenLogs:

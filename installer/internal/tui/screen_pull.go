@@ -171,7 +171,7 @@ func (m PullProgressModel) Update(msg tea.Msg) (PullProgressModel, tea.Cmd) {
 
 	case pullAutoTransitionMsg:
 		if m.phase == phasePullDone {
-			m.transition = app.TransitionPullOKPortFree
+			m.transition = app.TransitionPullOK
 			m.hasTransit = true
 		}
 		return m, nil
@@ -235,7 +235,7 @@ func (m PullProgressModel) handleKey(msg tea.KeyMsg) (PullProgressModel, tea.Cmd
 			return m, cmd
 		}
 		if msg.String() == "enter" {
-			m.transition = app.TransitionPullOKPortFree
+			m.transition = app.TransitionPullOK
 			m.hasTransit = true
 		}
 		return m, nil
