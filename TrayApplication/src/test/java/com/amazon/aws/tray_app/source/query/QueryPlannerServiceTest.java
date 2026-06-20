@@ -1,13 +1,13 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -449,8 +449,8 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // Per-chunk should have ORDER BY (workers pre-sort)
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -464,8 +464,9 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should NOT have ORDER BY
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // Per-chunk should have ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("DESC");
         
         // Combine should have ORDER BY with DESC
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -586,6 +587,18 @@ class QueryPlannerServiceTest {
                 ex -> assertThat(ex).isInstanceOf(InvalidSqlException.class)
             );
     }
+
+    @Test
+    void testAggregationOnTextColumnReturnsHumanReadableError() {
+        String sql = "SELECT AVG(name) AS avg_name FROM data";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        assertThatThrownBy(() -> planner.plan(request))
+            .isInstanceOf(InvalidSqlException.class)
+            .hasMessageContaining("Average is not supported for column 'name'")
+            .hasMessageContaining("Choose a numeric column")
+            .hasMessageNotContaining("Binder Error");
+    }
     
     @Test
     void testNullSql() {
@@ -616,7 +629,7 @@ class QueryPlannerServiceTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, no ORDER BY
+        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, ORDER BY
         String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
@@ -624,7 +637,7 @@ class QueryPlannerServiceTest {
         assertThat(perChunkSql).containsIgnoringCase("WHERE");
         assertThat(perChunkSql).containsIgnoringCase("quantity > 5");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
-        assertThat(perChunkSql).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(perChunkSql).containsIgnoringCase("ORDER BY");
         
         // Combine: region, AVG computation, SUM for cnt, GROUP BY, ORDER BY, no WHERE
         String combineSql = result.combineSql();
@@ -675,4 +688,75 @@ class QueryPlannerServiceTest {
         assertThat(combineSql).containsIgnoringCase("ORDER BY");
         assertThat(combineSql).doesNotContainIgnoringCase("WHERE sales");
     }
+
+    // ========== Simple Select with GROUP BY Tests ==========
+
+    @Test
+    void testSimpleSelectWithGroupBySingleColumn() throws Exception {
+        // A simple select with a GROUP BY but no aggregations (acts like a DISTINCT)
+        String sql = "SELECT region FROM data GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should retain the exact select items and the GROUP BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("SELECT region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("FROM input_table");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+
+        // Combine should retain the exact select items and the GROUP BY (no SELECT * fallback)
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT region");
+        assertThat(result.combineSql()).containsIgnoringCase("FROM partial_results");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.combineSql()).doesNotContainIgnoringCase("SELECT *");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByMultipleColumns() throws Exception {
+        String sql = "SELECT region, name FROM data GROUP BY region, name";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk check
+        assertThat(result.perChunkSql()).containsIgnoringCase("SELECT region, name");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region, name");
+
+        // Combine check
+        assertThat(result.combineSql()).containsIgnoringCase("SELECT region, name");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region, name");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByAndWhere() throws Exception {
+        String sql = "SELECT region FROM data WHERE sales > 500 GROUP BY region";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should apply WHERE before grouping
+        assertThat(result.perChunkSql()).containsIgnoringCase("WHERE sales > 500");
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+
+        // Combine should group but NOT include the WHERE clause
+        assertThat(result.combineSql()).doesNotContainIgnoringCase("WHERE");
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+    }
+
+    @Test
+    void testSimpleSelectWithGroupByAndOrderBy() throws Exception {
+        String sql = "SELECT region FROM data GROUP BY region ORDER BY region DESC";
+        PlanningRequest request = new PlanningRequest(sql, schema);
+
+        PlanningResult result = planner.plan(request);
+
+        // Per-chunk should have GROUP BY and ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+
+        // Combine should have both GROUP BY and ORDER BY
+        assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
+        assertThat(result.combineSql()).containsIgnoringCase("ORDER BY region DESC");
+    }
+
 }

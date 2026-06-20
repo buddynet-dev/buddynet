@@ -1,10 +1,10 @@
 package com.amazon.aws.tray_app.source.query;
 
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.query.exception.InvalidSqlException;
 import com.amazon.aws.tray_app.source.query.exception.NonParallelizableException;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
@@ -381,4 +381,123 @@ class QueryValidatorServicePropertyTest {
             return Arbitraries.just(new CsvSchema(columns));
         });
     }
+
+    @Property
+    @Label("HAVING clauses are rejected.")
+    void havingClausesAreRejected(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(!schema.columns().isEmpty());
+
+        String col1 = schema.columns().getFirst().name();
+
+        String sql = String.format("""
+            SELECT %s, COUNT(*)
+            FROM data
+            GROUP BY %s
+            HAVING COUNT(*) > 5
+            """, col1, col1);
+
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining("not supported");
+    }
+
+    @Property
+    @Label("GROUP BY on function expressions is rejected.")
+    void groupByFunctionExpressionsAreRejected(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(!schema.columns().isEmpty());
+        String col1 = schema.columns().getFirst().name();
+        String sql = String.format("""
+            SELECT YEAR(%s), COUNT(*)
+            FROM data
+            GROUP BY YEAR(%s)
+            """, col1, col1);
+
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining(
+                        "GROUP BY is only supported on column references"
+                );
+    }
+
+    @Property
+    @Label("GROUP BY arithmetic expressions are rejected")
+    void groupByArithmeticExpressionsAreRejected(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(!schema.columns().isEmpty());
+        String col1 = schema.columns().getFirst().name();
+        String sql = String.format("""
+            SELECT %s * 12
+            FROM data
+            GROUP BY %s * 12
+            """, col1, col1);
+
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining(
+                        "GROUP BY is only supported on column references"
+                );
+    }
+
+    @Property
+    @Label("GROUP BY positional references are rejected")
+    void groupByPositionalReferencesAreRejected(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(!schema.columns().isEmpty());
+        String col1 = schema.columns().getFirst().name();
+        String sql = String.format("""
+            SELECT %s, COUNT(*)
+            FROM data
+            GROUP BY 1
+            """, col1);
+
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining(
+                        "GROUP BY is only supported on column references"
+                );
+    }
+
+    @Property
+    @Label("Mixed GROUP BY column and expression queries are rejected")
+    void mixedGroupByExpressionsAreRejected(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(schema.columns().size() >= 2);
+        String col1 = schema.columns().getFirst().name();
+        String col2 = schema.columns().get(1).name();
+        String sql = String.format("""
+            SELECT %s, YEAR(%s), COUNT(*)
+            FROM data
+            GROUP BY %s, YEAR(%s)
+            """, col1, col2, col1, col2);
+
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining(
+                        "GROUP BY is only supported on column references"
+                );
+    }
+
+    @Property
+    @Label("GROUP BY with plain column references is allowed")
+    void plainColumnGroupByIsAllowed(@ForAll("validSchema") CsvSchema schema) {
+
+        Assume.that(schema.columns().size() >= 2);
+
+        String col1 = schema.columns().get(0).name();
+        String col2 = schema.columns().get(1).name();
+
+        String sql = String.format("""
+                SELECT %s, %s, COUNT(*)
+                FROM data
+                GROUP BY %s, %s
+                """, col1, col2, col1, col2);
+
+        assertThatCode(() -> validator.validate(sql, schema))
+                .doesNotThrowAnyException();
+    }
+
+
+
 }

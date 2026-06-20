@@ -1,4 +1,4 @@
-// Polls GET /jobs/{jobId} every 1s. Stops on COMPLETED or FAILED.
+// Polls GET /jobs/{jobId} every 1s. Stops on terminal job statuses.
 
 import { useState, useEffect, useCallback } from "react";
 import { usePolling } from "./usePolling";
@@ -8,7 +8,7 @@ import { getJobProgress } from "../api/jobsApi";
  * @param {string|null} jobId
  * @returns {{ progress: object|null, loading: boolean, error: string|null, refetch: () => Promise<void> }}
  */
-export function useJobProgress(jobId) {
+export function useJobProgress(jobId, { onNotFound } = {}) {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(jobId != null);
   const [error, setError] = useState(null);
@@ -37,16 +37,24 @@ export function useJobProgress(jobId) {
       setProgress(data);
       setError(null);
     } catch (err) {
+      if (err.status === 404) {
+        setProgress(null);
+        setError(null);
+        onNotFound?.();
+        return;
+      }
+
       setError(err.message ?? "Could not fetch job progress.");
     } finally {
       setLoading(false);
     }
-  }, [jobId]);
+  }, [jobId, onNotFound]);
 
   const enabled =
     jobId != null &&
     progress?.status !== "COMPLETED" &&
-    progress?.status !== "FAILED";
+    progress?.status !== "FAILED" &&
+    progress?.status !== "CANCELED";
 
   usePolling(refetch, 1000, enabled);
 

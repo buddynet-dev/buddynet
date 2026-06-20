@@ -1,0 +1,200 @@
+/* ── Settings gear icon (in header) ─────────────────── */
+
+.settings-gear {
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--bevel-raised);
+  color: var(--titlebar-from);
+  cursor: pointer;
+  transition: background var(--transition-micro), box-shadow var(--transition-micro), color var(--transition-micro);
+}
+
+.settings-gear:hover {
+  color: var(--color-accent);
+}
+
+.settings-gear--active {
+  box-shadow: var(--bevel-pressed);
+  color: var(--color-accent);
+}
+
+.settings-gear svg {
+  width: 44px;
+  height: 44px;
+  animation: gear-spin 8s linear infinite;
+  animation-play-state: paused;
+}
+
+.settings-gear:hover svg {
+  animation-play-state: running;
+}
+
+@keyframes gear-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ── Click-away catcher (invisible — closes the popover on outside click) ── */
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.settings-backdrop--visible {
+  pointer-events: auto;
+}
+
+/* ── Popover — drops down from the gear ─────────────── */
+
+.settings-drawer {
+  position: absolute;
+  top: calc(100% + var(--space-sm));
+  right: 0;
+  width: 320px;
+  max-width: calc(100vw - 2 * var(--space-lg));
+  max-height: min(70vh, 560px);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--bevel-raised), 0 16px 44px rgba(17, 72, 143, 0.30);
+  transform-origin: top right;
+  transform: scale(0.95) translateY(-6px);
+  opacity: 0;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-drawer--open {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+.settings-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px var(--space-sm) 5px var(--space-md);
+  background: linear-gradient(90deg, var(--titlebar-from) 0%, var(--titlebar-to) 100%);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.18);
+}
+
+.settings-drawer__title {
+  font-weight: 700;
+  font-size: var(--font-size-md);
+  color: var(--titlebar-text);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.settings-drawer__close {
+  background: var(--color-surface);
+  border: none;
+  box-shadow: var(--bevel-raised);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  cursor: pointer;
+  width: 22px;
+  height: 20px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-drawer__close:active {
+  box-shadow: var(--bevel-pressed);
+}
+
+.settings-drawer__close:hover {
+  color: var(--color-err);
+}
+
+.settings-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.settings-drawer__loading {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Fields ─────────────────────────────────────────── */
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-bottom: 0;
+}
+
+.settings-field__label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.settings-field__hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.settings-field input,
+.settings-field select {
+  margin-top: 0;
+}
+
+/* ── Save button ────────────────────────────────────── */
+
+.settings-drawer__save {
+  margin-top: var(--space-md);
+  width: 100%;
+}
+
+.settings-drawer__result {
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.settings-drawer__hint {
+  margin-top: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.settings-drawer__hint code {
+  font-size: var(--font-size-xs);
+  background: var(--color-surface-2);
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-gear svg {
+    animation: none;
+  }
+}

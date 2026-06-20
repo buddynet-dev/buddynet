@@ -1,0 +1,390 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+}
+
+/* ── Shell — a polished window floating in the aquarium ── */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 10px 50px rgba(17, 72, 143, 0.20);
+}
+
+/* ── Header — classic Win98 title bar, navy→aqua gradient ── */
+
+.app-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: linear-gradient(90deg, var(--titlebar-from) 0%, var(--titlebar-to) 100%);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.18);
+  position: relative;
+}
+
+.app-header__logo {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+}
+
+/* subtle top sheen across the bar */
+.app-header::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 45%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent);
+  pointer-events: none;
+}
+
+.app-header__name {
+  color: var(--titlebar-text);
+  font-weight: 700;
+  font-size: var(--font-size-2xl);
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 18px rgba(127, 196, 232, 0.65), 0 2px 2px rgba(0, 0, 0, 0.45);
+}
+
+.app-header__sep {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: var(--font-size-md);
+}
+
+.app-header__subtitle {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: var(--font-size-base);
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+/* ── Dashboard stack ─────────────────────────────────── */
+
+.dashboard-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-main {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Left panel state transitions ────────────────────── */
+
+.builder-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+}
+
+.builder-wrap > * {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.builder-wrap--collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.run-another {
+  opacity: 0;
+  pointer-events: none;
+  padding: var(--space-lg);
+  transition: opacity 0.4s ease;
+}
+
+.run-another--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.run-another button {
+  background: var(--color-surface-2);
+  border: none;
+  box-shadow: var(--bevel-raised);
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  width: 100%;
+}
+
+.run-another button:hover {
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+/* ── Section title (used by CreateJobForm's panel heading) ──────── */
+
+.section-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.section-card__title::before {
+  content: '≈≈';
+  letter-spacing: -1px;
+  color: var(--aqua-sky);
+}
+
+.section-card__title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-subtle);
+}
+
+/* ── Typography ──────────────────────────────────────── */
+
+h1, h2, h3 {
+  margin: 0;
+}
+
+p {
+  margin-bottom: var(--space-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Forms ───────────────────────────────────────────── */
+
+label {
+  display: block;
+  margin-bottom: var(--space-md);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+/* Inputs are little sunken wells — beveled inward like Win98 fields */
+input[type="file"],
+input[type="number"],
+input[type="text"],
+textarea,
+select {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+  border: none;
+  box-shadow: var(--bevel-sunken);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-ui);
+  outline: none;
+  resize: vertical;
+  transition: box-shadow var(--transition-micro);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  box-shadow: var(--bevel-sunken), 0 0 0 2px var(--color-accent-dim);
+}
+
+/* ── Buttons — glossy aquarium beveled pills ─────────── */
+
+button {
+  display: inline-block;
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 48%, rgba(0, 0, 0, 0.08) 100%),
+    linear-gradient(180deg, var(--aqua-sky) 0%, var(--color-accent) 100%);
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 1px 2px rgba(17, 72, 143, 0.3);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  transition: filter var(--transition-micro), box-shadow var(--transition-micro), transform var(--transition-micro);
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+button:disabled {
+  background: linear-gradient(180deg, #cdd2d2, #b4bbbb);
+  box-shadow: var(--bevel-raised);
+  text-shadow: none;
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/* ── Progress bar ────────────────────────────────────── */
+
+.progress-bar {
+  position: relative;
+  height: 16px;
+  background: var(--color-surface-2);
+  box-shadow: var(--bevel-sunken);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-bottom: var(--space-sm);
+}
+
+.progress-bar__fill {
+  height: 100%;
+  background: linear-gradient(180deg, var(--aqua-sky), var(--color-accent));
+  border-radius: var(--radius-sm);
+  transition: width 0.3s ease;
+}
+
+.progress-bar__label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+/* ── Task counts ─────────────────────────────────────── */
+
+.task-counts {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.task-counts span {
+  background: var(--color-surface-2);
+  box-shadow: var(--bevel-sunken);
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-sm);
+}
+
+/* ── Table ───────────────────────────────────────────── */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+th {
+  text-align: left;
+  padding: var(--space-sm);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--color-border);
+}
+
+td {
+  padding: var(--space-sm);
+  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+/* ── Error / success states ──────────────────────────── */
+
+.error {
+  color: var(--color-err);
+  font-size: var(--font-size-sm);
+}
+
+.success {
+  color: var(--color-ok);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+/* ── Status dot (inline coloured pill) ───────────────── */
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+}
+
+.status-dot::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-text-muted);
+}
+
+.status-dot--ok::before   { background: var(--color-ok); }
+.status-dot--err::before  { background: var(--color-err); }
+.status-dot--warn::before { background: var(--color-warn); }
+.status-dot--off::before  { background: var(--color-err); }
+
+/* ── Key-value list ──────────────────────────────────── */
+
+.kv-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+.kv-list__key {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kv-list__val {
+  color: var(--color-text-primary);
+  word-break: break-all;
+}

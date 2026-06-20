@@ -56,3 +56,6 @@ TrayApplication/node-id
 
 ### Frontend Node ###
 TrayApplication/frontend/node
+
+TrayApplication/logs/
+node-id

@@ -1,11 +1,11 @@
 package com.amazon.aws.tray_app.source.query;
 
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
-import com.amazon.aws.tray_app.source.query.QueryValidatorService;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
-import com.amazon.aws.tray_app.source.query.PlanningRequest;
-import com.amazon.aws.tray_app.source.query.PlanningResult;
+import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
+import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
+import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
 import net.jqwik.api.*;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.BeforeProperty;
@@ -669,9 +669,9 @@ class DistributedExecutionCorrectnessTest {
     @Provide
     Arbitrary<String> orderByQuery() {
         return Arbitraries.of(
-            "SELECT id, value FROM data ORDER BY value",
-            "SELECT id, value FROM data ORDER BY value DESC",
-            "SELECT category, value FROM data ORDER BY category, value",
+            "SELECT id, value FROM data ORDER BY value, id",
+            "SELECT id, value FROM data ORDER BY value DESC, id",
+            "SELECT id, category, value FROM data ORDER BY category, value, id",
             "SELECT category, COUNT(*) FROM data GROUP BY category ORDER BY category",
             "SELECT category, SUM(value) FROM data GROUP BY category ORDER BY category"
         );

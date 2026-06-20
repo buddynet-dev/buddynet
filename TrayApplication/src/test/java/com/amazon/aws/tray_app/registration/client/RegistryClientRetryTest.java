@@ -5,7 +5,9 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.tray.TrayManager;
+import com.amazon.aws.tray_app.worker.WorkerService;
 import dorkbox.systemTray.SystemTray;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,11 +25,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.port=0",
-                "node.ip=127.0.0.1",
                 "spring.main.allow-bean-definition-overriding=true"
         })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -40,10 +42,24 @@ class RegistryClientRetryTest {
         public SystemTray systemTray() {
             return mock(SystemTray.class);
         }
+
+        @Bean
+        @Primary
+        public LocalIpResolver localIpResolver() {
+            LocalIpResolver resolver = mock(LocalIpResolver.class);
+            when(resolver.resolve()).thenReturn("127.0.0.1");
+            return resolver;
+        }
     }
 
     @MockitoBean
     TrayManager trayManager;
+
+    @MockitoBean
+    JobService jobService;
+
+    @MockitoBean
+    WorkerService workerService;
 
     static WireMockServer wireMock;
 
@@ -71,7 +87,14 @@ class RegistryClientRetryTest {
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
-                        .withBody("{\"acknowledged\":true}")));
+                        .withBody("""
+                                {
+                                  "acknowledged": true,
+                                  "nodeId": "00000000-0000-0000-0000-000000000002",
+                                  "lastSeen": "2026-05-29T00:00:00Z",
+                                  "jobNodeUrls": []
+                                }
+                                """)));
     }
 
     @AfterAll
