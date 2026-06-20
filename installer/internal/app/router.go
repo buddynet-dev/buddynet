@@ -20,7 +20,6 @@ const (
 	ScreenError
 	ScreenSuccess
 	ScreenTooSmall
-	ScreenNodes
 )
 
 // AppState holds the shared application state accessible to all screens.
@@ -71,13 +70,9 @@ const (
 	TransitionOpenUpdate
 	TransitionOpenUninstall
 	TransitionMenuAdvanced
-	TransitionOpenNodes
 
 	// Logs transitions
 	TransitionLogsReturn
-
-	// Nodes transitions
-	TransitionNodesReturn
 
 	// Update transitions
 	TransitionUpdateDone
@@ -107,7 +102,6 @@ func RequiresDocker(s Screen) bool {
 		ScreenPullProgress,
 		ScreenMenu,
 		ScreenLogs,
-		ScreenNodes,
 		ScreenUpdate,
 		ScreenUninstall:
 		return true
@@ -202,17 +196,10 @@ func computeNext(current Screen, t Transition, state *AppState) Screen {
 			return ScreenUninstall
 		case TransitionMenuAdvanced:
 			return ScreenAdvancedSettings
-		case TransitionOpenNodes:
-			return ScreenNodes
 		}
 
 	case ScreenLogs:
 		if t == TransitionLogsReturn {
-			return ScreenMenu
-		}
-
-	case ScreenNodes:
-		if t == TransitionNodesReturn {
 			return ScreenMenu
 		}
 

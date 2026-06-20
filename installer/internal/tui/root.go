@@ -45,7 +45,6 @@ type RootModel struct {
 	uninstall UninstallModel
 	update    UpdateModel
 	logs      LogsModel
-	nodes     NodesModel
 	tooSmall  TooSmallModel
 	advanced  AdvancedSettingsModel
 	errScr    ErrorModel
@@ -226,14 +225,6 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
-	case app.ScreenNodes:
-		var cmd tea.Cmd
-		m.nodes, cmd = m.nodes.Update(msg)
-		if t := m.nodes.Transition(); t >= 0 {
-			return m.handleTransition(t)
-		}
-		return m, cmd
-
 	case app.ScreenUpdate:
 		var cmd tea.Cmd
 		m.update, cmd = m.update.Update(msg)
@@ -358,10 +349,6 @@ func (m RootModel) handleTransition(t app.Transition) (tea.Model, tea.Cmd) {
 		m.logs = NewLogsModel(m.state, m.theme, m.docker, m.width, m.height)
 		return m.startTransition(oldContent, m.logs.Init())
 
-	case app.ScreenNodes:
-		m.nodes = NewNodesModel(m.state, m.theme, m.width, m.height)
-		return m.startTransition(oldContent, m.nodes.Init())
-
 	case app.ScreenUpdate:
 		m.update = NewUpdateModel(m.state, m.theme, m.docker, m.config, m.width, m.height, "")
 		return m.startTransition(oldContent, m.update.Init())
@@ -421,8 +408,6 @@ func (m RootModel) viewCurrentScreen() string {
 		return m.menu.View()
 	case app.ScreenLogs:
 		return m.logs.View()
-	case app.ScreenNodes:
-		return m.nodes.View()
 	case app.ScreenUpdate:
 		return m.update.View()
 	case app.ScreenUninstall:
@@ -515,8 +500,6 @@ func (m RootModel) View() string {
 		content = m.menu.View()
 	case app.ScreenLogs:
 		content = m.logs.View()
-	case app.ScreenNodes:
-		content = m.nodes.View()
 	case app.ScreenUpdate:
 		content = m.update.View()
 	case app.ScreenUninstall:
@@ -605,7 +588,6 @@ func (m RootModel) screenHasBack() bool {
 		app.ScreenAddressPrompt,
 		app.ScreenAdvancedSettings,
 		app.ScreenLogs,
-		app.ScreenNodes,
 		app.ScreenUpdate,
 		app.ScreenUninstall,
 		app.ScreenError:
@@ -705,8 +687,6 @@ func screenDisplayName(s app.Screen) string {
 		return "Management"
 	case app.ScreenLogs:
 		return "Logs"
-	case app.ScreenNodes:
-		return "Connected Nodes"
 	case app.ScreenUpdate:
 		return "Update"
 	case app.ScreenUninstall:

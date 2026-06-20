@@ -13,12 +13,9 @@ import (
 	"buddynet.dev/installer/internal/driver"
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 const (
-	menuContainerName   = "buddynet-registry"
 	menuRefreshInterval = 5 * time.Second
 	menuInspectTimeout  = 5 * time.Second
 
@@ -64,14 +61,6 @@ var menuItems = []menuEntry{
 	{menuActionChangeSettings, "Change Settings", "Edit port, image tag, and other options"},
 	{menuActionUninstall, "Uninstall", "Remove the container and optionally the image"},
 	{menuActionQuit, "Quit", "Exit the installer"},
-}
-
-// menuDisplayNode holds a node plus its visual state for the embedded dashboard.
-type menuDisplayNode struct {
-	info          nodeInfo
-	heartbeatTick int
-	dimming       bool
-	dimTick       int
 }
 
 // Messages for the menu screen.
@@ -132,7 +121,7 @@ type MenuModel struct {
 	errMsg   string
 
 	// Embedded node dashboard state.
-	liveNodes     []menuDisplayNode
+	liveNodes     []dashboardNode
 	nodeCount     int
 	nodeErrMsg    string
 	nodeWaveFrame int
@@ -420,40 +409,11 @@ func (m MenuModel) renderStatus() string {
 // renderMenuItems renders the list of menu actions with selection marker
 // and dimmer description text below each item.
 func (m MenuModel) renderMenuItems() string {
-	var b strings.Builder
-
-	// Compute description style (dimmer than normal items).
-	descStyle := m.theme.KeyHint
-
-	for i, item := range menuItems {
-		selected := i == m.cursor
-
-		// Selection marker.
-		prefix := m.theme.SelectionPrefix(selected)
-
-		// Label line.
-		b.WriteString("  ")
-		b.WriteString(prefix)
-		if selected {
-			b.WriteString(m.theme.SelectedItem.Render(item.label))
-		} else {
-			b.WriteString(m.theme.Item.Render(item.label))
-		}
-		b.WriteByte('\n')
-
-		// Description line (indented to align with label text after marker).
-		b.WriteString("    ")
-		b.WriteString(descStyle.Render(item.desc))
-		b.WriteByte('\n')
-
-		// Add spacing between items (except after the last one).
-		if i < len(menuItems)-1 {
-			b.WriteByte('\n')
-		}
+	items := make([]ActionItem, len(menuItems))
+	for i, e := range menuItems {
+		items[i] = ActionItem{Label: e.label, Desc: e.desc}
 	}
-
-	b.WriteByte('\n')
-	return b.String()
+	return m.theme.RenderActionList(items, m.cursor, "  ", true, true) + "\n"
 }
 
 // menuWidth computes the available width for menu content.
@@ -544,7 +504,7 @@ func (m MenuModel) inspectCmd() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), menuInspectTimeout)
 		defer cancel()
-		result, err := docker.Inspect(ctx, menuContainerName)
+		result, err := docker.Inspect(ctx, containerName)
 		return menuInspectResultMsg{result: result, err: err}
 	}
 }
@@ -626,67 +586,18 @@ func (m MenuModel) nodeAnimTickCmd() tea.Cmd {
 
 // reconcileMenuNodes updates the embedded node list based on the latest fetch.
 func (m *MenuModel) reconcileMenuNodes(fetched []nodeInfo) {
-	fetchedMap := make(map[string]nodeInfo, len(fetched))
-	for _, n := range fetched {
-		fetchedMap[n.NodeID] = n
-	}
-
-	var updated []menuDisplayNode
-	for i := range m.liveNodes {
-		dn := m.liveNodes[i]
-		if _, exists := fetchedMap[dn.info.NodeID]; exists {
-			dn.info = fetchedMap[dn.info.NodeID]
-			dn.heartbeatTick = menuNodeHeartbeatFrames
-			dn.dimming = false
-			dn.dimTick = 0
-			updated = append(updated, dn)
-			delete(fetchedMap, dn.info.NodeID)
-		} else if !dn.dimming {
-			dn.dimming = true
-			dn.dimTick = menuNodeDimFrames
-			dn.heartbeatTick = 0
-			updated = append(updated, dn)
-		} else {
-			updated = append(updated, dn)
-		}
-	}
-
-	for _, n := range fetched {
-		if _, stillNew := fetchedMap[n.NodeID]; stillNew {
-			updated = append(updated, menuDisplayNode{
-				info:          n,
-				heartbeatTick: menuNodeHeartbeatFrames,
-			})
-		}
-	}
-
-	m.liveNodes = updated
+	m.liveNodes = reconcileDashboardNodes(m.liveNodes, fetched, menuNodeHeartbeatFrames, menuNodeDimFrames)
 }
 
 // tickMenuNodeAnimations decrements animation counters and advances the wave frame.
 func (m *MenuModel) tickMenuNodeAnimations() {
 	m.nodeWaveFrame++
-
-	for i := range m.liveNodes {
-		if m.liveNodes[i].heartbeatTick > 0 {
-			m.liveNodes[i].heartbeatTick--
-		}
-		if m.liveNodes[i].dimming && m.liveNodes[i].dimTick > 0 {
-			m.liveNodes[i].dimTick--
-		}
-	}
+	tickDashboardAnimations(m.liveNodes)
 }
 
 // visibleMenuNodes returns nodes that are active or still dimming.
-func (m MenuModel) visibleMenuNodes() []menuDisplayNode {
-	var visible []menuDisplayNode
-	for _, dn := range m.liveNodes {
-		if dn.dimming && dn.dimTick <= 0 {
-			continue
-		}
-		visible = append(visible, dn)
-	}
-	return visible
+func (m MenuModel) visibleMenuNodes() []dashboardNode {
+	return visibleDashboardNodes(m.liveNodes)
 }
 
 // renderNodeDashboard renders the live node table embedded in the menu.
@@ -745,7 +656,7 @@ func (m MenuModel) renderNodeDashboard() string {
 
 	// Table header.
 	b.WriteString("  ")
-	b.WriteString(m.theme.KeyHint.Render(fmt.Sprintf("%-10s %-16s %-7s %s", "Node ID", "IP", "Port", "Pulse")))
+	b.WriteString(renderDashboardTableHeader(m.theme.KeyHint))
 	b.WriteByte('\n')
 
 	// Separator.
@@ -763,37 +674,8 @@ func (m MenuModel) renderNodeDashboard() string {
 }
 
 // renderMenuNodeRow renders a single node row with heartbeat indicator.
-func (m MenuModel) renderMenuNodeRow(dn menuDisplayNode) string {
-	nodeID := truncateNodeID(dn.info.NodeID)
-	ip := dn.info.IP
-	port := fmt.Sprintf("%d", dn.info.Port)
-	heart := m.renderMenuHeart(dn)
-
-	row := fmt.Sprintf("  %-10s %-16s %-7s %s", nodeID, ip, port, heart)
-
-	if dn.dimming {
-		return m.theme.KeyHint.Render(row)
-	}
-	return m.theme.Item.Render(row)
-}
-
-// renderMenuHeart returns the heart indicator with appropriate styling.
-func (m MenuModel) renderMenuHeart(dn menuDisplayNode) string {
-	if dn.dimming {
-		return "."
-	}
-	if dn.heartbeatTick > 0 {
-		// Flashing coral heart — alive pulse.
-		if m.theme.Profile == termenv.Ascii {
-			return "<3"
-		}
-		return lipgloss.NewStyle().Foreground(colorStopped).Bold(true).Render("<3")
-	}
-	// Resting heart — dim.
-	if m.theme.Profile == termenv.Ascii {
-		return "<3"
-	}
-	return lipgloss.NewStyle().Foreground(colorDim).Render("<3")
+func (m MenuModel) renderMenuNodeRow(dn dashboardNode) string {
+	return renderDashboardNodeRow(m.theme, dn, true)
 }
 
 // nodeRefreshIndicator returns a cycling indicator showing the dashboard is live.
@@ -804,13 +686,7 @@ func (m MenuModel) nodeRefreshIndicator() string {
 
 // menuWaveAnimation returns a wave string for the empty node state.
 func (m MenuModel) menuWaveAnimation() string {
-	waves := []string{
-		"~^~^~^~^~^~^~^~^~",
-		"^~^~^~^~^~^~^~^~^",
-		"~^~^~^~^~^~^~^~^~",
-		"^~^~^~^~^~^~^~^~^",
-	}
-	return waves[m.nodeWaveFrame%len(waves)]
+	return dashboardWaveAnimation(m.nodeWaveFrame)
 }
 
 func (m MenuModel) handleSelection() tea.Cmd {
