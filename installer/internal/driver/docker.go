@@ -111,7 +111,7 @@ func (c *CLIDockerClient) Inspect(ctx context.Context, name string) (domain.Insp
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		output := strings.TrimSpace(string(out))
-		if strings.Contains(output, "No such object") || strings.Contains(output, "No such container") {
+		if isNotFoundError(output) {
 			return domain.InspectResult{Exists: false}, nil
 		}
 		return domain.InspectResult{}, fmt.Errorf("docker inspect: %s", output)
@@ -172,6 +172,15 @@ func runCmd(ctx context.Context, name string, args ...string) error {
 		return fmt.Errorf("%s %s: %s", name, strings.Join(args, " "), strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// isNotFoundError reports whether output from `docker inspect` indicates the
+// named object doesn't exist. Docker's wording varies by CLI version/casing,
+// e.g. "Error: No such object: <name>" (older CLI) vs.
+// "error: no such object: <name>" (Docker 29+).
+func isNotFoundError(output string) bool {
+	lower := strings.ToLower(output)
+	return strings.Contains(lower, "no such object") || strings.Contains(lower, "no such container")
 }
 
 // dockerInspectEntry represents the relevant fields from docker inspect JSON output.
