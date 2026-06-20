@@ -10,7 +10,6 @@ import (
 	"buddynet.dev/installer/internal/domain"
 	"buddynet.dev/installer/internal/driver"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // pullPhase tracks the current state of the pull progress screen.
@@ -352,11 +351,11 @@ func (m PullProgressModel) viewPulling() string {
 		if m.indeterminate {
 			// Indeterminate: show a pulsing placeholder bar.
 			b.WriteString("  ")
-			b.WriteString(m.renderIndeterminateBar(30))
+			b.WriteString(m.theme.RenderIndeterminateBar(30, m.spinnerFrame, m.theme.Profile != 0))
 			b.WriteByte('\n')
 		} else {
 			b.WriteString("  ")
-			b.WriteString(m.renderProgressBar(m.fraction, 30))
+			b.WriteString(m.theme.RenderProgressBar(m.fraction, 30, m.theme.Profile != 0))
 			b.WriteByte('\n')
 		}
 
@@ -375,7 +374,7 @@ func (m PullProgressModel) viewPulling() string {
 	b.WriteByte('\n')
 
 	// Wave separator before footer.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
@@ -397,68 +396,6 @@ func (m PullProgressModel) viewPulling() string {
 	return b.String()
 }
 
-// renderProgressBar renders a bracket-enclosed block progress bar.
-// Format: [████░░░░░░] 42%
-func (m PullProgressModel) renderProgressBar(fraction float64, barWidth int) string {
-	if barWidth < 4 {
-		barWidth = 4
-	}
-
-	filled := int(fraction * float64(barWidth))
-	if filled > barWidth {
-		filled = barWidth
-	}
-	if filled < 0 {
-		filled = 0
-	}
-
-	empty := barWidth - filled
-	pct := int(fraction * 100)
-
-	filledStr := strings.Repeat("\u2588", filled)
-	emptyStr := strings.Repeat("\u2591", empty)
-
-	// Apply theme colors to the bar segments.
-	if m.theme.Profile != 0 {
-		filledStyle := lipgloss.NewStyle().Foreground(colorRunning)
-		emptyStyle := lipgloss.NewStyle().Foreground(colorDim)
-		return fmt.Sprintf("[%s%s] %3d%%",
-			filledStyle.Render(filledStr),
-			emptyStyle.Render(emptyStr),
-			pct)
-	}
-
-	return fmt.Sprintf("[%s%s] %3d%%", filledStr, emptyStr, pct)
-}
-
-// renderIndeterminateBar renders a pulsing indeterminate progress bar.
-// The pulse position cycles based on the spinner frame.
-func (m PullProgressModel) renderIndeterminateBar(barWidth int) string {
-	if barWidth < 4 {
-		barWidth = 4
-	}
-
-	// Create a sliding highlight effect.
-	pulseWidth := 4
-	pos := (m.spinnerFrame * 2) % (barWidth + pulseWidth)
-
-	var bar strings.Builder
-	bar.WriteByte('[')
-	for i := 0; i < barWidth; i++ {
-		if i >= pos-pulseWidth && i < pos {
-			bar.WriteRune('\u2588')
-		} else {
-			bar.WriteRune('\u2591')
-		}
-	}
-	bar.WriteByte(']')
-
-	if m.theme.Profile != 0 {
-		return lipgloss.NewStyle().Foreground(colorDim).Render(bar.String()) + "  ..."
-	}
-	return bar.String() + "  ..."
-}
-
 // viewDone renders the successful pull completion view (R6.4).
 // Shows the completed bar, the image reference, and a typewriter "Done."
 // before auto-transitioning.
@@ -473,12 +410,12 @@ func (m PullProgressModel) viewDone() string {
 
 	// Completed progress bar at 100%.
 	b.WriteString("  ")
-	b.WriteString(m.renderProgressBar(1.0, 30))
+	b.WriteString(m.theme.RenderProgressBar(1.0, 30, m.theme.Profile != 0))
 	b.WriteByte('\n')
 	b.WriteByte('\n')
 
 	// Wave separator.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
@@ -537,24 +474,14 @@ func (m PullProgressModel) viewFailed() string {
 	b.WriteByte('\n')
 
 	// Wave separator before actions.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
 	b.WriteByte('\n')
 
 	// Retry / Cancel controls.
-	items := []string{"Retry", "Cancel"}
-	for i, item := range items {
-		prefix := m.theme.SelectionPrefix(i == m.selected)
-		b.WriteString("  ")
-		if i == m.selected {
-			b.WriteString(m.theme.SelectedItem.Render(prefix + item))
-		} else {
-			b.WriteString(m.theme.Item.Render(prefix + item))
-		}
-		b.WriteByte('\n')
-	}
+	b.WriteString(m.theme.RenderSimpleChoices([]string{"Retry", "Cancel"}, m.selected))
 
 	b.WriteByte('\n')
 
@@ -566,18 +493,6 @@ func (m PullProgressModel) viewFailed() string {
 	b.WriteByte('\n')
 
 	return b.String()
-}
-
-// separatorWidth returns the width for wave separators, adapting to terminal size.
-func (m PullProgressModel) separatorWidth() int {
-	sepWidth := 40
-	if m.width > 0 && m.width-8 < sepWidth {
-		sepWidth = m.width - 8
-	}
-	if sepWidth < 10 {
-		sepWidth = 10
-	}
-	return sepWidth
 }
 
 // startPullCmd returns a tea.Cmd that initiates the Docker pull and returns

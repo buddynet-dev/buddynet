@@ -136,7 +136,7 @@ func TestRenderBorder_MinWidth(t *testing.T) {
 	}
 }
 
-// --- Decoration tests (formerly in decorations_test.go) ---
+// --- Decoration tests ---
 
 func TestWaveSeparator_ApproximateWidth(t *testing.T) {
 	tests := []struct {
@@ -176,20 +176,6 @@ func TestWaveSeparator_ContainsWavePattern(t *testing.T) {
 	}
 	if !strings.Contains(result, "^") {
 		t.Error("WaveSeparator should contain '^' characters")
-	}
-}
-
-func TestFishFooter_NonEmpty(t *testing.T) {
-	result := FishFooter()
-	if result == "" {
-		t.Error("FishFooter() should return non-empty string")
-	}
-}
-
-func TestFishFooter_ContainsFishMotif(t *testing.T) {
-	result := FishFooter()
-	if !strings.Contains(result, "><>") {
-		t.Errorf("FishFooter() = %q, should contain the fish motif '><>'", result)
 	}
 }
 

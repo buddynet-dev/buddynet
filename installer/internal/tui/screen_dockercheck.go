@@ -168,7 +168,7 @@ func (m DockerCheckModel) inspectContainerCmd() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		result, err := docker.Inspect(ctx, "buddynet-registry")
+		result, err := docker.Inspect(ctx, containerName)
 		return dockerInspectResultMsg{result: result, err: err}
 	}
 }
@@ -348,7 +348,7 @@ func (m DockerGuidanceModel) recheckCmd() tea.Cmd {
 
 		// Step 3: Inspect managed container (10s timeout).
 		inspCtx, inspCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		result, err := docker.Inspect(inspCtx, "buddynet-registry")
+		result, err := docker.Inspect(inspCtx, containerName)
 		inspCancel()
 		if err != nil || !result.Exists {
 			return dockerRecheckResultMsg{cliOK: true, daemonOK: true, managed: false}

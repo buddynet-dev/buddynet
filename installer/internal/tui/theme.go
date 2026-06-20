@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -188,10 +189,12 @@ func bannerSubtitleIndent(lines []string) string {
 	return strings.Repeat(" ", pad)
 }
 
-// RenderBorder wraps content in sharp box-drawing borders (┌┐└┘─│).
-// The width parameter specifies the total outer width including border characters.
-// Content lines are padded or truncated to fit within the border.
-func (t Theme) RenderBorder(content string, width int) string {
+// RenderTitledBox wraps content in sharp box-drawing borders (┌┐└┘─│),
+// optionally embedding a title in the top border (e.g. "┌── Title ───┐").
+// width is the total outer width including border characters. margin is
+// prepended to each border line before styling, matching how bordered cards
+// with a left indent are drawn. If title is empty, the top border is plain.
+func (t Theme) RenderTitledBox(content string, width int, title string, margin string) string {
 	if width < 4 {
 		width = 4
 	}
@@ -202,8 +205,19 @@ func (t Theme) RenderBorder(content string, width int) string {
 
 	var b strings.Builder
 
-	// Top border
-	top := "┌" + strings.Repeat("─", innerWidth) + "┐"
+	// Top border, optionally with an embedded title.
+	var top string
+	if title == "" {
+		top = margin + "┌" + strings.Repeat("─", innerWidth) + "┐"
+	} else {
+		cardTitle := " " + title + " "
+		dashesBefore := 2
+		dashesAfter := innerWidth - dashesBefore - len(cardTitle)
+		if dashesAfter < 0 {
+			dashesAfter = 0
+		}
+		top = margin + "┌" + strings.Repeat("─", dashesBefore) + cardTitle + strings.Repeat("─", dashesAfter) + "┐"
+	}
 	b.WriteString(t.Border.Render(top))
 	b.WriteByte('\n')
 
@@ -211,17 +225,24 @@ func (t Theme) RenderBorder(content string, width int) string {
 	for _, line := range lines {
 		// Pad or truncate line to innerWidth
 		padded := padRight(line, innerWidth)
-		b.WriteString(t.Border.Render("│"))
+		b.WriteString(t.Border.Render(margin + "│"))
 		b.WriteString(padded)
 		b.WriteString(t.Border.Render("│"))
 		b.WriteByte('\n')
 	}
 
 	// Bottom border
-	bottom := "└" + strings.Repeat("─", innerWidth) + "┘"
+	bottom := margin + "└" + strings.Repeat("─", innerWidth) + "┘"
 	b.WriteString(t.Border.Render(bottom))
 
 	return b.String()
+}
+
+// RenderBorder wraps content in sharp box-drawing borders (┌┐└┘─│).
+// The width parameter specifies the total outer width including border characters.
+// Content lines are padded or truncated to fit within the border.
+func (t Theme) RenderBorder(content string, width int) string {
+	return t.RenderTitledBox(content, width, "", "")
 }
 
 // padRight pads s with spaces to the given visible width, or truncates if longer.
@@ -236,6 +257,9 @@ func padRight(s string, width int) string {
 
 // Decorative ASCII elements for the aquatic/frutiger aero theme.
 // These are tasteful and sparse, conveying the aesthetic without cluttering the UI.
+
+// containerName is the name of the Docker container managed by this installer.
+const containerName = "buddynet-registry"
 
 // Fish is a small ASCII fish motif for footer areas.
 const Fish = "><>"
@@ -272,7 +296,137 @@ func WaveSeparator(width int) string {
 	return b.String()
 }
 
-// FishFooter returns a small fish decoration suitable for footer areas.
-func FishFooter() string {
-	return Fish
+// RenderProgressBar renders a bracket-enclosed block progress bar.
+// Format: [████░░░░░░] 42%
+// When colored is true, filled/empty segments are tinted using the theme's
+// running/dim colors; when false, the bar is rendered as plain text.
+func (t Theme) RenderProgressBar(fraction float64, barWidth int, colored bool) string {
+	if barWidth < 4 {
+		barWidth = 4
+	}
+
+	filled := int(fraction * float64(barWidth))
+	if filled > barWidth {
+		filled = barWidth
+	}
+	if filled < 0 {
+		filled = 0
+	}
+
+	empty := barWidth - filled
+	pct := int(fraction * 100)
+
+	filledStr := strings.Repeat("█", filled)
+	emptyStr := strings.Repeat("░", empty)
+
+	if colored {
+		filledStyle := lipgloss.NewStyle().Foreground(colorRunning)
+		emptyStyle := lipgloss.NewStyle().Foreground(colorDim)
+		return fmt.Sprintf("[%s%s] %3d%%",
+			filledStyle.Render(filledStr),
+			emptyStyle.Render(emptyStr),
+			pct)
+	}
+
+	return fmt.Sprintf("[%s%s] %3d%%", filledStr, emptyStr, pct)
+}
+
+// RenderIndeterminateBar renders a pulsing indeterminate progress bar.
+// The pulse position cycles based on spinnerFrame. When colored is true,
+// the bar is tinted with the theme's dim color.
+func (t Theme) RenderIndeterminateBar(barWidth, spinnerFrame int, colored bool) string {
+	if barWidth < 4 {
+		barWidth = 4
+	}
+
+	pulseWidth := 4
+	pos := (spinnerFrame * 2) % (barWidth + pulseWidth)
+
+	var bar strings.Builder
+	bar.WriteByte('[')
+	for i := 0; i < barWidth; i++ {
+		if i >= pos-pulseWidth && i < pos {
+			bar.WriteRune('█')
+		} else {
+			bar.WriteRune('░')
+		}
+	}
+	bar.WriteByte(']')
+
+	if colored {
+		return lipgloss.NewStyle().Foreground(colorDim).Render(bar.String()) + "  ..."
+	}
+	return bar.String() + "  ..."
+}
+
+// SeparatorWidth returns the width for wave separators, adapting to the
+// given terminal width (minimum 10, default 40, shrinking for narrow terminals).
+func SeparatorWidth(termWidth int) int {
+	sepWidth := 40
+	if termWidth > 0 && termWidth-8 < sepWidth {
+		sepWidth = termWidth - 8
+	}
+	if sepWidth < 10 {
+		sepWidth = 10
+	}
+	return sepWidth
+}
+
+// RenderSimpleChoices renders a 2-space-indented list of plain selectable
+// labels, marking the selected item with "▸ ".
+func (t Theme) RenderSimpleChoices(items []string, selected int) string {
+	var b strings.Builder
+
+	for i, item := range items {
+		prefix := t.SelectionPrefix(i == selected)
+		b.WriteString("  ")
+		if i == selected {
+			b.WriteString(t.SelectedItem.Render(prefix + item))
+		} else {
+			b.WriteString(t.Item.Render(prefix + item))
+		}
+		b.WriteByte('\n')
+	}
+
+	return b.String()
+}
+
+// ActionItem describes one entry in a selectable action list.
+type ActionItem struct {
+	Label string
+	Desc  string // optional; shown indented beneath the item
+}
+
+// RenderActionList renders items with a "▸ " marker on the selected item,
+// each prefixed by margin. If an item has a non-empty Desc, it's shown on
+// the next line (indented margin+"  "), either always (showDescAlways) or
+// only when selected. If extraSpacing, a blank line follows each non-last item.
+func (t Theme) RenderActionList(items []ActionItem, selected int, margin string, showDescAlways, extraSpacing bool) string {
+	var b strings.Builder
+
+	for i, item := range items {
+		isSelected := i == selected
+		prefix := t.SelectionPrefix(isSelected)
+
+		b.WriteString(margin)
+		b.WriteString(prefix)
+		if isSelected {
+			b.WriteString(t.SelectedItem.Render(item.Label))
+		} else {
+			b.WriteString(t.Item.Render(item.Label))
+		}
+		b.WriteByte('\n')
+
+		if item.Desc != "" && (showDescAlways || isSelected) {
+			b.WriteString(margin + "  ")
+			b.WriteString(t.KeyHint.Render(item.Desc))
+			b.WriteByte('\n')
+		}
+
+		if extraSpacing && i < len(items)-1 {
+			b.WriteByte('\n')
+		}
+	}
+
+	return b.String()
 }

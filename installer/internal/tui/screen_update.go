@@ -424,11 +424,11 @@ func (m UpdateModel) viewPulling() string {
 	// Progress bar.
 	if m.indeterminate {
 		b.WriteString("  ")
-		b.WriteString(m.renderIndeterminateBar(30))
+		b.WriteString(m.theme.RenderIndeterminateBar(30, m.spinnerFrame, false))
 		b.WriteByte('\n')
 	} else {
 		b.WriteString("  ")
-		b.WriteString(m.renderProgressBar(m.fraction, 30))
+		b.WriteString(m.theme.RenderProgressBar(m.fraction, 30, false))
 		b.WriteByte('\n')
 	}
 
@@ -518,7 +518,7 @@ func (m UpdateModel) viewDone() string {
 	b.WriteByte('\n')
 
 	// Wave separator.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
@@ -565,24 +565,14 @@ func (m UpdateModel) viewPullFailed() string {
 	b.WriteByte('\n')
 
 	// Wave separator.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
 	b.WriteByte('\n')
 
 	// Retry / Cancel.
-	items := []string{"Retry", "Cancel"}
-	for i, item := range items {
-		prefix := m.theme.SelectionPrefix(i == m.selected)
-		b.WriteString("  ")
-		if i == m.selected {
-			b.WriteString(m.theme.SelectedItem.Render(prefix + item))
-		} else {
-			b.WriteString(m.theme.Item.Render(prefix + item))
-		}
-		b.WriteByte('\n')
-	}
+	b.WriteString(m.theme.RenderSimpleChoices([]string{"Retry", "Cancel"}, m.selected))
 
 	b.WriteByte('\n')
 	b.WriteString(m.renderFooter("[up/down] select  [enter] confirm  [esc] cancel"))
@@ -609,7 +599,7 @@ func (m UpdateModel) viewFailedAfterRemoval() string {
 	b.WriteByte('\n')
 
 	// Wave separator.
-	sepWidth := m.separatorWidth()
+	sepWidth := SeparatorWidth(m.width)
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
 	b.WriteByte('\n')
@@ -620,16 +610,7 @@ func (m UpdateModel) viewFailedAfterRemoval() string {
 		fmt.Sprintf("Recreate from %s", m.oldImageRef),
 		"Return to menu",
 	}
-	for i, item := range items {
-		prefix := m.theme.SelectionPrefix(i == m.selected)
-		b.WriteString("  ")
-		if i == m.selected {
-			b.WriteString(m.theme.SelectedItem.Render(prefix + item))
-		} else {
-			b.WriteString(m.theme.Item.Render(prefix + item))
-		}
-		b.WriteByte('\n')
-	}
+	b.WriteString(m.theme.RenderSimpleChoices(items, m.selected))
 
 	b.WriteByte('\n')
 	b.WriteString(m.renderFooter("[up/down] select  [enter] confirm  [esc] back"))
@@ -648,64 +629,6 @@ func (m UpdateModel) renderFooter(hints string) string {
 	b.WriteByte('\n')
 
 	return b.String()
-}
-
-// renderProgressBar renders a bracket-enclosed block progress bar.
-func (m UpdateModel) renderProgressBar(fraction float64, barWidth int) string {
-	if barWidth < 4 {
-		barWidth = 4
-	}
-
-	filled := int(fraction * float64(barWidth))
-	if filled > barWidth {
-		filled = barWidth
-	}
-	if filled < 0 {
-		filled = 0
-	}
-
-	empty := barWidth - filled
-	pct := int(fraction * 100)
-
-	filledStr := strings.Repeat("\u2588", filled)
-	emptyStr := strings.Repeat("\u2591", empty)
-
-	return fmt.Sprintf("[%s%s] %3d%%", filledStr, emptyStr, pct)
-}
-
-// renderIndeterminateBar renders a pulsing indeterminate progress bar.
-func (m UpdateModel) renderIndeterminateBar(barWidth int) string {
-	if barWidth < 4 {
-		barWidth = 4
-	}
-
-	pulseWidth := 4
-	pos := (m.spinnerFrame * 2) % (barWidth + pulseWidth)
-
-	var bar strings.Builder
-	bar.WriteByte('[')
-	for i := 0; i < barWidth; i++ {
-		if i >= pos-pulseWidth && i < pos {
-			bar.WriteRune('\u2588')
-		} else {
-			bar.WriteRune('\u2591')
-		}
-	}
-	bar.WriteByte(']')
-
-	return bar.String() + "  ..."
-}
-
-// separatorWidth returns the width for wave separators.
-func (m UpdateModel) separatorWidth() int {
-	sepWidth := 40
-	if m.width > 0 && m.width-8 < sepWidth {
-		sepWidth = m.width - 8
-	}
-	if sepWidth < 10 {
-		sepWidth = 10
-	}
-	return sepWidth
 }
 
 // Commands.
@@ -739,7 +662,7 @@ func (m UpdateModel) stopContainerCmd() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), updateStopTimeout)
 		defer cancel()
-		err := docker.Stop(ctx, "buddynet-registry")
+		err := docker.Stop(ctx, containerName)
 		return updateStopDoneMsg{err: err}
 	}
 }
@@ -749,7 +672,7 @@ func (m UpdateModel) removeContainerCmd() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), updateRemoveTimeout)
 		defer cancel()
-		err := docker.RemoveContainer(ctx, "buddynet-registry")
+		err := docker.RemoveContainer(ctx, containerName)
 		return updateRemoveDoneMsg{err: err}
 	}
 }
