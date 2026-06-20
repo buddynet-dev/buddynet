@@ -14,7 +14,6 @@ func inspectRunning() domain.InspectResult {
 
 // TestRestartLifecycleOrdering_StopThenStart asserts that RestartCmd executes
 // Stop followed by Start in that exact order against the DockerClient.
-// Validates: Requirements 8.4
 func TestRestartLifecycleOrdering_StopThenStart(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 
@@ -64,7 +63,6 @@ func TestRestartLifecycleOrdering_StopThenStart(t *testing.T) {
 
 // TestRestartLifecycleOrdering_StopFailure_StartNotCalled asserts that when
 // Stop fails during a restart, Start is never called.
-// Validates: Requirements 8.4
 func TestRestartLifecycleOrdering_StopFailure_StartNotCalled(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 	fake.EnqueueStop(errors.New("stop timed out"))
@@ -91,7 +89,6 @@ func TestRestartLifecycleOrdering_StopFailure_StartNotCalled(t *testing.T) {
 // TestRestartLifecycleOrdering_NoExtraneousCalls asserts that restart issues
 // exactly Stop, Start, and a final Inspect (for status reporting) with no
 // other Docker operations.
-// Validates: Requirements 8.4
 func TestRestartLifecycleOrdering_NoExtraneousCalls(t *testing.T) {
 	fake := driver.NewFakeDockerClient()
 	fake.EnqueueInspect(inspectRunning(), nil)

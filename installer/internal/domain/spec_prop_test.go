@@ -8,9 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 7: Environment-variable validation and exclusion
-// **Validates: Requirements 17.6**
-
 func TestValidateEnvVar_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		e := gen.GenEnvVar(t)

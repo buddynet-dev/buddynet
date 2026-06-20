@@ -23,14 +23,14 @@ const (
 // AppState holds the shared application state accessible to all screens.
 type AppState struct {
 	Config         domain.RegistryConfig
-	ConfigLoaded   bool  // false means running on defaults (R13.6)
-	ConfigParseErr error // set when Config_File exists but is unparseable (R13.4)
+	ConfigLoaded   bool  // false means running on defaults
+	ConfigParseErr error // set when Config_File exists but is unparseable
 	Platform       domain.PlatformInfo
 	DockerCLI      bool // true when the docker CLI is available
 	DockerDaemon   bool // true when the docker daemon is reachable
 	Status         domain.ContainerStatus
 	LayoutTier     domain.LayoutTier // Standard | Reduced | TooSmall
-	ColorEnabled   bool              // false when NO_COLOR is set (R15.1)
+	ColorEnabled   bool              // false when NO_COLOR is set
 }
 
 // Transition represents a trigger that causes the screen router to compute
@@ -105,8 +105,8 @@ func RequiresDocker(s Screen) bool {
 func Route(state *AppState, current Screen, t Transition) Screen {
 	next := computeNext(current, t, state)
 
-	// Docker-availability gating (R3.5): block transitions to screens that
-	// require Docker when the daemon is not reachable.
+	// Docker-availability gating: block transitions to screens that require
+	// Docker when the daemon is not reachable.
 	if RequiresDocker(next) && !dockerAvailable(state) {
 		return current
 	}

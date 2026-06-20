@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 9: Container-state mapping is total and correct
-// Validates: Requirements 9.1, 8.6, 9.6, 12.7
 func TestMapContainerState_TotalAndCorrectProperty(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		dockerState := gen.GenDockerState(t)

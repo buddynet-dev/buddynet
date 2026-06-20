@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 15: Layout-tier selection is total
-// **Validates: Requirements 15.2, 15.3, 15.4**
 func TestProperty15_LayoutTierSelection(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		w, h := gen.GenDimensions(t)

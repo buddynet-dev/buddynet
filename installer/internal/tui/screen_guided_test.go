@@ -10,7 +10,6 @@ import (
 
 // TestGuidedInstall_LabelHygiene asserts that the Standard_Mode guided-flow
 // labels contain no Docker CLI syntax and no Spring Boot property keys.
-// Validates: Requirements 4.3
 func TestGuidedInstall_LabelHygiene(t *testing.T) {
 	state := &app.AppState{
 		Config:   domain.DefaultConfig(),

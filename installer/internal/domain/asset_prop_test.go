@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 14: Platform asset selection
-// **Validates: Requirements 2.2, 2.3**
 func TestProperty14_PlatformAssetSelection(t *testing.T) {
 	validOS := map[string]bool{"darwin": true, "linux": true}
 	validArch := map[string]bool{"amd64": true, "arm64": true}

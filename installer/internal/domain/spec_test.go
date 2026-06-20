@@ -10,8 +10,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 13: Update preserves data-bearing configuration
-// **Validates: Requirements 11.7**
 func TestProperty13_UpdatePreservesDataBearingConfig(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		cfg := gen.GenRegistryConfig(t)

@@ -13,9 +13,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 20: Friendly-error mapping hides raw detail
-// **Validates: Requirements 16.1, 16.2**
-
 func TestToFriendlyError_HidesRawDetail_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		err := genError(t)

@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 11: Image-reference assembly
-// **Validates: Requirements 17.1, 5.8**
 func TestAssembleImageReference_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		tag := gen.GenImageTag(t)
@@ -23,8 +21,6 @@ func TestAssembleImageReference_Property(t *testing.T) {
 	})
 }
 
-// Feature: registry-installer, Property 12: Update tag-resolution precedence
-// **Validates: Requirements 11.1**
 func TestResolveTag_Property(t *testing.T) {
 	// Sub-property: when userTag is non-empty, resolved tag equals userTag
 	t.Run("non_empty_user_tag_takes_precedence", func(t *testing.T) {

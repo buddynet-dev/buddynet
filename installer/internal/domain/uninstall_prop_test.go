@@ -7,9 +7,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 22: Uninstall summary enumerates exactly the acted-on items
-// **Validates: Requirements 12.5**
-
 func TestBuildUninstallSummary_EnumeratesActedOnItems_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		removeImage := rapid.Bool().Draw(t, "removeImage")

@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 3: Host_Port validation boundary
-// **Validates: Requirements 5.3, 7.4**
 func TestValidatePort_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		p := gen.GenBoundaryPort(t)
@@ -23,8 +21,6 @@ func TestValidatePort_Property(t *testing.T) {
 	})
 }
 
-// Feature: registry-installer, Property 4: Staleness_Threshold validation boundary
-// **Validates: Requirements 5.4**
 func TestValidateStaleness_Property(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		ms := gen.GenBoundaryStaleness(t)
@@ -38,8 +34,6 @@ func TestValidateStaleness_Property(t *testing.T) {
 	})
 }
 
-// Feature: registry-installer, Property 5: Restart-policy membership
-// **Validates: Requirements 5.5**
 func TestValidateRestartPolicy_Property(t *testing.T) {
 	allowed := map[string]bool{
 		"no":             true,

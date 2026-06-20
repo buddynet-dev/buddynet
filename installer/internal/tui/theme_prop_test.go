@@ -71,8 +71,6 @@ func newColoredTheme() Theme {
 	}
 }
 
-// Feature: registry-installer, Property 16: No-color rendering parity
-// **Validates: Requirements 15.1**
 func TestProperty16_NoColorRenderingParity(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		status := genContainerStatus(t)
@@ -132,8 +130,6 @@ func TestProperty16_NoColorRenderingParity(t *testing.T) {
 	})
 }
 
-// Feature: registry-installer, Property 17: Color-independent selection and status indicators
-// **Validates: Requirements 15.5**
 func TestProperty17_ColorIndependentIndicators(t *testing.T) {
 	// Sub-property A: SelectionPrefix differs by symbol after stripping ANSI.
 	// The "▸" symbol is present in selected and absent in unselected.

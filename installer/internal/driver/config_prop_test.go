@@ -10,8 +10,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 1: Configuration persistence round-trip
-// **Validates: Requirements 13.3, 13.5**
 func TestConfigRoundTrip_Property(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		cfg := genValidRegistryConfig(rt)

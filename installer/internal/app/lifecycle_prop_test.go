@@ -9,8 +9,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Feature: registry-installer, Property 10: Lifecycle idempotence
-// **Validates: Requirements 8.7, 8.8**
 func TestProperty10_LifecycleIdempotence(t *testing.T) {
 	t.Run("Start on already-running leaves running with no error", func(t *testing.T) {
 		rapid.Check(t, func(rt *rapid.T) {

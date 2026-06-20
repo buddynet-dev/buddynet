@@ -212,7 +212,7 @@ func TestPullProgressIntegration_IndeterminatePhase(t *testing.T) {
 
 func TestPullProgressIntegration_CadenceOneEventPerTick(t *testing.T) {
 	// Verify that each tick produces exactly one event, satisfying the
-	// >=1-event-per-second cadence requirement (R6.1, R6.2).
+	// >=1-event-per-second cadence requirement.
 	pr, pw := io.Pipe()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

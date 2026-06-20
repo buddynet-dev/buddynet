@@ -27,7 +27,7 @@ type UninstallDoneMsg struct {
 
 // UninstallCmd returns a tea.Cmd that performs the uninstall sequence:
 // stop (if running) → remove container → optionally remove image.
-// Container removal proceeds even if image removal fails (R12.8).
+// Container removal proceeds even if image removal fails.
 func UninstallCmd(docker driver.DockerClient, opts UninstallOptions) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), uninstallTimeout)
@@ -49,7 +49,7 @@ func UninstallCmd(docker driver.DockerClient, opts UninstallOptions) tea.Cmd {
 
 		result := UninstallDoneMsg{ContainerRemoved: true}
 
-		// Optionally remove the image. Failure does not abort the uninstall (R12.8).
+		// Optionally remove the image. Failure does not abort the uninstall.
 		if opts.RemoveImage && opts.ImageRef != "" {
 			if err := docker.RemoveImage(ctx, opts.ImageRef); err != nil {
 				friendly := timeoutOrFriendly(ctx, err, "remove image (during uninstall)")

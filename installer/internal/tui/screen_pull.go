@@ -51,7 +51,7 @@ const (
 // PullProgressModel implements the image pull progress screen.
 // It drives a fish/aquatic spinner + a bracket-style progress bar from pullProgressMsg,
 // falls back to textual status on limited terminals, shows the pulled reference
-// on success, suppresses failure messaging while in progress (R6.6), and offers
+// on success, suppresses failure messaging while in progress, and offers
 // retry on failure.
 type PullProgressModel struct {
 	state  *app.AppState
@@ -309,8 +309,8 @@ var fishSpinnerFrames = []string{
 	" ><>  o   ",
 }
 
-// viewPulling renders the in-progress pull view.
-// R6.6: failure messaging is suppressed while in progress.
+// viewPulling renders the in-progress pull view. Failure messaging is
+// suppressed while in progress.
 func (m PullProgressModel) viewPulling() string {
 	var b strings.Builder
 
@@ -326,7 +326,7 @@ func (m PullProgressModel) viewPulling() string {
 	frame := fishSpinnerFrames[m.spinnerFrame%len(fishSpinnerFrames)]
 
 	if isLimited {
-		// Textual fallback for limited terminals (R6.3).
+		// Textual fallback for limited terminals.
 		b.WriteString("  ")
 		b.WriteString(m.theme.Banner.Render(frame))
 		b.WriteByte('\n')
@@ -396,9 +396,8 @@ func (m PullProgressModel) viewPulling() string {
 	return b.String()
 }
 
-// viewDone renders the successful pull completion view (R6.4).
-// Shows the completed bar, the image reference, and a typewriter "Done."
-// before auto-transitioning.
+// viewDone renders the successful pull completion view: the completed bar,
+// the image reference, and a typewriter "Done." before auto-transitioning.
 func (m PullProgressModel) viewDone() string {
 	var b strings.Builder
 
@@ -439,7 +438,7 @@ func (m PullProgressModel) viewDone() string {
 	return b.String()
 }
 
-// viewFailed renders the pull failure view with retry/cancel controls (R6.5).
+// viewFailed renders the pull failure view with retry/cancel controls.
 func (m PullProgressModel) viewFailed() string {
 	var b strings.Builder
 

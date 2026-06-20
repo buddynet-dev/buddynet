@@ -6,7 +6,7 @@ import (
 	"buddynet.dev/installer/internal/domain"
 )
 
-// R3.6: When Docker check succeeds and a managed container exists
+// When Docker check succeeds and a managed container exists
 // (Status != StatusNotInstalled), route to ScreenMenu.
 func TestRoute_DockerOKManaged_RoutesToMenu(t *testing.T) {
 	tests := []struct {
@@ -68,7 +68,7 @@ func TestRoute_DockerGuidanceRecheck_AdvancesScreen(t *testing.T) {
 	}
 }
 
-// R4.1: When Docker check succeeds and no managed container exists
+// When Docker check succeeds and no managed container exists
 // (Status == StatusNotInstalled), route to ScreenGuidedInstall.
 func TestRoute_DockerOKNoContainer_RoutesToGuidedInstall(t *testing.T) {
 	state := &AppState{
@@ -83,7 +83,7 @@ func TestRoute_DockerOKNoContainer_RoutesToGuidedInstall(t *testing.T) {
 	}
 }
 
-// R3.5: Docker-availability gating - when Docker is not available,
+// Docker-availability gating - when Docker is not available,
 // transitions to Docker-requiring screens are blocked (returns current screen).
 func TestRoute_DockerUnavailable_BlocksDockerRequiringScreens(t *testing.T) {
 	unavailableStates := []struct {
@@ -129,7 +129,7 @@ func TestRoute_DockerUnavailable_BlocksDockerRequiringScreens(t *testing.T) {
 	}
 }
 
-// R3.5: Informational screens remain reachable even when Docker is unavailable.
+// Informational screens remain reachable even when Docker is unavailable.
 // Splash, docker guidance, error, success, and too-small do not require Docker.
 func TestRoute_DockerUnavailable_InformationalScreensReachable(t *testing.T) {
 	state := &AppState{

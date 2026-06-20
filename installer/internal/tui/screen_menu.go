@@ -422,7 +422,7 @@ func (m MenuModel) menuWidth() int {
 }
 
 // renderLifecycleActive renders the spinner overlay while a lifecycle action
-// is in progress. Menu navigation is disabled during this state (R8.5).
+// is in progress. Menu navigation is disabled during this state.
 func (m MenuModel) renderLifecycleActive() string {
 	var b strings.Builder
 
