@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
+import com.amazon.aws.tray_app.source.task.result.exception.MergeCanceledException;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 
@@ -58,6 +59,14 @@ public class TaskResultRecorder implements DisposableBean {
     public synchronized void start(UUID jobId) {
         resultMergeService.start(jobId);
         resultStats = new PhaseStats();
+    }
+
+    public synchronized void cancel(UUID jobId) {
+        log.info("Canceling result recorder state for job {}", shortId(jobId));
+        boolean reset = resultMergeService.cancel(jobId);
+        resultStats = new PhaseStats();
+        log.info("Result recorder state canceled for job {}; partialResultStoreReset={}",
+                shortId(jobId), reset);
     }
 
     /**
@@ -153,8 +162,15 @@ public class TaskResultRecorder implements DisposableBean {
             long mergeNanos = System.nanoTime() - t0;
             recordResultPhase("merge", mergeNanos);
             mergeMs = mergeNanos / 1_000_000;
-            job.markCompleted();
+            if (!assignmentService.markActiveJobCompleted(job.jobId())) {
+                log.warn("Merge finished for job {} but the job is no longer active; skipping completion",
+                        shortId(job.jobId()));
+                return;
+            }
             log.info("Job {} marked completed after merge", shortId(job.jobId()));
+        } catch (MergeCanceledException e) {
+            log.info("Merge stopped for canceled job {}", shortId(job.jobId()));
+            return;
         } catch (RuntimeException e) {
             assignmentService.markActiveJobFailed(job.jobId(), "merge failed", e);
             return;

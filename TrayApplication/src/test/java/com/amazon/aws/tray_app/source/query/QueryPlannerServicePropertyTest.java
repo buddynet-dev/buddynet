@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.*;
 class QueryPlannerServicePropertyTest {
     
     private final QueryPlannerService planner = new QueryPlannerService(
-            new QueryValidatorService(), new AggregationRewriter());
+            new QueryValidatorService(), new AggregationRewriter(), true);
     
     // ========== Property 7: Simple SELECT Preservation ==========
     

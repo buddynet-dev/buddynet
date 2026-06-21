@@ -9,10 +9,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SourcePollingQueueTest {
 
     @Test
-    void refresh_addsHeartbeatSourcesToQueue() {
+    void merge_addsHeartbeatSourcesToQueue() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
-        boolean changed = queue.refresh(List.of("http://source:8080"), null);
+        boolean changed = queue.merge(List.of("http://source:8080"), null);
 
         assertThat(changed).isTrue();
         assertThat(queue.hasQueuedSources()).isTrue();
@@ -20,23 +20,23 @@ class SourcePollingQueueTest {
     }
 
     @Test
-    void refresh_removesSourcesMissingFromLatestHeartbeat() {
+    void merge_retainsKnownSourcesThroughRegistryGaps() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
-        queue.refresh(List.of("http://old:8080"), null);
-        queue.refresh(List.of("http://new:8080"), null);
+        queue.merge(List.of("http://old:8080"), null);
+        queue.merge(List.of("http://new:8080"), null);
 
-        assertThat(queue.isAdvertisedSource("http://old:8080")).isFalse();
+        assertThat(queue.isAdvertisedSource("http://old:8080")).isTrue();
         assertThat(queue.isAdvertisedSource("http://new:8080")).isTrue();
-        assertThat(queue.poll()).isEqualTo("http://new:8080");
-        assertThat(queue.hasQueuedSources()).isFalse();
+        assertThat(List.of(queue.poll(), queue.poll()))
+                .containsExactlyInAnyOrder("http://old:8080", "http://new:8080");
     }
 
     @Test
-    void refresh_doesNotQueueActiveSource() {
+    void merge_doesNotQueueActiveSource() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
-        queue.refresh(List.of("http://source:8080"), "http://source:8080");
+        queue.merge(List.of("http://source:8080"), "http://source:8080");
 
         assertThat(queue.isAdvertisedSource("http://source:8080")).isTrue();
         assertThat(queue.hasQueuedSources()).isFalse();
@@ -47,7 +47,7 @@ class SourcePollingQueueTest {
         SourcePollingQueue queue = new SourcePollingQueue();
         String sourceUrl = "http://source:8080";
 
-        queue.refresh(List.of(sourceUrl), null);
+        queue.merge(List.of(sourceUrl), null);
         assertThat(queue.poll()).isEqualTo(sourceUrl);
 
         assertThat(queue.requeueIfAdvertisedSource(sourceUrl)).isTrue();
@@ -60,7 +60,7 @@ class SourcePollingQueueTest {
     void clear_removesLatestSourcesAndQueuedSources() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
-        queue.refresh(List.of("http://source:8080"), null);
+        queue.merge(List.of("http://source:8080"), null);
         queue.clear();
 
         assertThat(queue.isAdvertisedSource("http://source:8080")).isFalse();

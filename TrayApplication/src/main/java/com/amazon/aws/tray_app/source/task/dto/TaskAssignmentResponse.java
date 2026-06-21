@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.dto;
 
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
+
 import java.util.UUID;
 
 /**

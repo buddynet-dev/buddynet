@@ -2,9 +2,9 @@ package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.boundary.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkPlan;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
-import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkSet;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
@@ -27,6 +27,7 @@ import org.springframework.util.unit.DataSize;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * Creates and exposes the single active source job owned by this node.
@@ -73,18 +74,16 @@ public class JobService {
             PlanningResult plan = queryPlannerService.plan(
                     new PlanningRequest(pipeline, localFile.schema()));
 
-            Optional<PreparedCsvChunkSet> preparedChunks =
-                    preparedCsvChunkService.completed(fileId);
-            if (preparedChunks.isEmpty()) {
+            Optional<PreparedCsvChunkPlan> preparedPlan =
+                    preparedCsvChunkService.plan(fileId);
+            if (preparedPlan.isEmpty()) {
                 preparedCsvChunkService.discard(fileId);
             }
 
-            ChunkingResult chunkingResult = preparedChunks
-                    .map(set -> new ChunkingResult(
-                            set.headerBoundary(),
-                            set.chunks().stream()
-                                    .map(PreparedCsvChunk::boundary)
-                                    .toList()))
+            ChunkingResult chunkingResult = preparedPlan
+                    .map(preparation -> new ChunkingResult(
+                            preparation.headerBoundary(),
+                            preparation.chunkBoundaries()))
                     .orElseGet(() -> csvChunkerService.computeBoundaries(
                             localFile.path(), chunkSizeBytes));
 
@@ -93,20 +92,34 @@ public class JobService {
                 throw new IllegalArgumentException("CSV file has no data rows");
             }
 
-            List<Task> tasks = preparedChunks
-                    .map(set -> set.chunks().stream()
-                            .map(chunk -> new Task(
-                                    UUID.randomUUID(),
-                                    chunk.boundary(),
-                                    plan.perChunkSql(),
-                                    chunk.chunkFile()))
+            List<Task> tasks = preparedPlan
+                    .map(preparation -> IntStream.range(
+                                    0,
+                                    preparation.chunkBoundaries().size())
+                            .mapToObj(index -> {
+                                StagingChunkId stagingId = new StagingChunkId(
+                                        fileId,
+                                        preparation.generationId(),
+                                        index);
+                                return new Task(
+                                        UUID.randomUUID(),
+                                        preparation.chunkBoundaries().get(index),
+                                        plan.perChunkSql(),
+                                        null,
+                                        stagingId,
+                                        preparation.isSourceOwned(index));
+                            })
                             .toList())
-                    .orElseGet(() -> chunkingResult.chunks().stream()
-                            .map(chunk -> new Task(
+                    .orElseGet(() -> IntStream.range(
+                                    0,
+                                    chunkingResult.chunks().size())
+                            .mapToObj(index -> new Task(
                                     UUID.randomUUID(),
-                                    chunk,
+                                    chunkingResult.chunks().get(index),
                                     plan.perChunkSql(),
-                                    null))
+                                    null,
+                                    null,
+                                    false))
                             .toList());
 
             Job job = new Job(
@@ -121,8 +134,16 @@ public class JobService {
             taskAssignmentService.start(job);
             activeJob = job;
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
-            log.info("Created job {} for file {} with {} task(s) preparedChunks={}",
-                    job.jobId(), fileId, job.tasks().size(), preparedChunks.isPresent());
+            long sourceOwnedTasks = tasks.stream()
+                    .filter(Task::sourceOwned)
+                    .count();
+            log.info("Created job {} for file {} with {} task(s) preparedPlan={} sourceOwnedTasks={} remoteEligibleTasks={}",
+                    job.jobId(),
+                    fileId,
+                    job.tasks().size(),
+                    preparedPlan.isPresent(),
+                    sourceOwnedTasks,
+                    tasks.size() - sourceOwnedTasks);
             return job;
         } catch (InvalidSqlException | NonParallelizableException | SchemaValidationException e) {
             log.warn("Job creation rejected by query validation: {}", e.getMessage());
@@ -143,6 +164,26 @@ public class JobService {
 
     public Job activeJob() {
         return activeJob;
+    }
+
+    public synchronized boolean cancelJob(UUID jobId) {
+        Job job = activeJob;
+        if (job == null || !job.jobId().equals(jobId)) {
+            log.info("Cancel requested for job {} but it is not the active job", shortId(jobId));
+            return false;
+        }
+
+        if (job.status() != JobStatus.RUNNING) {
+            log.info("Cancel requested for job {} but current status is {}", shortId(jobId), job.status());
+            return false;
+        }
+
+        log.info("Cancel requested for active job {}; hasRunningJobBefore={}",
+                shortId(jobId), hasRunningJob());
+        boolean canceled = taskAssignmentService.cancel(job);
+        log.info("Cancel request for job {} completed; canceled={}, status={}, hasRunningJobAfter={}",
+                shortId(jobId), canceled, job.status(), hasRunningJob());
+        return canceled;
     }
 
     public Optional<JobProgressResponse> progress(UUID jobId) {
@@ -166,6 +207,10 @@ public class JobService {
         return job.tasks().stream()
                 .filter(task -> task.status() == status)
                 .count();
+    }
+
+    private String shortId(UUID id) {
+        return id == null ? "none" : id.toString().substring(0, 8);
     }
 
 }

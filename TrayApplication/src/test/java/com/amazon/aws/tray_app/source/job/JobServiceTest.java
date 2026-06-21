@@ -3,9 +3,9 @@ package com.amazon.aws.tray_app.source.job;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.chunking.boundary.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkPlan;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
-import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkSet;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
@@ -21,6 +21,7 @@ import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.assignment.TaskResultRecorder;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,7 +65,15 @@ class JobServiceTest {
                 new JobBenchmarkReporter(
                         mock(TaskMetricsCollector.class),
                         mock(BaselineBenchmarkService.class)));
-        taskAssignmentService = new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        workerStatusTracker.setEnabled(false);
+        taskAssignmentService = new TaskAssignmentService(
+                taskResultRecorder,
+                eventPublisher,
+                mock(StagingAssignmentService.class),
+                preparedCsvChunkService,
+                workerStatusTracker,
+                Duration.ofSeconds(10));
         jobService = new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
                 queryPlannerService, taskAssignmentService, eventPublisher, DataSize.ofBytes(10));
 
@@ -80,7 +89,7 @@ class JobServiceTest {
                         new ChunkBoundary(1, 10),
                         new ChunkBoundary(10, 20)
                 )));
-        when(preparedCsvChunkService.completed(fileId))
+        when(preparedCsvChunkService.plan(fileId))
                 .thenReturn(java.util.Optional.empty());
     }
 
@@ -97,28 +106,23 @@ class JobServiceTest {
 
     @Test
     void createJob_reusesCompletedPreparedChunks() {
-        Path preparedFile = Path.of("prepared.csv");
         ChunkBoundary header = new ChunkBoundary(0, 1);
         ChunkBoundary chunk = new ChunkBoundary(1, 20);
         UUID generationId = UUID.randomUUID();
-        when(preparedCsvChunkService.completed(fileId))
-                .thenReturn(java.util.Optional.of(new PreparedCsvChunkSet(
+        StagingChunkId chunkId = new StagingChunkId(fileId, generationId, 0);
+        when(preparedCsvChunkService.plan(fileId))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunkPlan(
                         fileId,
                         generationId,
-                        Path.of("data.csv"),
-                        20L,
-                        0L,
                         header,
-                        List.of(new PreparedCsvChunk(
-                                new StagingChunkId(fileId, generationId, 0),
-                                chunk,
-                                preparedFile,
-                                20L)))));
+                        List.of(chunk),
+                        0)));
 
         Job job = createJob();
 
         assertThat(job.tasks()).hasSize(1);
-        assertThat(job.tasks().getFirst().preparedChunkFile()).isEqualTo(preparedFile);
+        assertThat(job.tasks().getFirst().stagingChunkId()).isEqualTo(chunkId);
+        assertThat(job.tasks().getFirst().preparedChunkFile()).isNull();
         verify(csvChunkerService, org.mockito.Mockito.never())
                 .computeBoundaries(any(), anyLong());
     }
@@ -164,6 +168,28 @@ class JobServiceTest {
         assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
     }
 
+    @Test
+    void cancelJob_marksJobCanceledAndAllowsAnotherJob() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(job.jobId())).isTrue();
+
+        assertThat(job.status()).isEqualTo(JobStatus.CANCELED);
+        assertThat(jobService.hasRunningJob()).isFalse();
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
+    }
+
+    @Test
+    void cancelJob_whenJobDoesNotMatch_returnsFalse() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(UUID.randomUUID())).isFalse();
+
+        assertThat(job.status()).isEqualTo(JobStatus.RUNNING);
+        assertThat(jobService.hasRunningJob()).isTrue();
+    }
+
     private Job createJob() {
         return jobService.createJob(fileId, "SELECT * FROM data");
     }
@@ -175,5 +201,4 @@ class JobServiceTest {
                 List.of(List.of(id)));
     }
 }
-
 

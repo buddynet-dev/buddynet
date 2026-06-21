@@ -22,12 +22,14 @@ beforeEach(() => {
 const mockNodes = [
   {
     nodeId: 'node-abc12345',
+    displayName: 'Ali Laptop',
     ip: '192.168.1.42',
     port: 8080,
     lastSeen: '2026-05-12T10:23:45.123Z',
   },
   {
     nodeId: 'node-def67890',
+    displayName: 'Blue Harbor',
     ip: '192.168.1.55',
     port: 8081,
     lastSeen: '2026-05-12T10:23:44.987Z',
@@ -66,13 +68,22 @@ describe('ActiveNodesTable - Success state', () => {
     const cards = container.querySelectorAll('.node-card');
     expect(cards.length).toBe(2);
 
-    expect(screen.getByText('node-abc')).toBeTruthy();
+    expect(screen.getByText('Ali Laptop')).toBeTruthy();
+    expect(screen.getByText(/node-abc/)).toBeTruthy();
     expect(screen.getByText(/192\.168\.1\.42/)).toBeTruthy();
     expect(screen.getByText(/8080/)).toBeTruthy();
 
-    expect(screen.getByText('node-def')).toBeTruthy();
+    expect(screen.getByText('Blue Harbor')).toBeTruthy();
+    expect(screen.getByText(/node-def/)).toBeTruthy();
     expect(screen.getByText(/192\.168\.1\.55/)).toBeTruthy();
     expect(screen.getByText(/8081/)).toBeTruthy();
+  });
+
+  test('falls back to the short node id when displayName is missing', () => {
+    mockHook({ nodes: [{ nodeId: 'node-abc12345', ip: '192.168.1.42', port: 8080 }] });
+    render(<ActiveNodesTable />);
+
+    expect(screen.getByText('node-abc')).toBeTruthy();
   });
 
   test('marks the local node and labels it "you"', () => {

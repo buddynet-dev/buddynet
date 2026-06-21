@@ -12,6 +12,9 @@ export default function LocalNodeStatus() {
 
   return (
     <dl className="kv-list">
+      <dt className="kv-list__key">name</dt>
+      <dd className="kv-list__val">{status.displayName ?? '—'}</dd>
+
       <dt className="kv-list__key">node-id</dt>
       <dd className="kv-list__val">{status.nodeId ? status.nodeId.substring(0, 8) : '—'}</dd>
 

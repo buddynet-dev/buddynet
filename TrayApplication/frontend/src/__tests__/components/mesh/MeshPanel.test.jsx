@@ -1,4 +1,5 @@
 import { render, screen, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MeshPanel from '../../../components/mesh/MeshPanel.jsx';
 
@@ -6,11 +7,16 @@ vi.mock('../../../hooks/useActiveNodes');
 vi.mock('../../../hooks/useNodeStatus');
 vi.mock('../../../hooks/useWorkerStatus');
 vi.mock('../../../hooks/useJobProgress');
+vi.mock('../../../api/jobsApi.js', () => ({
+  cancelJob: vi.fn(),
+  getJobResultUrl: (jobId) => `/jobs/${jobId}/result`,
+}));
 
 import { useActiveNodes } from '../../../hooks/useActiveNodes';
 import { useNodeStatus } from '../../../hooks/useNodeStatus';
 import { useWorkerStatus } from '../../../hooks/useWorkerStatus';
 import { useJobProgress } from '../../../hooks/useJobProgress';
+import { cancelJob } from '../../../api/jobsApi.js';
 
 const SUMMARY = {
   fileName: 'big_3gb.csv',
@@ -18,15 +24,16 @@ const SUMMARY = {
   startedAt: new Date('2026-06-07T13:25:24Z').getTime(),
 };
 
-function mockHooks({ progress = null } = {}) {
-  vi.mocked(useActiveNodes).mockReturnValue({ nodes: [], loading: false, error: null });
-  vi.mocked(useNodeStatus).mockReturnValue({ status: { nodeId: 'local-1' }, loading: false, error: null, refetch: vi.fn() });
+function mockHooks({ progress = null, nodes = [], localStatus = { nodeId: 'local-1' } } = {}) {
+  vi.mocked(useActiveNodes).mockReturnValue({ nodes, loading: false, error: null });
+  vi.mocked(useNodeStatus).mockReturnValue({ status: localStatus, loading: false, error: null, refetch: vi.fn() });
   vi.mocked(useWorkerStatus).mockReturnValue({ status: { state: 'IDLE', currentSourceNode: null }, loading: false, error: null, refetch: vi.fn() });
   vi.mocked(useJobProgress).mockReturnValue({ progress, loading: false, error: null, refetch: vi.fn() });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(cancelJob).mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -79,6 +86,31 @@ describe('MeshPanel - job summary placard', () => {
   });
 });
 
+describe('MeshPanel - node labels', () => {
+  it('shows display names for nodes in the network visualization', () => {
+    mockHooks({
+      nodes: [{ nodeId: 'local-1', displayName: 'Ali Laptop', ip: '127.0.0.1', port: 8080 }],
+      localStatus: { nodeId: 'local-1', displayName: 'Ali Laptop' },
+    });
+
+    render(<MeshPanel appState="idle" jobId={null} />);
+
+    expect(screen.getByText('Ali Laptop')).toBeTruthy();
+    expect(screen.queryByText('local-1')).toBeNull();
+  });
+
+  it('uses the local status display name when the active node response has no displayName yet', () => {
+    mockHooks({
+      nodes: [{ nodeId: 'local-1', ip: '127.0.0.1', port: 8080 }],
+      localStatus: { nodeId: 'local-1', displayName: 'Ali Laptop' },
+    });
+
+    render(<MeshPanel appState="idle" jobId={null} />);
+
+    expect(screen.getByText('Ali Laptop')).toBeTruthy();
+  });
+});
+
 describe('MeshPanel - progress reporting', () => {
   it('reports the rounded completion percentage while running', () => {
     mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'RUNNING' } });
@@ -102,5 +134,41 @@ describe('MeshPanel - progress reporting', () => {
     render(<MeshPanel appState="done" jobId="job-1" onProgress={onProgress} />);
 
     expect(onProgress).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('MeshPanel - cancel job', () => {
+  it('calls the cancel endpoint and resets the parent state when cancel succeeds', async () => {
+    mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'RUNNING' } });
+    const onCanceled = vi.fn();
+    const user = userEvent.setup();
+
+    render(<MeshPanel appState="running" jobId="job-1" onCanceled={onCanceled} />);
+    await user.click(screen.getByRole('button', { name: 'cancel job' }));
+
+    expect(cancelJob).toHaveBeenCalledWith('job-1');
+    expect(onCanceled).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the cancel error and keeps the job running when cancel fails', async () => {
+    vi.mocked(cancelJob).mockRejectedValue(new Error('Cancel failed'));
+    mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'RUNNING' } });
+    const onCanceled = vi.fn();
+    const user = userEvent.setup();
+
+    render(<MeshPanel appState="running" jobId="job-1" onCanceled={onCanceled} />);
+    await user.click(screen.getByRole('button', { name: 'cancel job' }));
+
+    expect(onCanceled).not.toHaveBeenCalled();
+    expect(screen.getByText('Cancel failed')).toBeTruthy();
+  });
+
+  it('resets the parent state when polling observes a canceled job', () => {
+    mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'CANCELED' } });
+    const onCanceled = vi.fn();
+
+    render(<MeshPanel appState="running" jobId="job-1" onCanceled={onCanceled} />);
+
+    expect(onCanceled).toHaveBeenCalledTimes(1);
   });
 });

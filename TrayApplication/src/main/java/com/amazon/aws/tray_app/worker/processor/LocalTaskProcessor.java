@@ -54,7 +54,7 @@ public class LocalTaskProcessor {
      */
     public boolean drainAvailableTasks(PhaseStats stats) {
         boolean executedTask = false;
-        while (jobService.hasRunningJob()) {
+        while (!Thread.currentThread().isInterrupted() && jobService.hasRunningJob()) {
             var task = taskAssignmentService.assignNextLocalTask(workerId);
             if (task.isEmpty()) {
                 return executedTask;
@@ -67,6 +67,12 @@ public class LocalTaskProcessor {
     }
 
     private void executeAndComplete(LocalTaskAssignment task, PhaseStats stats) {
+        if (Thread.currentThread().isInterrupted()) {
+            log.info("Local task {} was assigned as shutdown started; skipping execution",
+                    shortId(task.taskId()));
+            return;
+        }
+
         workerStatusTracker.startTask(task.taskId(), "local");
         try {
             if (task.executionPlan().resultTransportFormat()
@@ -87,6 +93,12 @@ public class LocalTaskProcessor {
 
         recordExecution(task, stats, executeNanos);
 
+        if (Thread.currentThread().isInterrupted()) {
+            log.info("Local task {} finished after shutdown started; skipping result recording",
+                    shortId(task.taskId()));
+            return;
+        }
+
         long resultStart = System.nanoTime();
         boolean accepted = taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);
         recordResultEnqueue(task, stats, resultStart);
@@ -102,6 +114,14 @@ public class LocalTaskProcessor {
             long executeNanos = System.nanoTime() - executeStart;
 
             recordExecution(task, stats, executeNanos);
+
+            if (Thread.currentThread().isInterrupted()) {
+                log.info("Local task {} produced Arrow result after shutdown started; deleting artifact",
+                        shortId(task.taskId()));
+                closeRejectedArtifact(artifact);
+                artifact = null;
+                return;
+            }
 
             long resultStart = System.nanoTime();
             boolean accepted = taskAssignmentService.recordTaskArtifact(

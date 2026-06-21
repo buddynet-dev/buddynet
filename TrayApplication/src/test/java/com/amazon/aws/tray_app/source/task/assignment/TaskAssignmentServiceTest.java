@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
@@ -61,7 +62,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(
                         new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),
@@ -114,7 +114,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(localTask, remoteTask),
                 0);
@@ -158,7 +157,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask, localTask),
                 0);
@@ -197,7 +195,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask),
                 0);
@@ -234,7 +231,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask),
                 0);
@@ -269,7 +265,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(localTask),
                 0);
@@ -307,7 +302,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(firstTask, cachedTask),
                 0);
@@ -350,7 +344,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(protectedTask, availableTask),
                 0);
@@ -385,7 +378,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(protectedTask),
                 0);
@@ -417,7 +409,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(task),
                 0);
@@ -525,7 +516,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(task),
                 0);
@@ -627,7 +617,6 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT missing_column FROM partial_results",
-                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(
                         new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),
@@ -662,6 +651,29 @@ class TaskAssignmentServiceTest {
         assertThat(job.status()).isEqualTo(JobStatus.FAILED);
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void cancel_stopsAssignmentsAndRejectsLateResults() {
+        UUID workerId = UUID.randomUUID();
+        Task task = assignTask(workerId);
+
+        assertThat(taskAssignmentService.cancel(job)).isTrue();
+
+        assertThat(job.status()).isEqualTo(JobStatus.CANCELED);
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(taskAssignmentService.recordTaskResult(task.taskId(), workerId, queryResult(1))).isFalse();
+        assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
+        verify(eventPublisher).publishEvent(any(JobCanceledEvent.class));
+    }
+
+    @Test
+    void cancel_whenJobIsNotRunning_returnsFalse() {
+        job.markFailed();
+
+        assertThat(taskAssignmentService.cancel(job)).isFalse();
+
+        verify(eventPublisher, never()).publishEvent(any(JobCanceledEvent.class));
     }
 
     private List<TaskStatus> taskStatuses() {
@@ -734,5 +746,4 @@ class TaskAssignmentServiceTest {
         return new CsvSchema(List.of(new ColumnDefinition("value", "INTEGER")));
     }
 }
-
 

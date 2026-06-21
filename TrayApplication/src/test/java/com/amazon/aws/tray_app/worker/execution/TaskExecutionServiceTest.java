@@ -2,9 +2,11 @@ package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.NoOpTaskMetricsCollector;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
@@ -36,7 +38,7 @@ class TaskExecutionServiceTest {
     void setUp() {
         NoOpTaskMetricsCollector metricsCollector = new NoOpTaskMetricsCollector();
         chunkFileManager = new TaskChunkFileManager(metricsCollector, new CsvChunkStreamWriter());
-        duckDbTaskExecutor = new DuckDbTaskExecutor(metricsCollector);
+        duckDbTaskExecutor = new DuckDbTaskExecutor(metricsCollector, 8192);
         taskExecutionService = new TaskExecutionService(chunkFileManager, duckDbTaskExecutor);
     }
 
@@ -55,9 +57,10 @@ class TaskExecutionServiceTest {
         WorkerTaskAssignment task = new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT SUM(sales) AS total_sales FROM input_table",
-                schema(),
-                csv);
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"),
+                csv,
+                null,
+                true);
 
         QueryResult result = taskExecutionService.executeRemote(task, null);
 
@@ -75,9 +78,10 @@ class TaskExecutionServiceTest {
         WorkerTaskAssignment task = new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT missing_column FROM input_table",
-                schema(),
-                csv);
+                executionPlan("SELECT missing_column FROM input_table"),
+                csv,
+                null,
+                true);
 
         assertThatThrownBy(() -> taskExecutionService.executeRemote(task, null))
                 .isInstanceOf(IllegalStateException.class);
@@ -100,8 +104,7 @@ class TaskExecutionServiceTest {
                 new ChunkBoundary(0, headerEnd),
                 new ChunkBoundary(headerEnd, firstRowEnd),
                 null,
-                schema(),
-                "SELECT SUM(sales) AS total_sales FROM input_table");
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"));
 
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
@@ -123,8 +126,7 @@ class TaskExecutionServiceTest {
                 new ChunkBoundary(0, 11),
                 new ChunkBoundary(11, 16),
                 prepared,
-                schema(),
-                "SELECT SUM(sales) AS total_sales FROM input_table");
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"));
 
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
@@ -183,6 +185,13 @@ class TaskExecutionServiceTest {
                 new ColumnDefinition("name", "VARCHAR"),
                 new ColumnDefinition("sales", "BIGINT")
         ));
+    }
+
+    private static TaskExecutionPlan executionPlan(String sql) {
+        return new TaskExecutionPlan(
+                sql,
+                schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 }
 

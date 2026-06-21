@@ -3,7 +3,8 @@ import { useActiveNodes } from '../../hooks/useActiveNodes.js';
 import { useNodeStatus } from '../../hooks/useNodeStatus.js';
 import { useWorkerStatus } from '../../hooks/useWorkerStatus.js';
 import { useJobProgress } from '../../hooks/useJobProgress.js';
-import { getJobResultUrl } from '../../api/jobsApi.js';
+import { cancelJob, getJobResultUrl } from '../../api/jobsApi.js';
+import { formatError } from '../../utils/formatError.js';
 import { formatDate } from '../../utils/formatDate.js';
 import '../../css/mesh/MeshPanel.css';
 
@@ -15,6 +16,10 @@ const FISH_SPRITES = ['/fish/clownfish.png', '/fish/solarfish.png', '/fish/salmo
 
 function shortId(uuid) {
   return (uuid ?? '').substring(0, 8) || '—';
+}
+
+function nodeDisplayName(node, isLocal, localDisplayName) {
+  return node.displayName || (isLocal ? localDisplayName : null) || shortId(node.nodeId);
 }
 
 function SchoolOfFish({ active, fast }) {
@@ -82,7 +87,7 @@ function ringPosition(index, total, radiusPct) {
 
 // ── Node monitor card ─────────────────────────────────────────────────────────
 
-function NodeMonitor({ node, role, isLocal, phase, isDone }) {
+function NodeMonitor({ node, role, isLocal, localDisplayName, phase, isDone }) {
   const screenClass =
     role === 'source' ? ' monitor__screen--source' :
     role === 'working' ? ' monitor__screen--pulse' : '';
@@ -93,13 +98,14 @@ function NodeMonitor({ node, role, isLocal, phase, isDone }) {
   // fabricated per-node count/progress that would misrepresent how work is
   // actually distributed.
   const isActive = phase === 'running' && (role === 'working' || role === 'source');
+  const displayName = nodeDisplayName(node, isLocal, localDisplayName);
 
   return (
-    <div className={`monitor monitor--${role}`}>
+    <div className={`monitor monitor--${role}`} title={node.nodeId ? `node-id: ${node.nodeId}` : undefined}>
       <div className={`monitor__screen${screenClass}`}>
         <img src={ICONS[role]} alt="" className="monitor__icon" aria-hidden="true" />
       </div>
-      <span className="monitor__id">{shortId(node.nodeId)}</span>
+      <span className="monitor__id">{displayName}</span>
       {isLocal && <span className="monitor__you">you</span>}
       <span className="monitor__status">{isDone ? 'done' : ROLE_LABELS[role]}</span>
       {isActive && (
@@ -154,22 +160,39 @@ function ResultsPanel({ jobId, visible }) {
 
 // ── MeshPanel ─────────────────────────────────────────────────────────────────
 
-export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onNotFound, onProgress }) {
+export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onCanceled, onNotFound, onProgress }) {
   const { nodes } = useActiveNodes();
   const { status: localStatus } = useNodeStatus();
   const { status: workerStatus } = useWorkerStatus();
   const localNodeId = localStatus?.nodeId ?? null;
+  const localDisplayName = localStatus?.displayName ?? null;
 
   const { progress } = useJobProgress(appState !== 'idle' ? jobId : null, { onNotFound });
 
   const startRef = useRef(null);
+  const cancelNotifiedRef = useRef(false);
   const [etaStr, setEtaStr] = useState('');
+  const [canceling, setCanceling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+
+  function notifyCanceled() {
+    if (cancelNotifiedRef.current) {
+      return;
+    }
+
+    cancelNotifiedRef.current = true;
+    onCanceled?.();
+  }
 
   useEffect(() => {
     if (appState === 'running') {
       startRef.current = Date.now();
+      cancelNotifiedRef.current = false;
+    } else {
+      setCanceling(false);
+      setCancelError(null);
     }
-  }, [appState]);
+  }, [appState, jobId]);
 
   const totalTasks = progress?.totalTasks ?? 0;
   const completedTasks = progress?.completed ?? 0;
@@ -197,6 +220,31 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
       onComplete?.();
     }
   }, [appState, progress?.status, onComplete]);
+
+  useEffect(() => {
+    if (appState === 'running' && progress?.status === 'CANCELED') {
+      notifyCanceled();
+    }
+  }, [appState, progress?.status, onCanceled]);
+
+  const handleCancel = async () => {
+    if (!jobId || canceling) {
+      return;
+    }
+
+    setCanceling(true);
+    setCancelError(null);
+    try {
+      await cancelJob(jobId);
+      notifyCanceled();
+    } catch (err) {
+      setCancelError(err instanceof TypeError
+        ? 'Network error. Please check your connection.'
+        : formatError(err));
+    } finally {
+      setCanceling(false);
+    }
+  };
 
   const myJobRunning = appState === 'running';
   const myJobDone = appState === 'done';
@@ -257,6 +305,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
                     node={node}
                     role="source"
                     isLocal={node.nodeId === localNodeId}
+                    localDisplayName={localDisplayName}
                     phase={meshPhase}
                     isDone={myJobDone && node.nodeId === localNodeId}
                   />
@@ -270,6 +319,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
                   node={node}
                   role="working"
                   isLocal={node.nodeId === localNodeId}
+                  localDisplayName={localDisplayName}
                   phase={meshPhase}
                   isDone={false}
                 />
@@ -284,6 +334,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
                 node={node}
                 role="idle"
                 isLocal={node.nodeId === localNodeId}
+                localDisplayName={localDisplayName}
                 phase={meshPhase}
                 isDone={false}
               />
@@ -311,6 +362,17 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onN
         <div className="mesh-progress__ft">
           <span>{totalTasks > 0 ? `${totalTasks} chunks` : 'preparing…'}</span>
           <span>{etaStr}</span>
+        </div>
+        <div className="mesh-progress__actions">
+          <button
+            type="button"
+            className="mesh-progress__cancel"
+            onClick={handleCancel}
+            disabled={canceling || !jobId}
+          >
+            {canceling ? 'canceling…' : 'cancel job'}
+          </button>
+          {cancelError && <span className="mesh-progress__error">{cancelError}</span>}
         </div>
       </div>
 
