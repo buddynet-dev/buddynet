@@ -7,13 +7,15 @@ import (
 )
 
 var (
-	supportedOS   = map[string]bool{"darwin": true, "linux": true}
+	supportedOS   = map[string]bool{"darwin": true, "linux": true, "windows": true}
 	supportedArch = map[string]bool{"amd64": true, "arm64": true}
 )
 
 // AssetName returns the release binary name for the given platform.
-// Format: buddynet-installer-<os>-<arch>.
-// Returns an error if goos is not in {darwin, linux} or arch is not in {amd64, arm64}.
+// Format: buddynet-installer-<os>-<arch>, with a .exe suffix on windows so
+// the file is directly executable by name on that platform.
+// Returns an error if goos is not in {darwin, linux, windows} or arch is not
+// in {amd64, arm64}.
 func AssetName(goos, arch string) (string, error) {
 	if !supportedOS[goos] {
 		return "", fmt.Errorf("unsupported os: %q", goos)
@@ -21,7 +23,11 @@ func AssetName(goos, arch string) (string, error) {
 	if !supportedArch[arch] {
 		return "", fmt.Errorf("unsupported arch: %q", arch)
 	}
-	return "buddynet-installer-" + goos + "-" + arch, nil
+	name := "buddynet-installer-" + goos + "-" + arch
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name, nil
 }
 
 const assetPrefix = "buddynet-installer-"
@@ -33,6 +39,7 @@ func ParseAssetName(name string) (goos, arch string, err error) {
 	}
 
 	rest := strings.TrimPrefix(name, assetPrefix)
+	rest = strings.TrimSuffix(rest, ".exe")
 
 	parts := strings.SplitN(rest, "-", 2)
 	if len(parts) != 2 {

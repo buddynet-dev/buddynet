@@ -86,7 +86,7 @@ func GenDockerState(t *rapid.T) string {
 // and invalid ones.
 func GenPlatform(t *rapid.T) domain.PlatformInfo {
 	os := rapid.OneOf(
-		rapid.SampledFrom([]string{"darwin", "linux"}),
+		rapid.SampledFrom([]string{"darwin", "linux", "windows"}),
 		rapid.Just(""),
 		rapid.Just("freebsd"),
 		rapid.Just("plan9"),
