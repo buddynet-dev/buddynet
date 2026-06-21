@@ -18,6 +18,10 @@ function shortId(uuid) {
   return (uuid ?? '').substring(0, 8) || '—';
 }
 
+function nodeDisplayName(node, isLocal, localDisplayName) {
+  return node.displayName || (isLocal ? localDisplayName : null) || shortId(node.nodeId);
+}
+
 function SchoolOfFish({ active, fast }) {
   const [fish] = useState(() =>
     Array.from({ length: 6 }, (_, i) => ({
@@ -83,7 +87,7 @@ function ringPosition(index, total, radiusPct) {
 
 // ── Node monitor card ─────────────────────────────────────────────────────────
 
-function NodeMonitor({ node, role, isLocal, phase, isDone }) {
+function NodeMonitor({ node, role, isLocal, localDisplayName, phase, isDone }) {
   const screenClass =
     role === 'source' ? ' monitor__screen--source' :
     role === 'working' ? ' monitor__screen--pulse' : '';
@@ -94,13 +98,14 @@ function NodeMonitor({ node, role, isLocal, phase, isDone }) {
   // fabricated per-node count/progress that would misrepresent how work is
   // actually distributed.
   const isActive = phase === 'running' && (role === 'working' || role === 'source');
+  const displayName = nodeDisplayName(node, isLocal, localDisplayName);
 
   return (
-    <div className={`monitor monitor--${role}`}>
+    <div className={`monitor monitor--${role}`} title={node.nodeId ? `node-id: ${node.nodeId}` : undefined}>
       <div className={`monitor__screen${screenClass}`}>
         <img src={ICONS[role]} alt="" className="monitor__icon" aria-hidden="true" />
       </div>
-      <span className="monitor__id">{shortId(node.nodeId)}</span>
+      <span className="monitor__id">{displayName}</span>
       {isLocal && <span className="monitor__you">you</span>}
       <span className="monitor__status">{isDone ? 'done' : ROLE_LABELS[role]}</span>
       {isActive && (
@@ -160,6 +165,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
   const { status: localStatus } = useNodeStatus();
   const { status: workerStatus } = useWorkerStatus();
   const localNodeId = localStatus?.nodeId ?? null;
+  const localDisplayName = localStatus?.displayName ?? null;
 
   const { progress } = useJobProgress(appState !== 'idle' ? jobId : null, { onNotFound });
 
@@ -299,6 +305,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
                     node={node}
                     role="source"
                     isLocal={node.nodeId === localNodeId}
+                    localDisplayName={localDisplayName}
                     phase={meshPhase}
                     isDone={myJobDone && node.nodeId === localNodeId}
                   />
@@ -312,6 +319,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
                   node={node}
                   role="working"
                   isLocal={node.nodeId === localNodeId}
+                  localDisplayName={localDisplayName}
                   phase={meshPhase}
                   isDone={false}
                 />
@@ -326,6 +334,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
                 node={node}
                 role="idle"
                 isLocal={node.nodeId === localNodeId}
+                localDisplayName={localDisplayName}
                 phase={meshPhase}
                 isDone={false}
               />

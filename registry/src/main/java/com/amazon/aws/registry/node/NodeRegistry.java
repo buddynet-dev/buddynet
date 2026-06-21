@@ -31,16 +31,18 @@ public class NodeRegistry {
      * Registers a new node or updates an existing one. Returns the stored node
      * atomically so callers don't need a second lookup.
      */
-    public UpsertResult upsert(UUID nodeId, String ip, int port) {
+    public UpsertResult upsert(UUID nodeId, String displayName, String ip, int port) {
         Instant now = Instant.now();
+        String normalizedDisplayName = normalizeDisplayName(displayName);
         AtomicBoolean wasKnown = new AtomicBoolean(false);
         nodesWithJobs.remove(nodeId);
         Node node = table.compute(nodeId, (id, existing) -> {
             if (existing != null) {
                 wasKnown.set(true);
-                return new Node(id, ip, port, existing.registeredAt(), now);
+                String nextDisplayName = normalizedDisplayName != null ? normalizedDisplayName : existing.displayName();
+                return new Node(id, nextDisplayName, ip, port, existing.registeredAt(), now);
             }
-            return new Node(id, ip, port, now, now);
+            return new Node(id, normalizedDisplayName, ip, port, now, now);
         });
         return new UpsertResult(wasKnown.get(), node);
     }
@@ -49,10 +51,17 @@ public class NodeRegistry {
      * Updates the heartbeat timestamp of a node. Returns the updated node, or
      * empty if the node is not in the map.
      */
-    public Optional<Node> touch(UUID nodeId, String ip, int port, boolean hasJob) {
+    public Optional<Node> touch(UUID nodeId, String displayName, String ip, int port, boolean hasJob) {
         Instant now = Instant.now();
+        String normalizedDisplayName = normalizeDisplayName(displayName);
         Node updated = table.computeIfPresent(nodeId, (id, existing) ->
-            new Node(id, ip, port, existing.registeredAt(), now)
+            new Node(
+                    id,
+                    normalizedDisplayName != null ? normalizedDisplayName : existing.displayName(),
+                    ip,
+                    port,
+                    existing.registeredAt(),
+                    now)
         );
         if (updated != null) {
             if (hasJob) {
@@ -114,5 +123,13 @@ public class NodeRegistry {
 
     public int size() {
         return table.size();
+    }
+
+    private static String normalizeDisplayName(String displayName) {
+        if (displayName == null) {
+            return null;
+        }
+        String trimmed = displayName.strip();
+        return trimmed.isBlank() ? null : trimmed;
     }
 }

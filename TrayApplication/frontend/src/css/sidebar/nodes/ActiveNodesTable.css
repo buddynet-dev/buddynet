@@ -65,11 +65,13 @@
   font-weight: 700;
   color: var(--color-text-primary);
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .node-card__addr {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .node-card__seen {
