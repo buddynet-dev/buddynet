@@ -69,6 +69,10 @@ func TestLoad_UnparseableFile_ReturnsDefaultsAndErrParse(t *testing.T) {
 }
 
 func TestSave_WriteFailure_LeavesExistingFileUnchanged(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks, so a read-only dir can't induce a write failure")
+	}
+
 	store := newTestStore(t)
 
 	// First, save a valid config so a file exists.
