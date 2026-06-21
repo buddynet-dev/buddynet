@@ -1,11 +1,13 @@
 package com.amazon.aws.tray_app.source.task.web;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.github.luben.zstd.ZstdInputStream;
@@ -49,7 +51,7 @@ class TaskControllerTest {
         UUID jobId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                taskId, jobId, "SELECT * FROM input_table", schema());
+                taskId, jobId, executionPlan(), null);
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
@@ -85,7 +87,7 @@ class TaskControllerTest {
         UUID taskId = UUID.randomUUID();
         Path preparedFile = Path.of("prepared.csv");
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                taskId, jobId, "SELECT * FROM input_table", schema());
+                taskId, jobId, executionPlan(), null);
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
@@ -112,7 +114,7 @@ class TaskControllerTest {
         UUID jobId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                taskId, jobId, "SELECT * FROM input_table", schema());
+                taskId, jobId, executionPlan(), null);
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
@@ -147,7 +149,7 @@ class TaskControllerTest {
         UUID taskId = UUID.randomUUID();
         byte[] content = "id\n1\n".getBytes(StandardCharsets.UTF_8);
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                taskId, jobId, "SELECT * FROM input_table", schema());
+                taskId, jobId, executionPlan(), null);
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 3),
@@ -190,7 +192,7 @@ class TaskControllerTest {
         UUID jobId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         TaskAssignmentResponse response = new TaskAssignmentResponse(
-                taskId, jobId, "SELECT * FROM input_table", schema());
+                taskId, jobId, executionPlan(), null);
         AssignedTaskChunk chunk = new AssignedTaskChunk(
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 8),
@@ -281,6 +283,13 @@ class TaskControllerTest {
                   "rows": [[30]]
                 }
                 """;
+    }
+
+    private static TaskExecutionPlan executionPlan() {
+        return new TaskExecutionPlan(
+                "SELECT * FROM input_table",
+                schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 
     private static CsvSchema schema() {

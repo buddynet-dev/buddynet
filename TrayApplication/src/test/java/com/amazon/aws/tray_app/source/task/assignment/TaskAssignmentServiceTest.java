@@ -60,7 +60,7 @@ class TaskAssignmentServiceTest {
         Task task = taskById(assignment.get().taskId());
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(task.assignedWorkerId()).isEqualTo(workerId);
-        assertThat(assignment.get().schema()).isEqualTo(schema());
+        assertThat(assignment.get().executionPlan().schema()).isEqualTo(schema());
         assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.ASSIGNED, TaskStatus.PENDING);
     }
 
