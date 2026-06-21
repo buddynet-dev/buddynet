@@ -312,7 +312,7 @@ func (m DockerGuidanceModel) View() string {
 		b.WriteString("  Docker CLI not found.\n")
 		b.WriteByte('\n')
 		switch m.state.Platform.OS {
-		case "darwin":
+		case "darwin", "windows":
 			b.WriteString("  Install Docker Desktop from docker.com\n")
 		default:
 			b.WriteString("  Install Docker Engine via your package manager\n")
@@ -321,7 +321,7 @@ func (m DockerGuidanceModel) View() string {
 		b.WriteString("  Docker CLI found, but the daemon is not reachable.\n")
 		b.WriteByte('\n')
 		switch m.state.Platform.OS {
-		case "darwin":
+		case "darwin", "windows":
 			b.WriteString("  Start Docker Desktop and wait for it to initialize.\n")
 		default:
 			b.WriteString("  Start the Docker daemon: sudo systemctl start docker\n")
