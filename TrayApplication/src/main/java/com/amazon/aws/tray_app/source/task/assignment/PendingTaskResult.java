@@ -1,7 +1,7 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.task.model.Task;
-import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.TaskResult;
 
 import java.util.UUID;
 
@@ -15,5 +15,5 @@ import java.util.UUID;
  * contain the state needed to store the partial result and mark that task
  * completed.</p>
  */
-record PendingTaskResult(UUID jobId, Task task, UUID workerId, QueryResult result) {
+record PendingTaskResult(UUID jobId, Task task, UUID workerId, TaskResult result) {
 }

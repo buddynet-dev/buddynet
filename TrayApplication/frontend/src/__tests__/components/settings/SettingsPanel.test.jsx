@@ -21,6 +21,7 @@ beforeEach(() => {
       ok: true,
       json: () => Promise.resolve({
         registryUrl: 'https://registry.example',
+        displayName: 'Ali Laptop',
         nodeInterface: '',
         serverPort: 8080,
       }),
@@ -46,5 +47,6 @@ test('saves the selected network interface name instead of its current IP addres
   const saveCall = global.fetch.mock.calls.find(([, options]) => options?.method === 'PUT');
   const body = JSON.parse(saveCall[1].body);
   expect(body.nodeInterface).toBe('en0');
+  expect(body.displayName).toBe('Ali Laptop');
   expect(body).not.toHaveProperty('nodeIp');
 });

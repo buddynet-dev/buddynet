@@ -28,20 +28,23 @@ public class SettingsController {
     private final NetworkInterfaceService networkInterfaceService;
     private final String currentRegistryUrl;
     private final String currentNodeInterface;
+    private final String currentDisplayName;
     private final int currentServerPort;
 
     @Autowired
     public SettingsController(
             RegistryProperties registryProperties,
             @Value("${node.interface:}") String nodeInterface,
+            @Value("${node.display-name:}") String nodeDisplayName,
             @Value("${node.port:8080}") int nodePort,
             NetworkInterfaceService networkInterfaceService) {
-        this(registryProperties, nodeInterface, nodePort, networkInterfaceService, DEFAULT_CONFIG_FILE);
+        this(registryProperties, nodeInterface, nodeDisplayName, nodePort, networkInterfaceService, DEFAULT_CONFIG_FILE);
     }
 
     SettingsController(
             RegistryProperties registryProperties,
             String nodeInterface,
+            String nodeDisplayName,
             int nodePort,
             NetworkInterfaceService networkInterfaceService,
             Path configFile) {
@@ -49,6 +52,7 @@ public class SettingsController {
         this.networkInterfaceService = networkInterfaceService;
         this.currentRegistryUrl = registryProperties.url();
         this.currentNodeInterface = nodeInterface;
+        this.currentDisplayName = nodeDisplayName;
         this.currentServerPort = nodePort;
     }
 
@@ -60,6 +64,7 @@ public class SettingsController {
         return Map.of(
                 "registryUrl", currentRegistryUrl,
                 "nodeInterface", currentNodeInterface,
+                "displayName", currentDisplayName,
                 "serverPort", currentServerPort
         );
     }
@@ -78,6 +83,11 @@ public class SettingsController {
      */
     @PutMapping
     public ResponseEntity<String> saveSettings(@RequestBody SettingsRequest request) {
+        String displayName = normalizedDisplayName(request.displayName());
+        if (displayName != null && displayName.length() > 64) {
+            return ResponseEntity.badRequest().body("Display name must be 64 characters or fewer");
+        }
+
         try {
             Files.createDirectories(configFile.getParent());
 
@@ -105,6 +115,13 @@ public class SettingsController {
                     props.put("node.interface", request.nodeInterface());
                 }
             }
+            if (request.displayName() != null) {
+                if (displayName == null) {
+                    props.remove("node.display-name");
+                } else {
+                    props.put("node.display-name", displayName);
+                }
+            }
             if (request.serverPort() > 0) {
                 props.put("node.port", String.valueOf(request.serverPort()));
             }
@@ -124,5 +141,18 @@ public class SettingsController {
         }
     }
 
-    public record SettingsRequest(String registryUrl, String nodeInterface, int serverPort) {}
+    /**
+     * Takes the display name that the user provided and trims it.
+     * @param displayName the display name that the user provided through the web interface
+     * @return the trimmed display name or null if the trimmed name is blank
+     */
+    private static String normalizedDisplayName(String displayName) {
+        if (displayName == null) {
+            return null;
+        }
+        String trimmed = displayName.strip();
+        return trimmed.isBlank() ? null : trimmed;
+    }
+
+    public record SettingsRequest(String registryUrl, String nodeInterface, String displayName, int serverPort) {}
 }

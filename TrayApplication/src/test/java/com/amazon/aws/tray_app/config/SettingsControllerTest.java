@@ -41,6 +41,7 @@ class SettingsControllerTest {
                                 {
                                   "registryUrl": "https://registry.example",
                                   "nodeInterface": "en0",
+                                  "displayName": "Ali's Laptop",
                                   "serverPort": 9090
                                 }
                                 """))
@@ -49,8 +50,56 @@ class SettingsControllerTest {
         String saved = Files.readString(configFile);
         assertThat(saved).contains("registry.url=https://registry.example");
         assertThat(saved).contains("node.interface=en0");
+        assertThat(saved).contains("node.display-name=Ali's Laptop");
         assertThat(saved).contains("node.port=9090");
         assertThat(saved).contains("custom.setting=kept");
+    }
+
+    @Test
+    void saveSettings_blankDisplayNameRemovesConfiguredDisplayName() throws Exception {
+        Path configFile = tempDir.resolve("application.properties");
+        Files.writeString(configFile, String.join("\n",
+                "registry.url=https://old.example",
+                "node.display-name=Old Name"
+        ) + "\n");
+
+        MockMvc mockMvc = MockMvcBuilders
+                .standaloneSetup(controller(configFile))
+                .build();
+
+        mockMvc.perform(put("/settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "registryUrl": "https://registry.example",
+                                  "displayName": "   ",
+                                  "serverPort": 9090
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        String saved = Files.readString(configFile);
+        assertThat(saved).doesNotContain("node.display-name");
+    }
+
+    @Test
+    void saveSettings_rejectsLongDisplayName() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders
+                .standaloneSetup(controller(tempDir.resolve("application.properties")))
+                .build();
+
+        String longName = "a".repeat(65);
+
+        mockMvc.perform(put("/settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "registryUrl": "https://registry.example",
+                                  "displayName": "%s",
+                                  "serverPort": 9090
+                                }
+                                """.formatted(longName)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -61,6 +110,7 @@ class SettingsControllerTest {
         ));
         SettingsController controller = new SettingsController(
                 new RegistryProperties("https://registry.example", 1000),
+                "",
                 "",
                 8080,
                 networkInterfaceService,
@@ -78,6 +128,7 @@ class SettingsControllerTest {
     private SettingsController controller(Path configFile) {
         return new SettingsController(
                 new RegistryProperties("https://registry.example", 1000),
+                "",
                 "",
                 8080,
                 mock(NetworkInterfaceService.class),

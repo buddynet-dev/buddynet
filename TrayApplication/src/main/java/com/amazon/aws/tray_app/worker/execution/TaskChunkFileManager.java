@@ -138,6 +138,9 @@ public class TaskChunkFileManager implements DisposableBean {
     }
 
     public void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
+        if (!task.temporaryChunkFile()) {
+            return;
+        }
         cleanupAsync(() -> {
             long started = System.nanoTime();
             deleteTempFile(task.chunkFile());
@@ -230,7 +233,7 @@ public class TaskChunkFileManager implements DisposableBean {
         }
     }
 
-    private String shortId(java.util.UUID id) {
+    private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
     }
 

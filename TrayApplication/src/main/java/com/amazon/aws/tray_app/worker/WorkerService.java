@@ -2,6 +2,7 @@ package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.registration.client.LocalNodeEndpoint;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.job.JobService;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -48,6 +50,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
     private final WorkerStatusTracker workerStatusTracker;
     private final TaskMetricsCollector metricsCollector;
     private final UUID workerId;
+    private final LocalNodeEndpoint localNodeEndpoint;
 
     private Thread workerThread;
 
@@ -56,12 +59,14 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
                          JobService jobService,
                          WorkerStatusTracker workerStatusTracker,
                          NodeIdentityService nodeIdentityService,
+                         LocalNodeEndpoint localNodeEndpoint,
                          TaskMetricsCollector metricsCollector) {
         this.localTaskProcessor = localTaskProcessor;
         this.remoteTaskProcessor = remoteTaskProcessor;
         this.jobService = jobService;
         this.workerStatusTracker = workerStatusTracker;
         this.workerId = nodeIdentityService.getNodeId();
+        this.localNodeEndpoint = localNodeEndpoint;
         this.metricsCollector = metricsCollector;
     }
 
@@ -115,25 +120,50 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             return;
         }
 
-        List<String> sourceUrls = response == null || response.jobNodeUrls() == null
+        if (response == null) {
+            retainKnownHeartbeatSources();
+            return;
+        }
+
+        List<String> advertisedSourceUrls = response.jobNodeUrls() == null
                 ? List.of()
                 : List.copyOf(response.jobNodeUrls());
+        String localSourceUrl = normalizeSourceUrl(localNodeEndpoint.baseUrl());
+        List<String> sourceUrls = advertisedSourceUrls.stream()
+                .map(this::normalizeSourceUrl)
+                .filter(sourceUrl -> !sourceUrl.equals(localSourceUrl))
+                .distinct()
+                .toList();
 
-        if (sourcePollingQueue.refresh(sourceUrls, workerStatusTracker.currentSourceNode())) {
-            log.info("Active job source URLs updated: {}", sourceUrls);
+        if (sourceUrls.size() != advertisedSourceUrls.size()) {
+            log.debug("Ignoring local source URL in heartbeat: {}", localSourceUrl);
+        }
+        if (sourceUrls.isEmpty()) {
+            retainKnownHeartbeatSources();
+            return;
         }
 
-        if (!sourceUrls.isEmpty()) {
-            workSignal.release();
+        if (sourcePollingQueue.merge(
+                sourceUrls,
+                workerStatusTracker.currentSourceNode())) {
+            log.info("Active job source URLs discovered: {}",
+                    sourcePollingQueue.advertisedSourceUrls());
         }
+        workSignal.release();
     }
 
     /**
-     * Clears source URLs learned from registry heartbeats when this node no
-     * longer trusts its registry state.
+     * Keeps polling the last trusted source set through registry gaps.
      */
-    public void clearPendingHeartbeatSources() {
-        sourcePollingQueue.clear();
+    public void retainKnownHeartbeatSources() {
+        if (sourcePollingQueue.requeueKnownSources(
+                workerStatusTracker.currentSourceNode())) {
+            log.debug("Retaining known source URLs through heartbeat gap: {}",
+                    sourcePollingQueue.advertisedSourceUrls());
+        }
+        if (sourcePollingQueue.hasQueuedSources()) {
+            workSignal.release();
+        }
     }
 
     public WorkerStatus status() {
@@ -189,7 +219,17 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             }
 
             if (sourcePollingQueue.hasQueuedSources()) {
-                remoteTaskProcessor.drainAvailableTasks(sourcePollingQueue, stats);
+                long retryDelayMillis =
+                        remoteTaskProcessor.drainAvailableTasks(sourcePollingQueue, stats);
+                if (retryDelayMillis > 0) {
+                    try {
+                        workSignal.tryAcquire(retryDelayMillis, TimeUnit.MILLISECONDS);
+                        workSignal.drainPermits();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
                 continue;
             }
 
@@ -220,5 +260,9 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
 
     private String shortId(UUID id) {
         return id.toString().substring(0, 8);
+    }
+
+    private String normalizeSourceUrl(String sourceUrl) {
+        return sourceUrl.stripTrailing().replaceAll("/+$", "");
     }
 }

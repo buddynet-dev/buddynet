@@ -24,9 +24,9 @@ const SUMMARY = {
   startedAt: new Date('2026-06-07T13:25:24Z').getTime(),
 };
 
-function mockHooks({ progress = null } = {}) {
-  vi.mocked(useActiveNodes).mockReturnValue({ nodes: [], loading: false, error: null });
-  vi.mocked(useNodeStatus).mockReturnValue({ status: { nodeId: 'local-1' }, loading: false, error: null, refetch: vi.fn() });
+function mockHooks({ progress = null, nodes = [], localStatus = { nodeId: 'local-1' } } = {}) {
+  vi.mocked(useActiveNodes).mockReturnValue({ nodes, loading: false, error: null });
+  vi.mocked(useNodeStatus).mockReturnValue({ status: localStatus, loading: false, error: null, refetch: vi.fn() });
   vi.mocked(useWorkerStatus).mockReturnValue({ status: { state: 'IDLE', currentSourceNode: null }, loading: false, error: null, refetch: vi.fn() });
   vi.mocked(useJobProgress).mockReturnValue({ progress, loading: false, error: null, refetch: vi.fn() });
 }
@@ -83,6 +83,31 @@ describe('MeshPanel - job summary placard', () => {
 
     expect(screen.getByText('big_3gb.csv')).toBeTruthy();
     expect(screen.queryByText(SUMMARY.steps)).toBeNull();
+  });
+});
+
+describe('MeshPanel - node labels', () => {
+  it('shows display names for nodes in the network visualization', () => {
+    mockHooks({
+      nodes: [{ nodeId: 'local-1', displayName: 'Ali Laptop', ip: '127.0.0.1', port: 8080 }],
+      localStatus: { nodeId: 'local-1', displayName: 'Ali Laptop' },
+    });
+
+    render(<MeshPanel appState="idle" jobId={null} />);
+
+    expect(screen.getByText('Ali Laptop')).toBeTruthy();
+    expect(screen.queryByText('local-1')).toBeNull();
+  });
+
+  it('uses the local status display name when the active node response has no displayName yet', () => {
+    mockHooks({
+      nodes: [{ nodeId: 'local-1', ip: '127.0.0.1', port: 8080 }],
+      localStatus: { nodeId: 'local-1', displayName: 'Ali Laptop' },
+    });
+
+    render(<MeshPanel appState="idle" jobId={null} />);
+
+    expect(screen.getByText('Ali Laptop')).toBeTruthy();
   });
 });
 

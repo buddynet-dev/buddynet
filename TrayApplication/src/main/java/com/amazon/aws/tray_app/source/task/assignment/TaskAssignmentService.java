@@ -4,14 +4,18 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.reservation.AssignedTask;
 import com.amazon.aws.tray_app.source.task.reservation.InMemoryTaskQueue;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import com.amazon.aws.tray_app.worker.result.TaskResult;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -143,6 +147,17 @@ public class TaskAssignmentService {
     }
 
     public synchronized boolean recordTaskResult(UUID taskId, UUID workerId, QueryResult result) {
+        return acceptTaskResult(taskId, workerId, result);
+    }
+
+    public synchronized boolean recordTaskArtifact(
+            UUID taskId,
+            UUID workerId,
+            QueryResultArtifact artifact) {
+        return acceptTaskResult(taskId, workerId, artifact);
+    }
+
+    private boolean acceptTaskResult(UUID taskId, UUID workerId, TaskResult result) {
         Optional<Job> activeJob = taskQueue.activeJob();
         if (activeJob.isEmpty()) {
             return false;
@@ -206,8 +221,7 @@ public class TaskAssignmentService {
                 job.headerBoundary(),
                 task.chunkBoundary(),
                 task.preparedChunkFile(),
-                job.schema(),
-                task.perChunkSql()
+                executionPlan(job, task)
         );
     }
 
@@ -215,9 +229,16 @@ public class TaskAssignmentService {
         return new TaskAssignmentResponse(
                 task.taskId(),
                 job.jobId(),
-                task.perChunkSql(),
-                job.schema()
+                executionPlan(job, task),
+                null
         );
+    }
+
+    private TaskExecutionPlan executionPlan(Job job, Task task) {
+        return new TaskExecutionPlan(
+                task.perChunkSql(),
+                job.schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 
     private AssignedTaskChunk toAssignedTaskChunk(Job job, Task task) {

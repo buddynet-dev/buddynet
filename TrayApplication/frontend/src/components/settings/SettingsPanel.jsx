@@ -9,6 +9,7 @@ const CONFIG_PATH = '~/.config/tray-app/application.properties';
  */
 export default function SettingsPanel({ open, onClose }) {
   const [registryUrl, setRegistryUrl] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [nodeInterface, setNodeInterface] = useState('');
   const [serverPort, setServerPort] = useState('8080');
   const [interfaces, setInterfaces] = useState([]);
@@ -43,6 +44,7 @@ export default function SettingsPanel({ open, onClose }) {
     ]).then(([settings, ifaces]) => {
       if (settings) {
         setRegistryUrl(settings.registryUrl ?? '');
+        setDisplayName(settings.displayName ?? '');
         setNodeInterface(settings.nodeInterface ?? '');
         setServerPort(String(settings.serverPort ?? '8080'));
       }
@@ -64,6 +66,7 @@ export default function SettingsPanel({ open, onClose }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           registryUrl: registryUrl.trim(),
+          displayName: displayName.trim(),
           nodeInterface: nodeInterface.trim(),
           serverPort: parseInt(serverPort, 10) || 8080,
         }),
@@ -79,7 +82,7 @@ export default function SettingsPanel({ open, onClose }) {
     } finally {
       setSaving(false);
     }
-  }, [nodeInterface, registryUrl, serverPort]);
+  }, [displayName, nodeInterface, registryUrl, serverPort]);
 
   return (
     <>
@@ -112,6 +115,19 @@ export default function SettingsPanel({ open, onClose }) {
                   placeholder="https://registry.example.com"
                   spellCheck="false"
                 />
+              </label>
+
+              {/* Display name */}
+              <label className="settings-field">
+                <span className="settings-field__label">display name</span>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  placeholder="Alice's laptop"
+                  maxLength="64"
+                />
+                <span className="settings-field__hint">shown to other nodes on this network</span>
               </label>
 
               {/* Network interface */}

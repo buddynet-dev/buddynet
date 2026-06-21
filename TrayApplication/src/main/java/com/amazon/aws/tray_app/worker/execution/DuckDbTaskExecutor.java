@@ -1,21 +1,34 @@
 package com.amazon.aws.tray_app.worker.execution;
 
+import com.amazon.aws.tray_app.arrow.ArrowMemory;
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.schema.DuckDbCsvSchemaFormatter;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import jakarta.annotation.PostConstruct;
+import org.apache.arrow.memory.RootAllocator;
+import org.apache.arrow.vector.ipc.ArrowReader;
+import org.apache.arrow.vector.ipc.ArrowStreamWriter;
+import org.duckdb.DuckDBDriver;
+import org.duckdb.DuckDBResultSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Properties;
 import java.util.UUID;
 
 /**
@@ -30,21 +43,42 @@ import java.util.UUID;
 public class DuckDbTaskExecutor implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(DuckDbTaskExecutor.class);
-
     private final TaskMetricsCollector metricsCollector;
+    private final int arrowBatchRows;
     private final Object connectionLock = new Object();
+    private RootAllocator arrowAllocator;
     private Connection connection;
 
-    public DuckDbTaskExecutor(TaskMetricsCollector metricsCollector) {
+    public DuckDbTaskExecutor(
+            TaskMetricsCollector metricsCollector,
+            @Value("${worker.results.arrow-batch-rows:8192}") int arrowBatchRows) {
         this.metricsCollector = metricsCollector;
+        if (arrowBatchRows <= 0) {
+            throw new IllegalArgumentException("arrowBatchRows must be positive");
+        }
+        this.arrowBatchRows = arrowBatchRows;
     }
 
-    QueryResult execute(UUID taskId,
-                        Path chunkFile,
-                        CsvSchema schema,
-                        String sql,
-                        boolean local,
-                        PhaseStats stats) {
+    @PostConstruct
+    void initialize() {
+        long start = System.nanoTime();
+        synchronized (connectionLock) {
+            try (Statement statement = connection().createStatement()) {
+                statement.execute("SELECT 1");
+            } catch (SQLException e) {
+                throw new IllegalStateException("Failed to initialize DuckDB", e);
+            }
+        }
+        log.info("DuckDB connection initialized in {}ms",
+                (System.nanoTime() - start) / 1_000_000);
+    }
+
+    QueryResult executeJson(UUID taskId,
+                            Path chunkFile,
+                            CsvSchema schema,
+                            String sql,
+                            boolean local,
+                            PhaseStats stats) {
         long initStart = System.nanoTime();
         synchronized (connectionLock) {
             try {
@@ -53,11 +87,7 @@ public class DuckDbTaskExecutor implements DisposableBean {
                     recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, local);
 
                     long viewStart = System.nanoTime();
-                    statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
-                            + escapeSqlPath(chunkFile)
-                            + "', HEADER=true, AUTO_DETECT=false, columns="
-                            + DuckDbCsvSchemaFormatter.columnsMap(schema)
-                            + ")");
+                    prepareInputTable(statement, chunkFile, schema);
                     recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
 
                     long queryStart = System.nanoTime();
@@ -74,11 +104,101 @@ public class DuckDbTaskExecutor implements DisposableBean {
         }
     }
 
+    QueryResultArtifact executeArrow(UUID taskId,
+                                     Path chunkFile,
+                                     CsvSchema schema,
+                                     String sql,
+                                     boolean local,
+                                     PhaseStats stats) {
+        long initStart = System.nanoTime();
+        synchronized (connectionLock) {
+            Path artifactPath = null;
+            try {
+                Connection duckDb = connection();
+                try (Statement statement = duckDb.createStatement()) {
+                    recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, local);
+
+                    long viewStart = System.nanoTime();
+                    prepareInputTable(statement, chunkFile, schema);
+                    recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
+
+                    long queryStart = System.nanoTime();
+                    try (DuckDBResultSet resultSet =
+                                 (DuckDBResultSet) statement.executeQuery(sql)) {
+                        recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
+
+                        artifactPath = Files.createTempFile(
+                                "tray-result-" + taskId.toString().substring(0, 8) + "-",
+                                ".arrow");
+                        long exportStart = System.nanoTime();
+                        writeArrowStream(resultSet, artifactPath);
+                        recordPhase(taskId, stats, "arrow-export", System.nanoTime() - exportStart, local);
+                        return new QueryResultArtifact(
+                                artifactPath,
+                                Files.size(artifactPath));
+                    }
+                }
+            } catch (SQLException | IOException | RuntimeException e) {
+                deleteIncompleteArtifact(artifactPath);
+                log.warn("Task Arrow execution failed for chunk {}: {}", chunkFile, e.getMessage());
+                throw new IllegalStateException("Task execution failed: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private void prepareInputTable(Statement statement,
+                                   Path chunkFile,
+                                   CsvSchema schema) throws SQLException {
+        statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
+                + escapeSqlPath(chunkFile)
+                + "', HEADER=true, AUTO_DETECT=false, columns="
+                + DuckDbCsvSchemaFormatter.columnsMap(schema)
+                + ")");
+    }
+
+    private void writeArrowStream(DuckDBResultSet resultSet,
+                                  Path artifactPath) throws SQLException, IOException {
+        try (ArrowReader reader =
+                     (ArrowReader) resultSet.arrowExportStream(arrowAllocator(), arrowBatchRows);
+             OutputStream output = Files.newOutputStream(artifactPath);
+             ArrowStreamWriter writer = new ArrowStreamWriter(
+                     reader.getVectorSchemaRoot(),
+                     null,
+                     output)) {
+            writer.start();
+            while (reader.loadNextBatch()) {
+                writer.writeBatch();
+            }
+            writer.end();
+        }
+    }
+
+    private void deleteIncompleteArtifact(Path artifactPath) {
+        if (artifactPath == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(artifactPath);
+        } catch (IOException cleanupError) {
+            log.warn("Failed to delete incomplete Arrow result {}: {}",
+                    artifactPath, cleanupError.getMessage());
+        }
+    }
+
     private Connection connection() throws SQLException {
         if (connection == null || connection.isClosed()) {
-            connection = DriverManager.getConnection("jdbc:duckdb:");
+            Properties properties = new Properties();
+            properties.setProperty(DuckDBDriver.JDBC_STREAM_RESULTS, "true");
+            connection = DriverManager.getConnection("jdbc:duckdb:", properties);
         }
         return connection;
+    }
+
+    private RootAllocator arrowAllocator() {
+        if (arrowAllocator == null) {
+            arrowAllocator = ArrowMemory.rootAllocator();
+        }
+        return arrowAllocator;
     }
 
     private void recordPhase(UUID taskId,
@@ -101,16 +221,18 @@ public class DuckDbTaskExecutor implements DisposableBean {
     @Override
     public void destroy() {
         synchronized (connectionLock) {
-            if (connection == null) {
-                return;
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (SQLException e) {
+                    log.warn("Failed to close DuckDB connection: {}", e.getMessage());
+                } finally {
+                    connection = null;
+                }
             }
-
-            try {
-                connection.close();
-            } catch (SQLException e) {
-                log.warn("Failed to close DuckDB connection: {}", e.getMessage());
-            } finally {
-                connection = null;
+            if (arrowAllocator != null) {
+                arrowAllocator.close();
+                arrowAllocator = null;
             }
         }
     }

@@ -1,7 +1,9 @@
 package com.amazon.aws.tray_app.worker.recovery;
 
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
 import com.amazon.aws.tray_app.worker.assignment.TaskReleaseOutcome;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
@@ -96,8 +98,12 @@ class RemoteTaskReleaseRecoveryTest {
         return new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT * FROM input_table",
-                new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT"))),
-                Path.of("data.csv"));
+                new TaskExecutionPlan(
+                        "SELECT * FROM input_table",
+                        new CsvSchema(List.of(new ColumnDefinition("id", "BIGINT"))),
+                        ResultTransportFormat.QUERY_RESULT_JSON),
+                Path.of("data.csv"),
+                null,
+                true);
     }
 }

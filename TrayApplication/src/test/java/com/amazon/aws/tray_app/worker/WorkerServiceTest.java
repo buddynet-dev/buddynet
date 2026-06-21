@@ -1,16 +1,20 @@
 package com.amazon.aws.tray_app.worker;
 
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.registration.client.LocalNodeEndpoint;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
 import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
+import com.amazon.aws.tray_app.worker.assignment.RemoteWorkResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.processor.LocalTaskProcessor;
@@ -62,6 +66,7 @@ class WorkerServiceTest {
     private TaskAssignmentService taskAssignmentService;
     private JobService jobService;
     private NodeIdentityService nodeIdentityService;
+    private LocalNodeEndpoint localNodeEndpoint;
     private RemoteTaskProcessor remoteTaskProcessor;
     private RemoteTaskReleaseRecovery taskReleaseRecovery;
     private WorkerService workerService;
@@ -73,7 +78,9 @@ class WorkerServiceTest {
         taskAssignmentService = mock(TaskAssignmentService.class);
         jobService = mock(JobService.class);
         nodeIdentityService = mock(NodeIdentityService.class);
+        localNodeEndpoint = mock(LocalNodeEndpoint.class);
         when(nodeIdentityService.getNodeId()).thenReturn(workerId);
+        when(localNodeEndpoint.baseUrl()).thenReturn("http://local:8080");
         WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
         TaskMetricsCollector metricsCollector = mock(TaskMetricsCollector.class);
         taskReleaseRecovery = mock(RemoteTaskReleaseRecovery.class);
@@ -90,13 +97,15 @@ class WorkerServiceTest {
                 jobService,
                 workerStatusTracker,
                 metricsCollector,
-                taskReleaseRecovery);
+                taskReleaseRecovery,
+                4);
         workerService = new WorkerService(
                 localTaskProcessor,
                 remoteTaskProcessor,
                 jobService,
                 workerStatusTracker,
                 nodeIdentityService,
+                localNodeEndpoint,
                 metricsCollector);
         clearInvocations(claimTaskService);
     }
@@ -159,15 +168,18 @@ class WorkerServiceTest {
         WorkerTaskAssignment secondTask = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl))
-                .thenReturn(Optional.of(firstTask), Optional.of(secondTask), Optional.empty());
+        when(claimTaskService.pollWork(eq(sourceUrl), any()))
+                .thenReturn(
+                        new RemoteWorkResult.Execution(firstTask),
+                        new RemoteWorkResult.Execution(secondTask),
+                        new RemoteWorkResult.NoWork());
         when(taskExecutionService.executeRemote(eq(firstTask), any())).thenReturn(result);
         when(taskExecutionService.executeRemote(eq(secondTask), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, firstTask, result)).thenReturn(true);
         when(claimTaskService.reportTaskCompleted(sourceUrl, secondTask, result)).thenReturn(true);
 
         workerService.drainAvailableWork();
-        verify(claimTaskService, times(3)).claimAndDownloadChunk(sourceUrl);
+        verify(claimTaskService, times(3)).pollWork(eq(sourceUrl), any());
         verify(taskExecutionService).executeRemote(eq(firstTask), any());
         verify(taskExecutionService).executeRemote(eq(secondTask), any());
         await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
@@ -184,12 +196,12 @@ class WorkerServiceTest {
         CountDownLatch prefetchStarted = new CountDownLatch(1);
         AtomicInteger claimCount = new AtomicInteger();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+        when(claimTaskService.pollWork(eq(sourceUrl), any())).thenAnswer(invocation -> {
             if (claimCount.incrementAndGet() == 1) {
-                return Optional.of(task);
+                return new RemoteWorkResult.Execution(task);
             }
             prefetchStarted.countDown();
-            return Optional.empty();
+            return new RemoteWorkResult.NoWork();
         });
         when(taskExecutionService.executeRemote(eq(task), any())).thenAnswer(invocation -> {
             assertThat(prefetchStarted.await(2, TimeUnit.SECONDS)).isTrue();
@@ -199,7 +211,7 @@ class WorkerServiceTest {
 
         workerService.drainAvailableWork();
 
-        verify(claimTaskService, times(2)).claimAndDownloadChunk(sourceUrl);
+        verify(claimTaskService, times(2)).pollWork(eq(sourceUrl), any());
         verify(taskExecutionService).executeRemote(eq(task), any());
     }
 
@@ -209,9 +221,9 @@ class WorkerServiceTest {
         AtomicBoolean localJobRunning = new AtomicBoolean();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(jobService.hasRunningJob()).thenAnswer(invocation -> localJobRunning.get());
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+        when(claimTaskService.pollWork(eq(sourceUrl), any())).thenAnswer(invocation -> {
             localJobRunning.set(true);
-            return Optional.of(task);
+            return new RemoteWorkResult.Execution(task);
         });
         workerService.drainAvailableWork();
 
@@ -231,12 +243,12 @@ class WorkerServiceTest {
         AtomicInteger claimCount = new AtomicInteger();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
         when(jobService.hasRunningJob()).thenAnswer(invocation -> localJobRunning.get());
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenAnswer(invocation -> {
+        when(claimTaskService.pollWork(eq(sourceUrl), any())).thenAnswer(invocation -> {
             if (claimCount.incrementAndGet() == 1) {
-                return Optional.of(currentTask);
+                return new RemoteWorkResult.Execution(currentTask);
             }
             prefetchStarted.countDown();
-            return Optional.of(prefetchedTask);
+            return new RemoteWorkResult.Execution(prefetchedTask);
         });
         when(taskExecutionService.executeRemote(eq(currentTask), any())).thenAnswer(invocation -> {
             assertThat(prefetchStarted.await(2, TimeUnit.SECONDS)).isTrue();
@@ -261,12 +273,12 @@ class WorkerServiceTest {
         QueryResult result = queryResult();
         CountDownLatch releaseReports = new CountDownLatch(1);
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl))
+        when(claimTaskService.pollWork(eq(sourceUrl), any()))
                 .thenReturn(
-                        Optional.of(firstTask),
-                        Optional.of(secondTask),
-                        Optional.of(thirdTask),
-                        Optional.empty());
+                        new RemoteWorkResult.Execution(firstTask),
+                        new RemoteWorkResult.Execution(secondTask),
+                        new RemoteWorkResult.Execution(thirdTask),
+                        new RemoteWorkResult.NoWork());
         when(taskExecutionService.executeRemote(any(), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(eq(sourceUrl), any(), eq(result)))
                 .thenAnswer(invocation -> {
@@ -280,7 +292,7 @@ class WorkerServiceTest {
 
             drain.get(2, TimeUnit.SECONDS);
 
-            verify(claimTaskService, times(4)).claimAndDownloadChunk(sourceUrl);
+            verify(claimTaskService, times(4)).pollWork(eq(sourceUrl), any());
             verify(taskExecutionService).executeRemote(eq(firstTask), any());
             verify(taskExecutionService).executeRemote(eq(secondTask), any());
             verify(taskExecutionService).executeRemote(eq(thirdTask), any());
@@ -299,7 +311,9 @@ class WorkerServiceTest {
         WorkerTaskAssignment task = workerTaskAssignment();
         QueryResult result = queryResult();
         workerService.handleHeartbeat(heartbeatResponse(List.of(sourceUrl)));
-        when(claimTaskService.claimAndDownloadChunk(sourceUrl)).thenReturn(Optional.of(task), Optional.empty());
+        when(claimTaskService.pollWork(eq(sourceUrl), any())).thenReturn(
+                new RemoteWorkResult.Execution(task),
+                new RemoteWorkResult.NoWork());
         when(taskExecutionService.executeRemote(eq(task), any())).thenReturn(result);
         when(claimTaskService.reportTaskCompleted(sourceUrl, task, result)).thenReturn(false);
 
@@ -323,7 +337,7 @@ class WorkerServiceTest {
         workerService.drainAvailableWork();
 
         verify(taskAssignmentService, atLeastOnce()).assignNextLocalTask(workerId);
-        verify(claimTaskService, never()).claimAndDownloadChunk(sourceUrl);
+        verify(claimTaskService, never()).pollWork(eq(sourceUrl), any());
     }
 
     @Test
@@ -387,17 +401,24 @@ class WorkerServiceTest {
                 new ChunkBoundary(0, 1),
                 new ChunkBoundary(1, 10),
                 null,
-                schema(),
-                "SELECT * FROM input_table");
+                executionPlan());
     }
 
     private static WorkerTaskAssignment workerTaskAssignment() {
         return new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                executionPlan(),
+                Path.of("chunk.csv"),
+                null,
+                true);
+    }
+
+    private static TaskExecutionPlan executionPlan() {
+        return new TaskExecutionPlan(
                 "SELECT * FROM input_table",
                 schema(),
-                Path.of("chunk.csv"));
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 
     private static HeartbeatResponse heartbeatResponse(List<String> sourceUrls) {
