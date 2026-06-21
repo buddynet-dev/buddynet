@@ -124,6 +124,7 @@ class RegistryClientIntegrationTest {
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/register"))
                         .withRequestBody(matchingJsonPath("$.nodeId"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.ip"))
                         .withRequestBody(matchingJsonPath("$.port"))
                         .withRequestBody(WireMock.not(matchingJsonPath("$.hasJob"))));
@@ -145,6 +146,7 @@ class RegistryClientIntegrationTest {
 
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.hasJob", equalTo("true"))));
     }
 
