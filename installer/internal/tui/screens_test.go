@@ -209,6 +209,7 @@ func TestUninstall_FullFlow_CleanWipe(t *testing.T) {
 	state.Status = domain.StatusRunning
 	fake := driver.NewFakeDockerClient()
 	m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
+	m.deleteBinary = func() error { return nil } // avoid operating on the real test binary
 
 	// Move selection to "Uninstall" and confirm.
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
@@ -217,17 +218,35 @@ func TestUninstall_FullFlow_CleanWipe(t *testing.T) {
 		t.Fatalf("expected executing, got %d", m.phase)
 	}
 
-	// Simulate completion: clean wipe removes container, image, and config.
+	// Simulate completion: clean wipe removes container, image, config, and binary.
 	m, _ = m.Update(app.UninstallDoneMsg{ContainerRemoved: true, ImageRemoved: true})
 
 	if m.phase != uninstallPhaseSummary {
 		t.Fatalf("expected summary, got %d", m.phase)
 	}
 	view := m.View()
-	for _, want := range []string{"Container", "Docker image", "Configuration file"} {
+	for _, want := range []string{"Container", "Docker image", "Configuration file", "buddynet binary"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("summary missing %q, got:\n%s", want, view)
 		}
+	}
+}
+
+func TestUninstall_BinaryDeleteFailure_ShowsErrorInSummary(t *testing.T) {
+	state := testAppState()
+	state.Config = domain.DefaultConfig()
+	state.Status = domain.StatusRunning
+	fake := driver.NewFakeDockerClient()
+	m := NewUninstallModel(state, testTheme(), fake, &fakeConfigStore{path: "/tmp/cfg"}, 80, 24)
+	m.deleteBinary = func() error { return errors.New("permission denied") }
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(app.UninstallDoneMsg{ContainerRemoved: true})
+
+	view := m.View()
+	if !strings.Contains(view, "Installed buddynet binary (failed: permission denied)") {
+		t.Errorf("expected binary delete failure in summary, got:\n%s", view)
 	}
 }
 

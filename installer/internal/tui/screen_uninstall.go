@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,8 +27,8 @@ const (
 // UninstallModel implements the uninstall flow screen.
 // Steps: confirm → execute → summary. Cancel at confirm returns to the
 // management menu unchanged. Confirming performs a clean wipe: the
-// container, its Docker image, and the saved configuration file are all
-// removed.
+// container, its Docker image, the saved configuration file, and the
+// installed buddynet binary itself are all removed.
 type UninstallModel struct {
 	state  *app.AppState
 	theme  Theme
@@ -50,6 +51,11 @@ type UninstallModel struct {
 	summary    uninstallSummary
 	errSummary string
 	errDetail  string
+
+	// deleteBinary removes the installed buddynet binary from disk. Defaults
+	// to deleteInstalledBinary; overridable in tests so they don't operate on
+	// the actual test binary.
+	deleteBinary func() error
 }
 
 // uninstallSummary holds the results of the uninstall operation.
@@ -59,6 +65,8 @@ type uninstallSummary struct {
 	imageRemoveErr   string
 	configDeleted    bool
 	configDeleteErr  string
+	binaryDeleted    bool
+	binaryDeleteErr  string
 }
 
 // NewUninstallModel creates an uninstall screen model.
@@ -70,16 +78,17 @@ func NewUninstallModel(state *app.AppState, theme Theme, docker driver.DockerCli
 	}
 
 	return UninstallModel{
-		state:      state,
-		theme:      theme,
-		docker:     docker,
-		config:     config,
-		width:      width,
-		height:     height,
-		phase:      uninstallPhaseConfirm,
-		transition: -1,
-		selected:   1, // default to "Cancel"
-		spin:       s,
+		state:        state,
+		theme:        theme,
+		docker:       docker,
+		config:       config,
+		width:        width,
+		height:       height,
+		phase:        uninstallPhaseConfirm,
+		transition:   -1,
+		selected:     1, // default to "Cancel"
+		spin:         s,
+		deleteBinary: deleteInstalledBinary,
 	}
 }
 
@@ -175,6 +184,12 @@ func (m UninstallModel) updateExecuting(msg tea.Msg) (UninstallModel, tea.Cmd) {
 			m.summary.configDeleted = true
 		}
 
+		if err := m.deleteBinary(); err != nil {
+			m.summary.binaryDeleteErr = err.Error()
+		} else {
+			m.summary.binaryDeleted = true
+		}
+
 		// Update app state to reflect removal.
 		m.state.Status = domain.StatusNotInstalled
 
@@ -234,8 +249,8 @@ func (m UninstallModel) viewConfirm() string {
 	b.WriteByte('\n')
 
 	b.WriteString("  This will stop and remove the buddynet-registry container,\n")
-	b.WriteString("  its Docker image, and your saved configuration.\n")
-	b.WriteString("  This action cannot be undone.\n")
+	b.WriteString("  its Docker image, your saved configuration, and the buddynet\n")
+	b.WriteString("  binary itself. This action cannot be undone.\n")
 	b.WriteByte('\n')
 
 	// Wave separator.
@@ -319,6 +334,16 @@ func (m UninstallModel) viewSummary() string {
 		b.WriteByte('\n')
 	}
 
+	if m.summary.binaryDeleted {
+		b.WriteString("    ")
+		b.WriteString(m.theme.Item.Render("[x] Installed buddynet binary"))
+		b.WriteByte('\n')
+	} else if m.summary.binaryDeleteErr != "" {
+		b.WriteString("    ")
+		b.WriteString(m.theme.Error.Render("[!] Installed buddynet binary (failed: " + m.summary.binaryDeleteErr + ")"))
+		b.WriteByte('\n')
+	}
+
 	b.WriteByte('\n')
 	b.WriteString("  ")
 	b.WriteString(m.theme.KeyHint.Render(WaveSeparator(sepWidth)))
@@ -383,6 +408,37 @@ func (m UninstallModel) deleteConfigFile() error {
 		return err
 	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// deleteInstalledBinary removes the running buddynet binary from disk, so
+// uninstalling leaves nothing left on PATH. This is safe on Unix: a process
+// can unlink its own open executable file and keeps running normally — the
+// installer finishes rendering this screen and exits before anyone could
+// notice the file is gone.
+func deleteInstalledBinary() error {
+	path, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return removeBinaryAt(path)
+}
+
+// removeBinaryAt resolves symlinks and removes the file at path. A path that
+// no longer exists is not an error: the desired end state (the binary is
+// gone) is already met. Split out from deleteInstalledBinary so the removal
+// logic is testable without operating on the actual test binary.
+func removeBinaryAt(path string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if err := os.Remove(resolved); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
