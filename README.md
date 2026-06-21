@@ -1,191 +1,200 @@
-# Distributed Data Processing Platform
+# BuddyNet
 
-This project is a distributed data processing system for processing large tabular datasets, such as CSV files, across multiple machines in the same local network.
+BuddyNet is a distributed data-processing platform for crunching large tabular
+datasets, such as CSV files, across multiple machines on the same LAN. One
+machine runs a lightweight registry that lets the others discover each other;
+everyone else runs the Tray Application, which contributes compute and lets you
+submit jobs through a local web UI.
 
-The repository currently contains two main applications:
+## Components
 
-- `registry`
-- `TrayApplication`
+- **`registry`** - a small Spring Boot service that machines on the LAN
+  register with and discover each other through. Distributed as a Docker image
+  (`sfirat/registry`). This is the one piece of infrastructure someone on the
+  network needs to run.
+- **`TrayApplication`** and **`TrayApplication/frontend`** - the app every
+  contributing machine runs: a system-tray app with an embedded React UI for
+  building and submitting jobs, plus worker logic that executes chunks of a job
+  locally or claims them from peers.
 
 ## Documentation
 
 - Registry overview and docs: [`registry/README.md`](registry/README.md)
+- Registry API contract: [`registry/docs/API_CONTRACT.md`](registry/docs/API_CONTRACT.md)
+- Registry configuration: [`registry/docs/CONFIGURATION.md`](registry/docs/CONFIGURATION.md)
 - TrayApplication overview and backend docs: [`TrayApplication/README.md`](TrayApplication/README.md)
-- Frontend setup and frontend docs: [`TrayApplication/frontend/README.md`](TrayApplication/frontend/README.md)
+- Frontend setup and docs: [`TrayApplication/frontend/README.md`](TrayApplication/frontend/README.md)
+- Frontend API contract: [`TrayApplication/frontend/docs/API_CONTRACT.md`](TrayApplication/frontend/docs/API_CONTRACT.md)
+- Frontend structure: [`TrayApplication/frontend/docs/STRUCTURE.md`](TrayApplication/frontend/docs/STRUCTURE.md)
 
-## Prerequisites
+## What You Need
 
-Before running the tests locally, make sure you have the following installed:
+| To run... | You need |
+|---|---|
+| The registry, via the install script (recommended) | Docker |
+| The registry, without Docker | Java 21 + Git |
+| The Tray Application | Java 21 + Git |
+| The frontend dev server | Node/npm |
 
-- Java 21
-- Maven
-- Git
+Both `registry/` and `TrayApplication/` ship a Maven wrapper
+(`mvnw` / `mvnw.cmd`), so you do not need Maven installed globally. The wrapper
+downloads Maven on first use.
 
-You can check your Java and Maven versions with:
+## Quick Start
+
+The registry only needs to run on one machine on the LAN.
+
+Linux/macOS:
 
 ```bash
-java -version
-mvn -version
+curl -fsSL https://buddynet.selimhan.dev/install.sh | sh
 ```
 
-## Running Tests Locally
+Windows PowerShell:
 
-### Registry Tests
-
-To run the tests for the `registry` application from the repository root:
-
-```bash
-mvn -f registry/pom.xml test
+```powershell
+irm https://buddynet.selimhan.dev/install.ps1 | iex
 ```
 
-### TrayApplication Tests
+Either command downloads the right binary for your platform, verifies its
+checksum, installs it as `buddynet` on your `PATH`, and launches it. The first
+run walks you through a guided install: it checks for Docker, pulls the
+`sfirat/registry` image, and starts the container.
 
-To run the tests for the `TrayApplication` from the repository root:
+Run `buddynet` again any time afterward to manage it: start/stop/restart, view
+live logs, update to a new image, or uninstall. Note down the address it
+reports; that is the `registry.url` every Tray Application instance needs.
+
+## Running The Registry Without Docker
+
+Linux/macOS:
 
 ```bash
-mvn -f TrayApplication/pom.xml test
+cd registry && ./mvnw spring-boot:run
 ```
 
-### Frontend Tests
+Windows PowerShell:
 
-To run the frontend tests from the repository root:
+```powershell
+cd registry; .\mvnw.cmd spring-boot:run
+```
+
+Defaults come from `registry/src/main/resources/application.properties`
+(`server.port=1881`, `registry.staleness-threshold-ms=5000`). You can override
+them without editing the file:
 
 ```bash
+cd registry && ./mvnw package -DskipTests
+java -jar target/registry-0.0.1-SNAPSHOT.jar --server.port=1881 --registry.staleness-threshold-ms=5000
+```
+
+PowerShell:
+
+```powershell
+cd registry; .\mvnw.cmd package -DskipTests
+java -jar target\registry-0.0.1-SNAPSHOT.jar --server.port=1881 --registry.staleness-threshold-ms=5000
+```
+
+## Running The Tray Application
+
+Every machine that should contribute compute or submit jobs runs this app.
+
+Build it:
+
+```bash
+cd TrayApplication && ./mvnw package
+```
+
+PowerShell:
+
+```powershell
+cd TrayApplication; .\mvnw.cmd package
+```
+
+Configure it by creating `~/.config/tray-app/application.properties`:
+
+```properties
+registry.url=https://your-registry-address
+# Optional:
+# registry.heartbeat-interval-ms=1000
+# node.interface=wlan0
+# node.port=8080
+```
+
+The file is required. The app refuses to start without `registry.url` and will
+tell you where to put it if it is missing. After startup, the frontend settings
+drawer can update the registry URL, advertised network interface, and backend
+port; restart the app after saving.
+
+Run the packaged app:
+
+```bash
+cd TrayApplication && java -jar target/tray_app-0.0.1-SNAPSHOT.jar
+```
+
+PowerShell:
+
+```powershell
+cd TrayApplication; java -jar target\tray_app-0.0.1-SNAPSHOT.jar
+```
+
+During development:
+
+```bash
+cd TrayApplication && ./mvnw spring-boot:run
+```
+
+PowerShell:
+
+```powershell
+cd TrayApplication; .\mvnw.cmd spring-boot:run
+```
+
+The BuddyNet tray icon opens the job-submission UI in your browser. The backend
+starts at `node.port` and increments if that port is busy.
+
+## Running The Frontend Dev Server
+
+The packaged TrayApplication builds and serves the frontend automatically. Use
+the standalone frontend dev server when working on the React UI.
+
+Linux/macOS:
+
+```bash
+cd TrayApplication/frontend && npm install && npm run dev
+```
+
+Windows PowerShell:
+
+```powershell
+cd TrayApplication\frontend; npm install; npm run dev
+```
+
+## Repository Layout
+
+```text
+registry/                   Spring Boot discovery service
+TrayApplication/             Spring Boot tray app, workers, jobs, REST API
+TrayApplication/frontend/    React UI embedded in the TrayApplication jar
+```
+
+## Development
+
+Each module has its own wrapper and focused docs for API contracts,
+configuration, verification, benchmarking, and architecture.
+
+Quick test reference:
+
+```bash
+cd registry && ./mvnw test
+cd TrayApplication && ./mvnw test
 cd TrayApplication/frontend && npm test
 ```
 
-Or from the `TrayApplication/frontend/` directory:
+PowerShell:
 
-```bash
-npm test
+```powershell
+cd registry; .\mvnw.cmd test
+cd ..\TrayApplication; .\mvnw.cmd test
+cd frontend; npm test
 ```
-
-## Full Verification
-
-Before opening or merging a merge request, it is recommended to run:
-
-```bash
-mvn -f registry/pom.xml verify
-mvn -f TrayApplication/pom.xml verify
-```
-
-The `test` command runs the test suite, while `verify` runs a more complete Maven lifecycle check.
-
-## Test Reports
-
-Maven generates test reports under each application's `target` directory:
-
-```text
-registry/target/surefire-reports/
-TrayApplication/target/surefire-reports/
-```
-
-## Benchmarking & Performance Instrumentation
-
-The `TrayApplication` has built-in timing instrumentation for measuring where time
-goes during distributed query execution. It is **off by default** and produces zero
-extra output during normal operation. Use it to find bottlenecks and validate
-optimizations.
-
-### What you can measure
-
-When enabled, the app emits `[benchmark]` log lines:
-
-- **Per-job summary** — file, chunk count, chunk size, local/remote task split, total
-  wall time, and merge time.
-- **Per-drain summary** — per-phase timing (`execute`, and `claim+download`/`report`
-  for remote tasks) with avg/max/total across the tasks in that drain.
-- **Baseline comparison** (optional) — runs the same query against the whole file with a
-  single in-process DuckDB connection (no chunking, no HTTP) and reports how much
-  overhead distribution adds. This is the apples-to-apples "what could this machine do
-  on its own" number.
-- **Per-task DuckDB sub-phases** (optional, DEBUG) — `duckdb-init` (connection open),
-  `duckdb-view` (CSV view creation), `duckdb-query` (query + result materialization).
-
-### Enabling it
-
-Pass the flags when starting the app (no code or properties changes needed):
-
-```bash
-# from TrayApplication/
-mvn spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
-```
-
-Or, if running a packaged jar:
-
-```bash
-java -jar target/tray_app-0.0.1-SNAPSHOT.jar --benchmark.enabled=true --benchmark.baseline=true
-```
-
-- `benchmark.enabled=true` — per-job and per-drain timing summaries.
-- `benchmark.baseline=true` — also run the single-process DuckDB baseline for comparison.
-
-To see the per-task DuckDB sub-phase breakdown, also raise the log level for the
-collector:
-
-```bash
---logging.level.com.amazon.aws.tray_app.instrumentation.LoggingTaskMetricsCollector=DEBUG
-```
-
-You can instead set these in `src/main/resources/application.properties` if you prefer
-not to pass arguments each run, but leave them `false` on commit so normal runs stay
-quiet.
-
-### Running a benchmark
-
-1. Start the app with benchmarking enabled (see above).
-2. Open the GUI (served at `http://localhost:8081/`), select a CSV file, build a
-   pipeline, and submit the job. The chunk size can be tuned in the job request; larger
-   chunks mean fewer tasks and less per-task overhead.
-3. Watch the application console for the `[benchmark]` lines.
-
-Example output for an aggregation query over a 2.5 GB CSV with 256 MB chunks:
-
-```text
-[benchmark] job complete — file=big_3gb.csv (2.5GB) | chunks=11 | chunkSize=256MB | local=11/11 | remote=0/11 | query="SELECT age, AVG(salary) ..." | wall=6941ms | merge=3ms
-[benchmark] baseline (local DuckDB, no chunking): 1554ms
-[benchmark] distributed: 6941ms | overhead: 5387ms (+346%)
-[benchmark] drain: tasks=11 (local=11 remote=0) | execute: avg=613ms max=993ms total=6743ms
-```
-
-With the DEBUG level raised, each task additionally logs:
-
-```text
-[<taskId>] duckdb-init=5ms (local)
-[<taskId>] duckdb-view=73ms (local)
-[<taskId>] duckdb-query=236ms (local)
-[<taskId>] execute=584ms (local)
-```
-
-### Suggested queries
-
-These exercise different parts of the system. The pipeline GUI generates the SQL for
-you; the SQL is shown here for reference:
-
-- **Aggregation (small result):** `SELECT age, AVG(salary) AS avg_salary FROM data GROUP BY age ORDER BY age ASC`
-  — dominated by per-chunk compute; the canonical benchmark.
-- **Filter + sort (large result):** `SELECT age, salary FROM data WHERE salary > 50000 ORDER BY salary DESC`
-  — stresses result serialization and the merge step rather than compute.
-- **Multi-column GROUP BY:** `SELECT age, salary, COUNT(*) AS cnt, SUM(salary) AS total FROM data GROUP BY age, salary ORDER BY total DESC`
-  — more partial-result rows; stresses the merge harder.
-
-### Interpreting the numbers
-
-- If **`execute` dominates** the drain, you are compute-bound — chunk size and DuckDB
-  are the levers.
-- If **`claim+download` or `report` dominate** (remote tasks), you are network-bound —
-  overlapping transfer with compute is the lever.
-- The **baseline comparison** tells you the cost of distribution on this machine. On a
-  single machine the baseline will usually win; the distributed system is designed to
-  pay off across multiple machines.
-
-### DuckDB cold-start micro-benchmark
-
-A standalone measurement of the per-task DuckDB connection cost (fresh connection per
-query vs. reusing one) is available as a disabled-by-default test:
-
-```bash
-mvn -f TrayApplication/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuckDbBenchmark=true
-```
-
-It prints total/avg/min/max for both strategies and the time saved by reuse.

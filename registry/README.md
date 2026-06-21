@@ -20,23 +20,8 @@ heartbeat/registration flow.
 
 - API contract: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 - Configuration: [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)
-- Troubleshooting: [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)
 
-The repository root README contains shared test and verification commands.
-
-## Running Locally
-
-From this directory:
-
-```bash
-./mvnw spring-boot:run
-```
-
-On Windows:
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
+The repository root README contains shared run commands.
 
 By default the registry listens on:
 
@@ -46,6 +31,28 @@ http://localhost:1881
 
 TrayApplication nodes should use this URL as their `registry.url` when running
 against a local registry.
+
+## Verification
+
+From this directory:
+
+```bash
+./mvnw test
+./mvnw verify
+```
+
+On Windows:
+
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd verify
+```
+
+Maven writes test reports under:
+
+```text
+target/surefire-reports/
+```
 
 ## Docker
 

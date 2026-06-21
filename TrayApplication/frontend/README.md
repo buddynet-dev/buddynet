@@ -18,19 +18,19 @@ Copy the example environment file and fill in your values:
 cp .env.example .env
 ```
 
-## Install dependencies:
-
-```bash
-npm install
-```
-
-## Start the development server:
-
-```bash
-npm run dev
-```
+The repository root README contains the frontend install and run commands.
 
 ## Documentation
 
 - Frontend structure: `docs/STRUCTURE.md`
 - Frontend API contract: `docs/API_CONTRACT.md`
+
+## Verification
+
+From this directory:
+
+```bash
+npm test
+npm run lint
+npm run build
+```
