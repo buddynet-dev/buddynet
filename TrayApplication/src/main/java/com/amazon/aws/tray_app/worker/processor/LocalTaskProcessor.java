@@ -4,10 +4,12 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
 import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,29 +69,93 @@ public class LocalTaskProcessor {
     private void executeAndComplete(LocalTaskAssignment task, PhaseStats stats) {
         workerStatusTracker.startTask(task.taskId(), "local");
         try {
-            long executeStart = System.nanoTime();
-            QueryResult result = taskExecutionService.executeLocal(task, stats);
-            long executeNanos = System.nanoTime() - executeStart;
-
-            metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, true);
-            stats.recordPhase("execute", executeNanos);
-            stats.recordTask(true);
-
-            long resultStart = System.nanoTime();
-            boolean accepted = taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);
-            long resultNanos = System.nanoTime() - resultStart;
-            metricsCollector.recordTaskPhase(task.taskId(), "result-enqueue", resultNanos, true);
-            stats.recordPhase("result-enqueue", resultNanos);
-
-            if (accepted) {
-                workerStatusTracker.markTaskCompleted(task.taskId());
-                log.info("Local task {} finished and result was recorded", shortId(task.taskId()));
+            if (task.executionPlan().resultTransportFormat()
+                    == ResultTransportFormat.ARROW_IPC_STREAM) {
+                executeAndCompleteArrow(task, stats);
             } else {
-                log.warn("Local task {} finished but the source assignment was no longer valid",
-                        shortId(task.taskId()));
+                executeAndCompleteJson(task, stats);
             }
         } finally {
             workerStatusTracker.finishTask();
+        }
+    }
+
+    private void executeAndCompleteJson(LocalTaskAssignment task, PhaseStats stats) {
+        long executeStart = System.nanoTime();
+        QueryResult result = taskExecutionService.executeLocal(task, stats);
+        long executeNanos = System.nanoTime() - executeStart;
+
+        recordExecution(task, stats, executeNanos);
+
+        long resultStart = System.nanoTime();
+        boolean accepted = taskAssignmentService.recordTaskResult(task.taskId(), workerId, result);
+        recordResultEnqueue(task, stats, resultStart);
+
+        logCompletionOutcome(task, accepted, ResultTransportFormat.QUERY_RESULT_JSON);
+    }
+
+    private void executeAndCompleteArrow(LocalTaskAssignment task, PhaseStats stats) {
+        QueryResultArtifact artifact = null;
+        try {
+            long executeStart = System.nanoTime();
+            artifact = taskExecutionService.executeLocalArrow(task, stats);
+            long executeNanos = System.nanoTime() - executeStart;
+
+            recordExecution(task, stats, executeNanos);
+
+            long resultStart = System.nanoTime();
+            boolean accepted = taskAssignmentService.recordTaskArtifact(
+                    task.taskId(),
+                    workerId,
+                    artifact);
+            recordResultEnqueue(task, stats, resultStart);
+
+            if (accepted) {
+                artifact = null;
+            } else {
+                closeRejectedArtifact(artifact);
+            }
+            logCompletionOutcome(task, accepted, ResultTransportFormat.ARROW_IPC_STREAM);
+        } catch (RuntimeException e) {
+            closeRejectedArtifact(artifact);
+            throw e;
+        }
+    }
+
+    private void recordExecution(LocalTaskAssignment task, PhaseStats stats, long executeNanos) {
+        metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, true);
+        stats.recordPhase("execute", executeNanos);
+        stats.recordTask(true);
+    }
+
+    private void recordResultEnqueue(LocalTaskAssignment task, PhaseStats stats, long resultStart) {
+        long resultNanos = System.nanoTime() - resultStart;
+        metricsCollector.recordTaskPhase(task.taskId(), "result-enqueue", resultNanos, true);
+        stats.recordPhase("result-enqueue", resultNanos);
+    }
+
+    private void logCompletionOutcome(LocalTaskAssignment task,
+                                      boolean accepted,
+                                      ResultTransportFormat format) {
+        if (accepted) {
+            workerStatusTracker.markTaskCompleted(task.taskId());
+            log.info("Local task {} finished with {} and result was recorded",
+                    shortId(task.taskId()), format);
+        } else {
+            log.warn("Local task {} finished with {} but the source assignment was no longer valid",
+                    shortId(task.taskId()), format);
+        }
+    }
+
+    private void closeRejectedArtifact(QueryResultArtifact artifact) {
+        if (artifact == null) {
+            return;
+        }
+        try {
+            artifact.close();
+        } catch (java.io.IOException e) {
+            log.warn("Failed to delete rejected local Arrow artifact {}: {}",
+                    artifact.path(), e.getMessage());
         }
     }
 

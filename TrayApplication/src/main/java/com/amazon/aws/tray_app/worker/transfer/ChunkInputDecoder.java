@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.worker.assignment;
+package com.amazon.aws.tray_app.worker.transfer;
 
 import com.github.luben.zstd.ZstdInputStream;
 import net.jpountz.lz4.LZ4FrameInputStream;
@@ -13,11 +13,12 @@ import java.util.Locale;
 import java.util.zip.GZIPInputStream;
 
 @Component
-class ClaimedChunkInputDecoder {
+public class ChunkInputDecoder {
 
     private static final int DOWNLOAD_BUFFER_BYTES = 1024 * 1024;
 
-    InputStream decode(ClientHttpResponse response, InputStream encodedInput) throws IOException {
+    public InputStream decode(ClientHttpResponse response,
+                              InputStream encodedInput) throws IOException {
         PushbackInputStream input = new PushbackInputStream(encodedInput, 4);
         byte[] signature = input.readNBytes(4);
         if (signature.length > 0) {

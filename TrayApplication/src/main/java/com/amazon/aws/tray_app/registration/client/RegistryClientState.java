@@ -128,7 +128,4 @@ public class RegistryClientState {
         return !previousSourceUrls.equals(sourceUrls);
     }
 
-    public void clearHeartbeatSourceUrls() {
-        lastHeartbeatSourceUrls.set(List.of());
-    }
 }

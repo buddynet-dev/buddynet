@@ -3,19 +3,22 @@ package com.amazon.aws.tray_app.worker.processor;
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.job.JobService;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.worker.assignment.ClaimTaskService;
+import com.amazon.aws.tray_app.worker.assignment.RemoteWorkResult;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.discovery.SourcePollingQueue;
 import com.amazon.aws.tray_app.worker.execution.TaskExecutionService;
 import com.amazon.aws.tray_app.worker.recovery.RemoteTaskReleaseRecovery;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -43,13 +46,7 @@ public class RemoteTaskProcessor implements DisposableBean {
     private final WorkerStatusTracker workerStatusTracker;
     private final TaskMetricsCollector metricsCollector;
     private final RemoteTaskReleaseRecovery taskReleaseRecovery;
-    private final ExecutorService resultReporter = new ThreadPoolExecutor(
-            1,
-            1,
-            0,
-            TimeUnit.MILLISECONDS,
-            new LinkedBlockingQueue<>(),
-            Thread.ofPlatform().name("remote-result-reporter").daemon().factory());
+    private final ExecutorService resultReporter;
     private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("worker-prefetch").daemon().factory());
 
@@ -58,58 +55,92 @@ public class RemoteTaskProcessor implements DisposableBean {
                                JobService jobService,
                                WorkerStatusTracker workerStatusTracker,
                                TaskMetricsCollector metricsCollector,
-                               RemoteTaskReleaseRecovery taskReleaseRecovery) {
+                               RemoteTaskReleaseRecovery taskReleaseRecovery,
+                               @Value("${worker.results.reporter-threads:4}")
+                               int resultReporterThreads) {
         this.claimTaskService = claimTaskService;
         this.taskExecutionService = taskExecutionService;
         this.jobService = jobService;
         this.workerStatusTracker = workerStatusTracker;
         this.metricsCollector = metricsCollector;
         this.taskReleaseRecovery = taskReleaseRecovery;
+        this.resultReporter = resultReporter(resultReporterThreads);
+        log.info("Remote result reporter threads: {}", resultReporterThreads);
+    }
+
+    private ExecutorService resultReporter(int threads) {
+        if (threads < 1) {
+            throw new IllegalArgumentException(
+                    "worker.results.reporter-threads must be at least 1");
+        }
+        return new ThreadPoolExecutor(
+                threads,
+                threads,
+                0,
+                TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(),
+                Thread.ofPlatform()
+                        .name("remote-result-reporter-", 0)
+                        .daemon()
+                        .factory());
     }
 
     /**
      * Drains advertised remote work until a local job appears or no source has
      * another immediately available task.
      */
-    public void drainAvailableTasks(SourcePollingQueue sourcePollingQueue, PhaseStats stats) {
-        CompletableFuture<Optional<WorkerTaskAssignment>> prefetch = null;
+    public long drainAvailableTasks(SourcePollingQueue sourcePollingQueue, PhaseStats stats) {
+        CompletableFuture<RemoteWorkResult> prefetch = null;
         String sourceUrl = null;
         try {
             while (!jobService.hasRunningJob()) {
-                WorkerTaskAssignment task;
+                RemoteWorkResult work;
 
                 if (prefetch != null) {
-                    Optional<WorkerTaskAssignment> prefetchedTask = prefetch.join();
+                    work = prefetch.join();
                     prefetch = null;
-                    if (prefetchedTask.isEmpty()) {
-                        continue;
-                    }
-                    task = prefetchedTask.get();
                 } else {
                     sourceUrl = sourcePollingQueue.poll();
                     if (sourceUrl == null) {
-                        return;
+                        return sourcePollingQueue.millisUntilNextReady();
                     }
                     if (!sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
                         continue;
                     }
-
-                    Optional<WorkerTaskAssignment> claimed =
-                            claimTaskService.claimAndDownloadChunk(sourceUrl);
-                    if (claimed.isEmpty()) {
-                        continue;
-                    }
-                    task = claimed.get();
+                    String polledSourceUrl = sourceUrl;
+                    work = claimTaskService.pollWork(
+                            polledSourceUrl,
+                            () -> shouldStopRemoteWork(
+                                    polledSourceUrl,
+                                    sourcePollingQueue));
                 }
 
-                if (shouldYieldRemoteTask(sourceUrl, sourcePollingQueue)) {
+                if (work instanceof RemoteWorkResult.Staged) {
+                    sourcePollingQueue.requeueIfAdvertisedSource(sourceUrl);
+                    continue;
+                }
+                if (work instanceof RemoteWorkResult.RetryAfter retry) {
+                    sourcePollingQueue.requeueAfter(sourceUrl, retry.delayMillis());
+                    continue;
+                }
+                if (work instanceof RemoteWorkResult.NoWork) {
+                    continue;
+                }
+                if (work instanceof RemoteWorkResult.SourceUnavailable) {
+                    retireSource(sourcePollingQueue, sourceUrl);
+                    continue;
+                }
+
+                WorkerTaskAssignment task =
+                        ((RemoteWorkResult.Execution) work).task();
+                if (shouldStopRemoteWork(sourceUrl, sourcePollingQueue)) {
                     releaseRemoteTask(sourceUrl, task);
-                    return;
+                    return sourcePollingQueue.millisUntilNextReady();
                 }
 
                 if (!jobService.hasRunningJob()
                         && sourcePollingQueue.isAdvertisedSource(sourceUrl)) {
-                    prefetch = startPrefetch(sourceUrl);
+                    prefetch = startPrefetch(sourceUrl, sourcePollingQueue);
                 }
 
                 executeAndReport(sourceUrl, task, stats);
@@ -121,11 +152,18 @@ public class RemoteTaskProcessor implements DisposableBean {
         } finally {
             finishClaimedPrefetch(prefetch, sourceUrl, sourcePollingQueue, stats);
         }
+        return sourcePollingQueue.millisUntilNextReady();
     }
 
-    private CompletableFuture<Optional<WorkerTaskAssignment>> startPrefetch(String sourceUrl) {
+    private CompletableFuture<RemoteWorkResult> startPrefetch(
+            String sourceUrl,
+            SourcePollingQueue sourcePollingQueue) {
         return CompletableFuture.supplyAsync(
-                () -> claimTaskService.claimAndDownloadChunk(sourceUrl),
+                () -> claimTaskService.pollWork(
+                        sourceUrl,
+                        () -> shouldStopRemoteWork(
+                                sourceUrl,
+                                sourcePollingQueue)),
                 prefetchExecutor);
     }
 
@@ -133,7 +171,7 @@ public class RemoteTaskProcessor implements DisposableBean {
      * A completed prefetch already owns a source assignment. Finish it rather
      * than leaking its downloaded file and waiting for assignment timeout.
      */
-    private void finishClaimedPrefetch(CompletableFuture<Optional<WorkerTaskAssignment>> prefetch,
+    private void finishClaimedPrefetch(CompletableFuture<RemoteWorkResult> prefetch,
                                        String sourceUrl,
                                        SourcePollingQueue sourcePollingQueue,
                                        PhaseStats stats) {
@@ -141,17 +179,35 @@ public class RemoteTaskProcessor implements DisposableBean {
             return;
         }
 
-        prefetch.join().ifPresent(task -> {
-            if (shouldYieldRemoteTask(sourceUrl, sourcePollingQueue)) {
+        RemoteWorkResult work = prefetch.join();
+        if (work instanceof RemoteWorkResult.Execution execution) {
+            WorkerTaskAssignment task = execution.task();
+            if (shouldStopRemoteWork(sourceUrl, sourcePollingQueue)) {
                 releaseRemoteTask(sourceUrl, task);
                 return;
             }
             executeAndReport(sourceUrl, task, stats);
-        });
+            return;
+        }
+        if (work instanceof RemoteWorkResult.Staged) {
+            sourcePollingQueue.requeueIfAdvertisedSource(sourceUrl);
+        } else if (work instanceof RemoteWorkResult.RetryAfter retry) {
+            sourcePollingQueue.requeueAfter(sourceUrl, retry.delayMillis());
+        } else if (work instanceof RemoteWorkResult.SourceUnavailable) {
+            retireSource(sourcePollingQueue, sourceUrl);
+        }
     }
 
-    private boolean shouldYieldRemoteTask(String sourceUrl,
-                                          SourcePollingQueue sourcePollingQueue) {
+    private void retireSource(SourcePollingQueue sourcePollingQueue,
+                              String sourceUrl) {
+        sourcePollingQueue.remove(sourceUrl);
+        claimTaskService.invalidateSource(sourceUrl);
+        log.info("Source {} reported no remaining worker-visible work", sourceUrl);
+    }
+
+    private boolean shouldStopRemoteWork(
+            String sourceUrl,
+            SourcePollingQueue sourcePollingQueue) {
         return jobService.hasRunningJob()
                 || !workerStatusTracker.isEnabled()
                 || Thread.currentThread().isInterrupted()
@@ -175,23 +231,61 @@ public class RemoteTaskProcessor implements DisposableBean {
                                   PhaseStats stats) {
         workerStatusTracker.startTask(task.taskId(), sourceUrl);
         try {
+            if (task.executionPlan().resultTransportFormat()
+                    == ResultTransportFormat.ARROW_IPC_STREAM) {
+                executeAndReportArrow(sourceUrl, task, stats);
+                return;
+            }
+
             long executeStart = System.nanoTime();
             QueryResult result = taskExecutionService.executeRemote(task, stats);
             long executeNanos = System.nanoTime() - executeStart;
 
-            metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, false);
-            stats.recordPhase("execute", executeNanos);
-
+            recordExecution(task, stats, executeNanos);
             long enqueueStart = System.nanoTime();
             resultReporter.execute(() -> reportResult(sourceUrl, task, result));
-            long enqueueNanos = System.nanoTime() - enqueueStart;
-
-            metricsCollector.recordTaskPhase(task.taskId(), "report-enqueue", enqueueNanos, false);
-            stats.recordPhase("report-enqueue", enqueueNanos);
-            stats.recordTask(false);
+            recordEnqueue(task, stats, enqueueStart);
         } finally {
             workerStatusTracker.finishTask();
         }
+    }
+
+    private void executeAndReportArrow(String sourceUrl,
+                                       WorkerTaskAssignment task,
+                                       PhaseStats stats) {
+        long executeStart = System.nanoTime();
+        QueryResultArtifact artifact =
+                taskExecutionService.executeRemoteArrow(task, stats);
+        long executeNanos = System.nanoTime() - executeStart;
+
+        recordExecution(task, stats, executeNanos);
+        long enqueueStart = System.nanoTime();
+        try {
+            resultReporter.execute(new ArrowReportTask(
+                    sourceUrl,
+                    task,
+                    artifact));
+        } catch (RuntimeException e) {
+            closeArtifact(artifact);
+            throw e;
+        }
+        recordEnqueue(task, stats, enqueueStart);
+    }
+
+    private void recordExecution(WorkerTaskAssignment task,
+                                 PhaseStats stats,
+                                 long executeNanos) {
+        metricsCollector.recordTaskPhase(task.taskId(), "execute", executeNanos, false);
+        stats.recordPhase("execute", executeNanos);
+    }
+
+    private void recordEnqueue(WorkerTaskAssignment task,
+                               PhaseStats stats,
+                               long enqueueStart) {
+        long enqueueNanos = System.nanoTime() - enqueueStart;
+        metricsCollector.recordTaskPhase(task.taskId(), "report-enqueue", enqueueNanos, false);
+        stats.recordPhase("report-enqueue", enqueueNanos);
+        stats.recordTask(false);
     }
 
     private void reportResult(String sourceUrl,
@@ -202,7 +296,40 @@ public class RemoteTaskProcessor implements DisposableBean {
         long reportNanos = System.nanoTime() - reportStart;
 
         metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
+        logReportOutcome(task, accepted, reportNanos);
+    }
 
+    private void reportArrowResult(String sourceUrl,
+                                   WorkerTaskAssignment task,
+                                   QueryResultArtifact artifact) {
+        try (artifact) {
+            long reportStart = System.nanoTime();
+            boolean accepted = claimTaskService.reportTaskArtifact(
+                    sourceUrl,
+                    task,
+                    artifact);
+            long reportNanos = System.nanoTime() - reportStart;
+
+            metricsCollector.recordTaskPhase(task.taskId(), "report", reportNanos, false);
+            logReportOutcome(task, accepted, reportNanos);
+        } catch (java.io.IOException e) {
+            log.warn("Failed to delete Arrow result artifact {}: {}",
+                    artifact.path(), e.getMessage());
+        }
+    }
+
+    private void closeArtifact(QueryResultArtifact artifact) {
+        try {
+            artifact.close();
+        } catch (java.io.IOException e) {
+            log.warn("Failed to delete unqueued Arrow result artifact {}: {}",
+                    artifact.path(), e.getMessage());
+        }
+    }
+
+    private void logReportOutcome(WorkerTaskAssignment task,
+                                  boolean accepted,
+                                  long reportNanos) {
         if (accepted) {
             workerStatusTracker.markTaskCompleted(task.taskId());
             log.info("Worker task {} report accepted by source node in {}ms",
@@ -221,12 +348,36 @@ public class RemoteTaskProcessor implements DisposableBean {
     public void destroy() throws InterruptedException {
         resultReporter.shutdown();
         if (!resultReporter.awaitTermination(5, TimeUnit.SECONDS)) {
-            resultReporter.shutdownNow();
+            for (Runnable abandoned : resultReporter.shutdownNow()) {
+                if (abandoned instanceof ArrowReportTask task) {
+                    closeArtifact(task.artifact);
+                }
+            }
         }
 
         prefetchExecutor.shutdownNow();
         if (!prefetchExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
             log.warn("Prefetch executor did not terminate within 5s of shutdown");
+        }
+    }
+
+    private final class ArrowReportTask implements Runnable {
+
+        private final String sourceUrl;
+        private final WorkerTaskAssignment task;
+        private final QueryResultArtifact artifact;
+
+        private ArrowReportTask(String sourceUrl,
+                                WorkerTaskAssignment task,
+                                QueryResultArtifact artifact) {
+            this.sourceUrl = sourceUrl;
+            this.task = task;
+            this.artifact = artifact;
+        }
+
+        @Override
+        public void run() {
+            reportArrowResult(sourceUrl, task, artifact);
         }
     }
 }

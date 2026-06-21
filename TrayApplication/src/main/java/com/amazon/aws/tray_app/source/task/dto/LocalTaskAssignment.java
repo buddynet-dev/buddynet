@@ -1,7 +1,6 @@
 package com.amazon.aws.tray_app.source.task.dto;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
-import com.amazon.aws.tray_app.source.schema.CsvSchema;
 
 import java.nio.file.Path;
 import java.util.UUID;
@@ -17,7 +16,6 @@ public record LocalTaskAssignment(
         ChunkBoundary headerBoundary,
         ChunkBoundary chunkBoundary,
         Path preparedChunkFile,
-        CsvSchema schema,
-        String perChunkSql
+        TaskExecutionPlan executionPlan
 ) {
 }

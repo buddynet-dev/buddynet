@@ -13,7 +13,7 @@ public record QueryResult(
         List<String> columns,
         List<String> columnTypes,
         List<List<Object>> rows
-) {
+) implements TaskResult {
 
     public static QueryResult from(ResultSet resultSet) throws SQLException {
         ResultSetMetaData metadata = resultSet.getMetaData();
