@@ -1,16 +1,21 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.job.Job;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.reservation.AssignedTask;
 import com.amazon.aws.tray_app.source.task.reservation.InMemoryTaskQueue;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import com.amazon.aws.tray_app.worker.result.TaskResult;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,6 +67,40 @@ public class TaskAssignmentService {
                 shortId(job.jobId()), job.tasks().size());
     }
 
+    /**
+     * Cancels the active task assignment state for the given running job.
+     * <p>Clears the task queue and marks the job as cancelled while holding its lock,
+     * calls other components outside the lock for safety.</p>
+     *
+     * @param job active running job to cancel
+     * @return true iff the job was running and its assignment state was canceled.
+     */
+    public boolean cancel(Job job) {
+        UUID jobId;
+        synchronized (this) {
+            if (job == null || job.status() != JobStatus.RUNNING) {
+                return false;
+            }
+
+            jobId = job.jobId();
+            int pendingTasks = taskQueue.pendingTaskCount();    //only for logging can be removed
+            int assignedTasks = taskQueue.assignedTaskCount();  //only for logging can be removed
+            log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
+                    shortId(jobId), pendingTasks, assignedTasks);
+            taskQueue.clearActiveJob(jobId);
+            log.info("Cleared task queue for canceled job {}; pendingTasks=0, assignedTasks=0",
+                    shortId(jobId));
+            job.markCanceled();
+            log.info("Marked job {} as CANCELED; source job is no longer assignable",
+                    shortId(jobId));
+        }
+
+        taskResultRecorder.cancel(jobId);
+        eventPublisher.publishEvent(new JobCanceledEvent(jobId));
+        log.info("Published cancellation cleanup event for job {}", shortId(jobId));
+        return true;
+    }
+
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
         return reserveNextTask(workerId, true)
                 .map(assignedTask -> toLocalAssignment(assignedTask.job(), assignedTask.task()));
@@ -108,6 +147,17 @@ public class TaskAssignmentService {
     }
 
     public synchronized boolean recordTaskResult(UUID taskId, UUID workerId, QueryResult result) {
+        return acceptTaskResult(taskId, workerId, result);
+    }
+
+    public synchronized boolean recordTaskArtifact(
+            UUID taskId,
+            UUID workerId,
+            QueryResultArtifact artifact) {
+        return acceptTaskResult(taskId, workerId, artifact);
+    }
+
+    private boolean acceptTaskResult(UUID taskId, UUID workerId, TaskResult result) {
         Optional<Job> activeJob = taskQueue.activeJob();
         if (activeJob.isEmpty()) {
             return false;
@@ -171,8 +221,7 @@ public class TaskAssignmentService {
                 job.headerBoundary(),
                 task.chunkBoundary(),
                 task.preparedChunkFile(),
-                job.schema(),
-                task.perChunkSql()
+                executionPlan(job, task)
         );
     }
 
@@ -180,9 +229,16 @@ public class TaskAssignmentService {
         return new TaskAssignmentResponse(
                 task.taskId(),
                 job.jobId(),
-                task.perChunkSql(),
-                job.schema()
+                executionPlan(job, task),
+                null
         );
+    }
+
+    private TaskExecutionPlan executionPlan(Job job, Task task) {
+        return new TaskExecutionPlan(
+                task.perChunkSql(),
+                job.schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 
     private AssignedTaskChunk toAssignedTaskChunk(Job job, Task task) {
@@ -223,6 +279,18 @@ public class TaskAssignmentService {
         }
 
         return job;
+    }
+
+    synchronized boolean markActiveJobCompleted(UUID jobId) {
+        Optional<Job> activeJob = taskQueue.activeJob();
+        if (activeJob.isEmpty()
+                || !jobId.equals(activeJob.get().jobId())
+                || activeJob.get().status() != JobStatus.RUNNING) {
+            return false;
+        }
+
+        activeJob.get().markCompleted();
+        return true;
     }
 
     /**

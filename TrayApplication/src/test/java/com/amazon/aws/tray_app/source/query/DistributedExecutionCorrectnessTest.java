@@ -669,9 +669,9 @@ class DistributedExecutionCorrectnessTest {
     @Provide
     Arbitrary<String> orderByQuery() {
         return Arbitraries.of(
-            "SELECT id, value FROM data ORDER BY value",
-            "SELECT id, value FROM data ORDER BY value DESC",
-            "SELECT category, value FROM data ORDER BY category, value",
+            "SELECT id, value FROM data ORDER BY value, id",
+            "SELECT id, value FROM data ORDER BY value DESC, id",
+            "SELECT id, category, value FROM data ORDER BY category, value, id",
             "SELECT category, COUNT(*) FROM data GROUP BY category ORDER BY category",
             "SELECT category, SUM(value) FROM data GROUP BY category ORDER BY category"
         );

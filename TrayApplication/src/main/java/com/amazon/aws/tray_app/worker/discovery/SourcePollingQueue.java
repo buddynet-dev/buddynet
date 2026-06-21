@@ -56,6 +56,14 @@ public class SourcePollingQueue {
         }
     }
 
+    public void clear() {
+        latestSourceUrls.set(Set.of());
+        synchronized (sourceUrlLock) {
+            queuedSourceUrls.clear();
+            readyAtMillis.clear();
+        }
+    }
+
     public void remove(String sourceUrl) {
         synchronized (sourceUrlLock) {
             Set<String> updatedSources = new HashSet<>(latestSourceUrls.get());

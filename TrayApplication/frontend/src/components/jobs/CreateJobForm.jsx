@@ -4,7 +4,7 @@ import { createJob } from "../../api/jobsApi.js";
 import { useLocalFileSelection } from "../../hooks/useLocalFileSelection.js";
 import { validatePipeline } from "../../utils/pipelineSerializer.js";
 import { pipelineToSql } from "../../utils/pipelineToSql.js";
-import { describePipeline } from "../../utils/pipelineDescription.js";
+import { describePipeline, isConfigured } from "../../utils/pipelineDescription.js";
 import "../../css/jobs/CreateJobForm.css";
 
 export default function CreateJobForm({ onJobCreated }) {
@@ -18,6 +18,8 @@ export default function CreateJobForm({ onJobCreated }) {
     selectingLocalFile,
     localFileError,
     columnOptions,
+    numericColumnOptions,
+    stringColumnOptions,
     selectFile,
     clearSelectedFile,
     clearLocalFileError,
@@ -58,6 +60,8 @@ export default function CreateJobForm({ onJobCreated }) {
   const handleSelectLocalFile = async () => {
     setError(null);
     setSuccessMessage(null);
+    setOperations([]);
+    setSelectedOperationId(null);
     await selectFile();
   };
 
@@ -157,6 +161,8 @@ export default function CreateJobForm({ onJobCreated }) {
               onUpdateOperationConfig={updateOperationConfig}
               onReorderOperation={reorderOperation}
               columnOptions={columnOptions}
+              numericColumnOptions={numericColumnOptions}
+              stringColumnOptions={stringColumnOptions}
             />
           )}
         </div>
@@ -172,7 +178,7 @@ export default function CreateJobForm({ onJobCreated }) {
           )}
           {successMessage && <p className="success">{successMessage}</p>}
 
-          <button type="submit" disabled={loading || !selectedLocalFile}>
+          <button type="submit" disabled={loading || !selectedLocalFile || operations.length === 0 || !operations.every(isConfigured)}>
             {loading ? "dispatching…" : "› dispatch"}
           </button>
         </div>

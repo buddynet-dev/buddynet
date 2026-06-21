@@ -33,7 +33,6 @@ async function selectCsv(user, localFile = makeLocalFile()) {
 // "count" needs no column config, so it's the simplest way to get a
 // non-empty, valid pipeline for the dispatch-flow tests.
 async function addCountStep(user) {
-  await user.click(screen.getByRole("button", { name: /\+ add step/i }));
   await user.click(screen.getByRole("button", { name: /^count$/i }));
 }
 
@@ -61,7 +60,7 @@ test("pipeline builder is locked until a CSV file is selected", async () => {
   await selectCsv(user);
 
   expect(screen.queryByText(/select a csv file to unlock pipeline builder/i)).toBeNull();
-  expect(screen.getByRole("button", { name: /\+ add step/i })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^count$/i })).toBeTruthy();
 });
 
 test("submit button is labelled dispatch", () => {
@@ -75,15 +74,13 @@ test("dispatch button is disabled until a CSV file is selected", () => {
   expect(screen.getByRole("button", { name: /dispatch/i }).disabled).toBe(true);
 });
 
-test("submitting with an empty pipeline shows a validation error and does not call the API", async () => {
+test("dispatch button is disabled when pipeline is empty", async () => {
   const user = userEvent.setup();
   render(<CreateJobForm onJobCreated={() => {}} />);
 
   await selectCsv(user);
 
-  await user.click(screen.getByRole("button", { name: /dispatch/i }));
-
-  expect(screen.getByText("Pipeline must contain at least one operation.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /dispatch/i }).disabled).toBe(true);
   expect(createJob).not.toHaveBeenCalled();
 });
 

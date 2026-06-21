@@ -2,6 +2,8 @@ package com.amazon.aws.registry.node;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -26,13 +28,13 @@ class NodeControllerTest {
 
         static final String NODE_ID = "550e8400-e29b-41d4-a716-446655440000";
         static final String NODE_BODY = """
-                        {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080}
+                        {"nodeId": "%s", "displayName": "Ali's Laptop", "ip": "192.168.1.5", "port": 8080}
                         """.formatted(NODE_ID);
         static final String HEARTBEAT_WITH_JOB_BODY = """
-                        {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080, "hasJob": true}
+                        {"nodeId": "%s", "displayName": "Ali's Laptop", "ip": "192.168.1.5", "port": 8080, "hasJob": true}
                         """.formatted(NODE_ID);
         static final String HEARTBEAT_WITHOUT_JOB_BODY = """
-                        {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080, "hasJob": false}
+                        {"nodeId": "%s", "displayName": "Ali's Laptop", "ip": "192.168.1.5", "port": 8080, "hasJob": false}
                         """.formatted(NODE_ID);
         static final String WORKER_ID = "550e8400-e29b-41d4-a716-446655440001";
         static final String WORKER_BODY = """
@@ -76,6 +78,7 @@ class NodeControllerTest {
                 Node node = nodeRegistry.find("192.168.1.5", 8080);
                 assertThat(node).isNotNull();
                 assertThat(node.lastSeen()).isNotNull();
+                assertThat(node.displayName()).isEqualTo("Ali's Laptop");
         }
 
         @Test
@@ -143,6 +146,17 @@ class NodeControllerTest {
                                 .content("""
                                                 {"nodeId": "%s", "ip": "192.168.1.5", "port": 65536}
                                                 """.formatted(NODE_ID)))
+                                .andExpect(status().isBadRequest());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/nodes/register", "/nodes/heartbeat"})
+        void displayNameAboveLimit_returns400(String endpoint) throws Exception {
+                String displayName = "a".repeat(65);
+
+                mockMvc.perform(put(endpoint)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(requestBody(displayName, endpoint.endsWith("heartbeat"))))
                                 .andExpect(status().isBadRequest());
         }
 
@@ -297,6 +311,7 @@ class NodeControllerTest {
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$[0].nodeId").value(NODE_ID))
+                                .andExpect(jsonPath("$[0].displayName").value("Ali's Laptop"))
                                 .andExpect(jsonPath("$[0].ip").value("192.168.1.5"))
                                 .andExpect(jsonPath("$[0].port").value(8080));
         }
@@ -349,6 +364,13 @@ class NodeControllerTest {
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$[0].nodeId").value(NODE_ID));
+        }
+
+        private static String requestBody(String displayName, boolean heartbeat) {
+                String hasJob = heartbeat ? ", \"hasJob\": false" : "";
+                return """
+                                {"nodeId": "%s", "displayName": "%s", "ip": "192.168.1.5", "port": 8080%s}
+                                """.formatted(NODE_ID, displayName, hasJob);
         }
 
 }

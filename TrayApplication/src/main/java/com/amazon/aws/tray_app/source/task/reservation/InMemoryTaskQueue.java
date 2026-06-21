@@ -44,6 +44,26 @@ public class InMemoryTaskQueue {
         return Optional.ofNullable(activeJob);
     }
 
+    public int pendingTaskCount() {
+        return pendingTasks.size();
+    }
+
+    public int assignedTaskCount() {
+        return assignedTasksById.size();
+    }
+
+    public boolean clearActiveJob(UUID jobId) {
+        if (activeJob == null || !activeJob.jobId().equals(jobId)) {
+            return false;
+        }
+
+        activeJob = null;
+        pendingTasks.clear();
+        assignedTasksByTime.clear();
+        assignedTasksById.clear();
+        return true;
+    }
+
     public Optional<AssignedTask> reserveNextTask(UUID workerId, Instant assignedAt) {
         return reserveNextTask(workerId, assignedAt, false);
     }

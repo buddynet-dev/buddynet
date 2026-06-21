@@ -28,16 +28,6 @@ class TrayIconPainter {
         return withProgressBar(base, progress);
     }
 
-    // --- Menu item icons (small generated dots, look sharp at 16–22 px) ---
-
-    static InputStream menuIcon(TrayState state) {
-        return switch (state) {
-            case WORKER_OFF -> dot(GREEN);
-            case WORKER_ON  -> dot(BLUE);
-            case SOURCE     -> dot(YELLOW);
-        };
-    }
-
     // --- Internals ---
 
     private static InputStream load(String path) {

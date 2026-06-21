@@ -28,11 +28,14 @@ export default function ActiveNodesTable({ localNodeId }) {
     <div className="node-cards">
       {nodes.map((node) => {
         const isLocal = localNodeId && node.nodeId === localNodeId;
+        const displayName = node.displayName || shortId(node.nodeId);
+        const address = `${node.ip}:${node.port}`;
+        const nodeHint = node.nodeId ? ` - ${shortId(node.nodeId)}` : '';
         return (
           <div
             key={node.nodeId}
             className={`node-card${isLocal ? ' node-card--local' : ''}`}
-            title={node.nodeId}
+            title={node.nodeId ? `node-id: ${node.nodeId}` : undefined}
           >
             <div className="node-card__icon-wrap">
               <img
@@ -44,8 +47,8 @@ export default function ActiveNodesTable({ localNodeId }) {
               {isLocal && <span className="node-card__you">you</span>}
             </div>
             <div className="node-card__info">
-              <span className="node-card__id">{shortId(node.nodeId)}</span>
-              <span className="node-card__addr">{node.ip}:{node.port}</span>
+              <span className="node-card__id">{displayName}</span>
+              <span className="node-card__addr">{address}{nodeHint}</span>
               {node.lastSeen && (
                 <span className="node-card__seen">{formatDate(node.lastSeen)}</span>
               )}
