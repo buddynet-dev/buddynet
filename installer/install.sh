@@ -10,7 +10,7 @@ set -eu
 
 # --- Configuration ---
 
-BUDDYNET_RELEASE_BASE_URL="${BUDDYNET_RELEASE_BASE_URL:-https://buddynet.installer.selimhan.dev}"
+BUDDYNET_RELEASE_BASE_URL="${BUDDYNET_RELEASE_BASE_URL:-https://buddynet.selimhan.dev}"
 BUDDYNET_INSTALL_DIR="${BUDDYNET_INSTALL_DIR:-$HOME/.local/bin}"
 
 # --- Helpers ---
