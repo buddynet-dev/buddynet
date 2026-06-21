@@ -1,7 +1,5 @@
-package com.amazon.aws.tray_app.source.chunking;
+package com.amazon.aws.tray_app.source.chunking.boundary;
 
-import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 

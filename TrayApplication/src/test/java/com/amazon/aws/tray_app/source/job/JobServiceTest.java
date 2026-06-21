@@ -1,11 +1,12 @@
 package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
-import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
-import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunk;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkSet;
+import com.amazon.aws.tray_app.source.chunking.boundary.ChunkingResult;
+import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkSet;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
@@ -71,7 +72,7 @@ class JobServiceTest {
         Path filePath = Path.of("data.csv");
         CsvSchema schema = new CsvSchema(List.of());
         when(localFileRegistry.require(fileId))
-                .thenReturn(new RegisteredLocalFile(fileId, filePath, "data.csv", 20L, schema));
+                .thenReturn(new RegisteredLocalFile(fileId, filePath, "data.csv", 20L, 0L, schema));
         when(queryPlannerService.plan(any()))
                 .thenReturn(new PlanningResult("SELECT * FROM data", "SELECT * FROM partial_results"));
         when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
@@ -99,11 +100,20 @@ class JobServiceTest {
         Path preparedFile = Path.of("prepared.csv");
         ChunkBoundary header = new ChunkBoundary(0, 1);
         ChunkBoundary chunk = new ChunkBoundary(1, 20);
+        UUID generationId = UUID.randomUUID();
         when(preparedCsvChunkService.completed(fileId))
                 .thenReturn(java.util.Optional.of(new PreparedCsvChunkSet(
+                        fileId,
+                        generationId,
                         Path.of("data.csv"),
+                        20L,
+                        0L,
                         header,
-                        List.of(new PreparedCsvChunk(chunk, preparedFile)))));
+                        List.of(new PreparedCsvChunk(
+                                new StagingChunkId(fileId, generationId, 0),
+                                chunk,
+                                preparedFile,
+                                20L)))));
 
         Job job = createJob();
 
