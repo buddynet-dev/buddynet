@@ -6,6 +6,7 @@ import com.amazon.aws.tray_app.registration.dto.HeartbeatResponse;
 import com.amazon.aws.tray_app.registration.dto.RegistryStatus;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.worker.WorkerService;
 import org.slf4j.Logger;
@@ -37,6 +38,7 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
     private final RegistryClientState registryClientState;
     private final RestClient restClient;
     private final JobService jobService;
+    private final PreparedCsvChunkService preparedCsvChunkService;
     private final WorkerService workerService;
 
     private Thread heartbeatThread;
@@ -45,11 +47,13 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
                           LocalNodeEndpoint localNodeEndpoint,
                           RegistryClientState registryClientState,
                           JobService jobService,
+                          PreparedCsvChunkService preparedCsvChunkService,
                           WorkerService workerService) {
         this.registryProperties = registryProperties;
         this.localNodeEndpoint = localNodeEndpoint;
         this.registryClientState = registryClientState;
         this.jobService = jobService;
+        this.preparedCsvChunkService = preparedCsvChunkService;
         this.workerService = workerService;
         this.restClient = buildRestClient();
     }
@@ -149,33 +153,33 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     private void sendHeartbeat() {
         try {
-            boolean hasRunningJob = jobService.hasRunningJob();
-            if (registryClientState.advertisedJobStateChanged(hasRunningJob)) {
-                log.info("Heartbeat will advertise hasRunningJob={} for node {}",
-                        hasRunningJob, shortId(localNodeEndpoint.nodeId()));
+            boolean hasWorkerVisibleWork = jobService.hasRunningJob()
+                    || preparedCsvChunkService.hasWorkerVisibleWork();
+            if (registryClientState.advertisedJobStateChanged(hasWorkerVisibleWork)) {
+                log.info("Heartbeat will advertise workerVisibleWork={} for node {}",
+                        hasWorkerVisibleWork, shortId(localNodeEndpoint.nodeId()));
             }
 
             HeartbeatResponse response = restClient.put()
                     .uri(registryClientState.registryBaseUrl() + "/nodes/heartbeat")
-                    .body(localNodeEndpoint.heartbeatRequest(hasRunningJob))
+                    .body(localNodeEndpoint.heartbeatRequest(hasWorkerVisibleWork))
                     .retrieve()
                     .body(HeartbeatResponse.class);
             if (response != null) {
                 List<String> sourceUrls = response.jobNodeUrls() == null ? List.of() : response.jobNodeUrls();
-                if (registryClientState.heartbeatSourceUrlsChanged(sourceUrls)) {
+                if (!sourceUrls.isEmpty()
+                        && registryClientState.heartbeatSourceUrlsChanged(sourceUrls)) {
                     log.info("Heartbeat response source URLs updated: {}", sourceUrls);
                 }
                 workerService.handleHeartbeat(response);
             } else {
-                log.warn("Heartbeat returned no response body; clearing remote source URLs");
-                registryClientState.clearHeartbeatSourceUrls();
+                log.warn("Heartbeat returned no response body; retaining known remote source URLs");
                 workerService.handleHeartbeat(null);
             }
             registryClientState.markHeartbeatSucceeded(Instant.now());
         } catch (RestClientException e) {
             log.warn("Heartbeat failed: {}", e.getMessage());
-            registryClientState.clearHeartbeatSourceUrls();
-            workerService.clearPendingHeartbeatSources();
+            workerService.retainKnownHeartbeatSources();
             registryClientState.markHeartbeatFailed();
         }
     }

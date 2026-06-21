@@ -1,14 +1,24 @@
 package com.amazon.aws.tray_app.source.task.result;
 
+import com.amazon.aws.tray_app.arrow.ArrowMemory;
 import com.amazon.aws.tray_app.source.task.result.exception.MergeCanceledException;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import org.apache.arrow.c.ArrowArrayStream;
+import org.apache.arrow.c.Data;
+import org.apache.arrow.memory.RootAllocator;
+import org.apache.arrow.vector.ipc.ArrowStreamReader;
+import org.duckdb.DuckDBConnection;
 import org.springframework.beans.factory.DisposableBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -131,6 +141,28 @@ public class ResultMergeService implements DisposableBean {
             return true;
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to store task result: " + e.getMessage(), e);
+        }
+    }
+
+    public synchronized boolean addPartialResult(UUID jobId, UUID taskId, QueryResultArtifact artifact) {
+        if (!jobId.equals(activeJobId)) {
+            return false;
+        }
+
+        if (completedTaskIds.contains(taskId)) {
+            return true;
+        }
+
+        validatePartialResultArtifact(artifact);
+
+        try {
+            importArrowPartialResult(taskId, artifact);
+            completedTaskIds.add(taskId);
+            return true;
+        } catch (SQLException | IOException e) {
+            throw new IllegalStateException(
+                    "Failed to import Arrow task result: " + e.getMessage(),
+                    e);
         }
     }
 
@@ -295,6 +327,12 @@ public class ResultMergeService implements DisposableBean {
         }
     }
 
+    private void validatePartialResultArtifact(QueryResultArtifact artifact) {
+        if (artifact == null) {
+            throw new IllegalArgumentException("Partial result artifact is missing");
+        }
+    }
+
     /**
      * Creates the DuckDB connection and temporary partial-results table when needed.
      *
@@ -302,9 +340,7 @@ public class ResultMergeService implements DisposableBean {
      * @throws SQLException if DuckDB connection or table creation fails
      */
     private void ensurePartialResultsTable(QueryResult result) throws SQLException {
-        if (partialResultsConnection == null || partialResultsConnection.isClosed()) {
-            partialResultsConnection = DriverManager.getConnection("jdbc:duckdb:");
-        }
+        ensurePartialResultsConnection();
 
         if (!partialResultsTableCreated) {
             try (Statement statement = partialResultsConnection.createStatement()) {
@@ -312,6 +348,47 @@ public class ResultMergeService implements DisposableBean {
                 partialResultsTableCreated = true;
             }
         }
+    }
+
+    private void importArrowPartialResult(UUID taskId, QueryResultArtifact artifact)
+            throws SQLException, IOException {
+        DuckDBConnection connection = duckDbConnection();
+        String streamName = arrowStreamName(taskId);
+
+        try (RootAllocator allocator = ArrowMemory.rootAllocator();
+             InputStream input = Files.newInputStream(artifact.path());
+             ArrowStreamReader reader = new ArrowStreamReader(input, allocator);
+             ArrowArrayStream arrowStream = ArrowArrayStream.allocateNew(allocator);
+             Statement statement = connection.createStatement()) {
+            Data.exportArrayStream(allocator, reader, arrowStream);
+            connection.registerArrowStream(streamName, arrowStream);
+            if (!partialResultsTableCreated) {
+                statement.execute("CREATE TEMP TABLE partial_results AS SELECT * FROM "
+                        + quoteIdentifier(streamName));
+                partialResultsTableCreated = true;
+            } else {
+                statement.execute("INSERT INTO partial_results SELECT * FROM "
+                        + quoteIdentifier(streamName));
+            }
+        }
+    }
+
+    private DuckDBConnection duckDbConnection() throws SQLException {
+        return (DuckDBConnection) ensurePartialResultsConnection();
+    }
+
+    private Connection ensurePartialResultsConnection() throws SQLException {
+        if (partialResultsConnection == null || partialResultsConnection.isClosed()) {
+            partialResultsConnection = DriverManager.getConnection("jdbc:duckdb:");
+        }
+        return partialResultsConnection;
+    }
+
+    private String arrowStreamName(UUID taskId) {
+        String suffix = taskId == null
+                ? UUID.randomUUID().toString()
+                : taskId.toString();
+        return "arrow_partial_" + suffix.replace("-", "_");
     }
 
     /**

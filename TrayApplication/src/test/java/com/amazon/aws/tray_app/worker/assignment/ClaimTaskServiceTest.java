@@ -1,11 +1,17 @@
 package com.amazon.aws.tray_app.worker.assignment;
 
 import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
+import com.amazon.aws.tray_app.worker.staging.StagingChunkDownloader;
+import com.amazon.aws.tray_app.worker.staging.WorkerStagingProperties;
+import com.amazon.aws.tray_app.worker.staging.cache.StagedChunkCache;
+import com.amazon.aws.tray_app.worker.transfer.ChunkInputDecoder;
 import com.github.luben.zstd.ZstdOutputStream;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -17,7 +23,6 @@ import org.springframework.http.HttpHeaders;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
-import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
@@ -36,9 +41,12 @@ import static org.mockito.Mockito.when;
 
 class ClaimTaskServiceTest {
 
+    private static final UUID SOURCE_NODE_ID = UUID.randomUUID();
+
     private final UUID workerId = UUID.randomUUID();
     private WireMockServer source;
     private ClaimTaskService claimTaskService;
+    private StagedChunkCache stagedChunkCache;
 
     @BeforeEach
     void setUp() {
@@ -46,15 +54,22 @@ class ClaimTaskServiceTest {
         source.start();
         NodeIdentityService nodeIdentityService = mock(NodeIdentityService.class);
         when(nodeIdentityService.getNodeId()).thenReturn(workerId);
+        WorkerStagingProperties properties = new WorkerStagingProperties();
+        ChunkInputDecoder inputDecoder = new ChunkInputDecoder();
+        stagedChunkCache = new StagedChunkCache(properties);
         claimTaskService = new ClaimTaskService(
                 nodeIdentityService,
-                new ClaimedChunkInputDecoder(),
-                2000,
-                30000);
+                inputDecoder,
+                new StagingChunkDownloader(stagedChunkCache, inputDecoder),
+                stagedChunkCache,
+                properties);
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
+        if (stagedChunkCache != null) {
+            stagedChunkCache.destroy();
+        }
         source.stop();
     }
 
@@ -69,12 +84,11 @@ class ClaimTaskServiceTest {
                         .withHeaders(taskHeaders(task))
                         .withBody("id\n1\n")));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+        WorkerTaskAssignment assignment = pollExecution();
 
-        assertThat(assignment).isPresent();
-        assertThat(assignment.get().taskId()).isEqualTo(task.taskId());
-        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        Files.deleteIfExists(assignment.get().chunkFile());
+        assertThat(assignment.taskId()).isEqualTo(task.taskId());
+        assertThat(Files.readString(assignment.chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.chunkFile());
         source.verify(getRequestedFor(urlPathEqualTo("/jobs/tasks/claim-chunk"))
                 .withHeader("Accept-Encoding", equalTo("zstd, lz4, gzip")));
     }
@@ -92,11 +106,10 @@ class ClaimTaskServiceTest {
                         .withHeaders(taskHeaders(task))
                         .withBody(zstdChunk)));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+        WorkerTaskAssignment assignment = pollExecution();
 
-        assertThat(assignment).isPresent();
-        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        Files.deleteIfExists(assignment.get().chunkFile());
+        assertThat(Files.readString(assignment.chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.chunkFile());
     }
 
     @Test
@@ -111,11 +124,10 @@ class ClaimTaskServiceTest {
                         .withHeaders(taskHeaders(task))
                         .withBody(zstdChunk)));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+        WorkerTaskAssignment assignment = pollExecution();
 
-        assertThat(assignment).isPresent();
-        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        Files.deleteIfExists(assignment.get().chunkFile());
+        assertThat(Files.readString(assignment.chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.chunkFile());
     }
 
     @Test
@@ -131,11 +143,10 @@ class ClaimTaskServiceTest {
                         .withHeaders(taskHeaders(task))
                         .withBody(lz4Chunk)));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+        WorkerTaskAssignment assignment = pollExecution();
 
-        assertThat(assignment).isPresent();
-        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        Files.deleteIfExists(assignment.get().chunkFile());
+        assertThat(Files.readString(assignment.chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.chunkFile());
     }
 
     @Test
@@ -151,11 +162,10 @@ class ClaimTaskServiceTest {
                         .withHeaders(taskHeaders(task))
                         .withBody(gzippedChunk)));
 
-        Optional<WorkerTaskAssignment> assignment = claimTaskService.claimAndDownloadChunk(source.baseUrl());
+        WorkerTaskAssignment assignment = pollExecution();
 
-        assertThat(assignment).isPresent();
-        assertThat(Files.readString(assignment.get().chunkFile())).isEqualTo("id\n1\n");
-        Files.deleteIfExists(assignment.get().chunkFile());
+        assertThat(Files.readString(assignment.chunkFile())).isEqualTo("id\n1\n");
+        Files.deleteIfExists(assignment.chunkFile());
     }
 
     @Test
@@ -163,7 +173,8 @@ class ClaimTaskServiceTest {
         source.stubFor(get(urlPathEqualTo("/jobs/tasks/claim-chunk"))
                 .willReturn(aResponse().withStatus(204)));
 
-        assertThat(claimTaskService.claimAndDownloadChunk(source.baseUrl())).isEmpty();
+        assertThat(claimTaskService.pollWork(source.baseUrl(), () -> false))
+                .isInstanceOf(RemoteWorkResult.NoWork.class);
     }
 
     @Test
@@ -219,8 +230,8 @@ class ClaimTaskServiceTest {
         return new TaskAssignmentResponse(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT * FROM input_table",
-                schema());
+                executionPlan(),
+                null);
     }
 
     private static WorkerTaskAssignment workerTaskAssignment() {
@@ -228,9 +239,23 @@ class ClaimTaskServiceTest {
         return new WorkerTaskAssignment(
                 task.taskId(),
                 task.jobId(),
-                task.perChunkSql(),
-                task.schema(),
-                java.nio.file.Path.of("data.csv"));
+                task.executionPlan(),
+                java.nio.file.Path.of("data.csv"),
+                null,
+                true);
+    }
+
+    private WorkerTaskAssignment pollExecution() {
+        RemoteWorkResult result = claimTaskService.pollWork(source.baseUrl(), () -> false);
+        assertThat(result).isInstanceOf(RemoteWorkResult.Execution.class);
+        return ((RemoteWorkResult.Execution) result).task();
+    }
+
+    private static TaskExecutionPlan executionPlan() {
+        return new TaskExecutionPlan(
+                "SELECT * FROM input_table",
+                schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
     }
 
     private static QueryResult queryResult() {
@@ -242,6 +267,11 @@ class ClaimTaskServiceTest {
 
     private static com.github.tomakehurst.wiremock.http.HttpHeaders taskHeaders(TaskAssignmentResponse task) {
         HttpHeaders sourceHeaders = ClaimedTaskChunkHeaders.from(task);
+        WorkerWorkHeaders.addResponseHeaders(
+                sourceHeaders,
+                WorkerWorkType.EXECUTION,
+                SOURCE_NODE_ID,
+                true);
         List<com.github.tomakehurst.wiremock.http.HttpHeader> wireMockHeaders = sourceHeaders.headerSet().stream()
                 .map(entry -> new com.github.tomakehurst.wiremock.http.HttpHeader(entry.getKey(), entry.getValue()))
                 .toList();

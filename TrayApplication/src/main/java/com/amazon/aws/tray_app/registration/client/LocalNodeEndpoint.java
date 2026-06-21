@@ -51,6 +51,10 @@ public class LocalNodeEndpoint {
         this.port = port;
     }
 
+    public String baseUrl() {
+        return "http://" + ip + ":" + port;
+    }
+
     public RegisterNodeRequest registerRequest() {
         return new RegisterNodeRequest(nodeId, displayName, ip, port);
     }

@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.config.RegistryProperties;
 import com.amazon.aws.tray_app.config.TrayProperties;
 import com.amazon.aws.tray_app.source.chunking.preparation.PrechunkProperties;
+import com.amazon.aws.tray_app.worker.staging.WorkerStagingProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -19,7 +20,8 @@ import java.nio.file.Path;
         TrayProperties.class,
         RegistryProperties.class,
         BenchmarkProperties.class,
-        PrechunkProperties.class
+        PrechunkProperties.class,
+        WorkerStagingProperties.class
 })
 public class TrayApplication {
 

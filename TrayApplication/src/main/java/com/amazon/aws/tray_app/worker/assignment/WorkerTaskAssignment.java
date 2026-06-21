@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.worker.assignment;
 
-import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
+import com.amazon.aws.tray_app.worker.staging.model.StagedChunkKey;
 
 import java.nio.file.Path;
 import java.util.UUID;
@@ -11,8 +12,9 @@ import java.util.UUID;
 public record WorkerTaskAssignment(
         UUID taskId,
         UUID jobId,
-        String perChunkSql,
-        CsvSchema schema,
-        Path chunkFile
+        TaskExecutionPlan executionPlan,
+        Path chunkFile,
+        StagedChunkKey stagedChunkKey,
+        boolean temporaryChunkFile
 ) {
 }

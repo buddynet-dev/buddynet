@@ -4,6 +4,7 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -31,11 +32,11 @@ public class TaskExecutionService {
         Path chunkFile = null;
         try {
             chunkFile = chunkFileManager.prepareLocalChunkFile(task, stats);
-            return duckDbTaskExecutor.execute(
+            return duckDbTaskExecutor.executeJson(
                     task.taskId(),
                     chunkFile,
-                    task.schema(),
-                    task.perChunkSql(),
+                    task.executionPlan().schema(),
+                    task.executionPlan().perChunkSql(),
                     true,
                     stats);
         } finally {
@@ -45,11 +46,11 @@ public class TaskExecutionService {
 
     public QueryResult executeRemote(WorkerTaskAssignment task, PhaseStats stats) {
         try {
-            return duckDbTaskExecutor.execute(
+            return duckDbTaskExecutor.executeJson(
                     task.taskId(),
                     task.chunkFile(),
-                    task.schema(),
-                    task.perChunkSql(),
+                    task.executionPlan().schema(),
+                    task.executionPlan().perChunkSql(),
                     false,
                     stats);
         } finally {
@@ -59,5 +60,35 @@ public class TaskExecutionService {
 
     public void discardRemote(WorkerTaskAssignment task) {
         chunkFileManager.cleanupRemoteTaskFile(task);
+    }
+
+    public QueryResultArtifact executeLocalArrow(LocalTaskAssignment task, PhaseStats stats) {
+        Path chunkFile = null;
+        try {
+            chunkFile = chunkFileManager.prepareLocalChunkFile(task, stats);
+            return duckDbTaskExecutor.executeArrow(
+                    task.taskId(),
+                    chunkFile,
+                    task.executionPlan().schema(),
+                    task.executionPlan().perChunkSql(),
+                    true,
+                    stats);
+        } finally {
+            chunkFileManager.releaseLocalChunkFile(task, chunkFile);
+        }
+    }
+
+    public QueryResultArtifact executeRemoteArrow(WorkerTaskAssignment task, PhaseStats stats) {
+        try {
+            return duckDbTaskExecutor.executeArrow(
+                    task.taskId(),
+                    task.chunkFile(),
+                    task.executionPlan().schema(),
+                    task.executionPlan().perChunkSql(),
+                    false,
+                    stats);
+        } finally {
+            chunkFileManager.cleanupRemoteTaskFile(task);
+        }
     }
 }
