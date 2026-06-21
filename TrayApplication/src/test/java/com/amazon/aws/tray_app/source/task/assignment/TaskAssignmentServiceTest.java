@@ -1,18 +1,24 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.model.TaskStatus;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,22 +36,37 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TaskAssignmentServiceTest {
 
     private TaskAssignmentService taskAssignmentService;
     private ApplicationEventPublisher eventPublisher;
+    private StagingAssignmentService stagingAssignmentService;
+    private PreparedCsvChunkService preparedCsvChunkService;
     private Job job;
 
     @BeforeEach
     void setUp() {
         eventPublisher = mock(ApplicationEventPublisher.class);
-        taskAssignmentService = newTaskAssignmentService(eventPublisher);
-        job = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
-                "SELECT * FROM partial_results", JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null),
-                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null)
-        ), 0);
+        stagingAssignmentService = mock(StagingAssignmentService.class);
+        preparedCsvChunkService = mock(PreparedCsvChunkService.class);
+        taskAssignmentService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService);
+        job = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(
+                        new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),
+                        new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null, null, false)),
+                0);
         taskAssignmentService.start(job);
     }
 
@@ -59,8 +80,362 @@ class TaskAssignmentServiceTest {
         Task task = taskById(assignment.get().taskId());
         assertThat(task.status()).isEqualTo(TaskStatus.ASSIGNED);
         assertThat(task.assignedWorkerId()).isEqualTo(workerId);
-        assertThat(assignment.get().schema()).isEqualTo(schema());
+        assertThat(assignment.get().executionPlan().schema()).isEqualTo(schema());
+        assertThat(assignment.get().executionPlan().resultTransportFormat())
+                .isEqualTo(ResultTransportFormat.QUERY_RESULT_JSON);
         assertThat(taskStatuses()).containsExactlyInAnyOrder(TaskStatus.ASSIGNED, TaskStatus.PENDING);
+    }
+
+    @Test
+    void assignNextRemoteTask_skipsSourceOwnedTasksWhenLocalWorkerIsEnabled() {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskAssignmentService reservingService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        Task localTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                null,
+                true);
+        Task remoteTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(10, 20),
+                "SELECT * FROM data",
+                null,
+                null,
+                false);
+        Job sourceOwnedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(localTask, remoteTask),
+                0);
+        reservingService.start(sourceOwnedJob);
+
+        TaskAssignmentResponse assignment =
+                reservingService.assignNextRemoteTask(UUID.randomUUID())
+                        .orElseThrow();
+
+        assertThat(assignment.taskId()).isEqualTo(remoteTask.taskId());
+        assertThat(localTask.status()).isEqualTo(TaskStatus.PENDING);
+        assertThat(reservingService.assignNextRemoteTask(UUID.randomUUID()))
+                .isEmpty();
+    }
+
+    @Test
+    void assignNextLocalTask_prefersSourceOwnedTasks() {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskAssignmentService reservingService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        Task remoteTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                null,
+                false);
+        Task localTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(10, 20),
+                "SELECT * FROM data",
+                null,
+                null,
+                true);
+        Job sourceOwnedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(remoteTask, localTask),
+                0);
+        reservingService.start(sourceOwnedJob);
+
+        var assignment = reservingService.assignNextLocalTask(UUID.randomUUID())
+                .orElseThrow();
+
+        assertThat(assignment.taskId()).isEqualTo(localTask.taskId());
+        assertThat(localTask.assignedLocally()).isTrue();
+        assertThat(remoteTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void assignNextLocalTask_skipsRemoteTaskAssignedForStaging() {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskAssignmentService reservingService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        StagingChunkId chunkId = new StagingChunkId(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0);
+        Task remoteTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                chunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(remoteTask),
+                0);
+        reservingService.start(stagedJob);
+        when(stagingAssignmentService.isAssigned(chunkId)).thenReturn(true);
+
+        assertThat(reservingService.assignNextLocalTask(UUID.randomUUID()))
+                .isEmpty();
+        assertThat(remoteTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void assignNextLocalTask_claimsUnassignedRemoteTaskAsFallback() {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskAssignmentService reservingService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        StagingChunkId chunkId = new StagingChunkId(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0);
+        Task remoteTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                chunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(remoteTask),
+                0);
+        reservingService.start(stagedJob);
+
+        var assignment = reservingService.assignNextLocalTask(UUID.randomUUID())
+                .orElseThrow();
+
+        assertThat(assignment.taskId()).isEqualTo(remoteTask.taskId());
+        assertThat(remoteTask.assignedLocally()).isTrue();
+    }
+
+    @Test
+    void assignNextRemoteTask_drainsPendingTasksWhenLocalWorkerIsDisabled() {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        workerStatusTracker.setEnabled(false);
+        TaskAssignmentService reservingService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        Task localTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                null,
+                true);
+        Job localOnlyJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(localTask),
+                0);
+        reservingService.start(localOnlyJob);
+
+        assertThat(reservingService.assignNextRemoteTask(UUID.randomUUID()))
+                .isPresent();
+        assertThat(localTask.assignedLocally()).isFalse();
+    }
+
+    @Test
+    void assignNextRemoteTask_prefersChunkAlreadyCachedByWorker() {
+        UUID workerId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        UUID generationId = UUID.randomUUID();
+        StagingChunkId firstChunkId = new StagingChunkId(fileId, generationId, 0);
+        StagingChunkId cachedChunkId = new StagingChunkId(fileId, generationId, 1);
+        Task firstTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                firstChunkId,
+                false);
+        Task cachedTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(10, 20),
+                "SELECT * FROM data",
+                null,
+                cachedChunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(firstTask, cachedTask),
+                0);
+        taskAssignmentService.start(stagedJob);
+        when(stagingAssignmentService.isCachedBy(workerId, cachedChunkId))
+                .thenReturn(true);
+
+        TaskAssignmentResponse assignment =
+                taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+
+        assertThat(assignment.taskId()).isEqualTo(cachedTask.taskId());
+        assertThat(firstTask.status()).isEqualTo(TaskStatus.PENDING);
+        assertThat(cachedTask.status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    @Test
+    void assignNextRemoteTask_skipsChunkAssignedToAnotherWorker() {
+        UUID workerId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        UUID generationId = UUID.randomUUID();
+        StagingChunkId protectedChunkId = new StagingChunkId(fileId, generationId, 0);
+        StagingChunkId availableChunkId = new StagingChunkId(fileId, generationId, 1);
+        Task protectedTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                protectedChunkId,
+                false);
+        Task availableTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(10, 20),
+                "SELECT * FROM data",
+                null,
+                availableChunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(protectedTask, availableTask),
+                0);
+        taskAssignmentService.start(stagedJob);
+        when(stagingAssignmentService.isAssigned(protectedChunkId))
+                .thenReturn(true);
+
+        TaskAssignmentResponse assignment =
+                taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+
+        assertThat(assignment.taskId()).isEqualTo(availableTask.taskId());
+        assertThat(protectedTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void assignNextRemoteTask_waitsWhenAnotherWorkerOwnsOnlyPendingChunk() {
+        UUID workerId = UUID.randomUUID();
+        StagingChunkId chunkId = new StagingChunkId(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0);
+        Task protectedTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                chunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(protectedTask),
+                0);
+        taskAssignmentService.start(stagedJob);
+        when(stagingAssignmentService.isAssigned(chunkId)).thenReturn(true);
+
+        assertThat(taskAssignmentService.assignNextRemoteTask(workerId))
+                .isEmpty();
+        assertThat(protectedTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void assignedTaskChunk_usesChunkPublishedAfterJobStarted() {
+        UUID workerId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        StagingChunkId chunkId =
+                new StagingChunkId(fileId, UUID.randomUUID(), 0);
+        Path preparedFile = Path.of("prepared.csv");
+        Task task = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                chunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(task),
+                0);
+        taskAssignmentService.start(stagedJob);
+        when(preparedCsvChunkService.readyChunk(chunkId))
+                .thenReturn(Optional.of(new PreparedCsvChunk(
+                        chunkId,
+                        task.chunkBoundary(),
+                        preparedFile,
+                        9)));
+
+        TaskAssignmentResponse assignment =
+                taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+
+        assertThat(taskAssignmentService.assignedTaskChunk(
+                assignment.taskId(),
+                workerId).orElseThrow().preparedChunkFile())
+                .isEqualTo(preparedFile);
     }
 
     @Test
@@ -131,6 +506,45 @@ class TaskAssignmentServiceTest {
     }
 
     @Test
+    void requeueTasksAssignedBefore_releasesTimedOutStagingOwnership() {
+        UUID workerId = UUID.randomUUID();
+        StagingChunkId chunkId = new StagingChunkId(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0);
+        Task task = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                chunkId,
+                false);
+        Job stagedJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(task),
+                0);
+        taskAssignmentService.start(stagedJob);
+        when(stagingAssignmentService.isCachedBy(workerId, chunkId))
+                .thenReturn(true);
+        when(stagingAssignmentService.evictTimedOutTask(chunkId))
+                .thenReturn(true);
+        taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+
+        int requeuedTasks = taskAssignmentService.requeueTasksAssignedBefore(
+                Instant.now().plusSeconds(1));
+
+        assertThat(requeuedTasks).isEqualTo(1);
+        assertThat(task.status()).isEqualTo(TaskStatus.PENDING);
+        verify(stagingAssignmentService).evictTimedOutTask(chunkId);
+    }
+
+    @Test
     void requeueTasksAssignedBefore_movesExpiredTaskBehindWaitingTasks() {
         Task timedOutTask = assignTask(UUID.randomUUID());
         taskAssignmentService.requeueTasksAssignedBefore(Instant.now().plusSeconds(1));
@@ -155,7 +569,11 @@ class TaskAssignmentServiceTest {
 
     @Test
     void taskOperations_whenNoActiveJob_returnEmptyValues() {
-        TaskAssignmentService emptyService = newTaskAssignmentService(eventPublisher);
+        TaskAssignmentService emptyService =
+                newTaskAssignmentService(
+                        eventPublisher,
+                        stagingAssignmentService,
+                        preparedCsvChunkService);
 
         assertThat(emptyService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
         assertThat(emptyService.releaseAssignedTask(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
@@ -203,11 +621,18 @@ class TaskAssignmentServiceTest {
 
     @Test
     void completeTask_whenMergeFails_marksJobFailed() {
-        Job failingJob = new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(),
-                "SELECT missing_column FROM partial_results", JobStatus.RUNNING, List.of(
-                new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null),
-                new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null)
-        ), 0);
+        Job failingJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT missing_column FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(
+                        new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),
+                        new Task(UUID.randomUUID(), new ChunkBoundary(10, 20), "SELECT * FROM data", null, null, false)),
+                0);
         taskAssignmentService.start(failingJob);
 
         UUID firstWorker = UUID.randomUUID();
@@ -272,14 +697,37 @@ class TaskAssignmentServiceTest {
                 List.of(List.of(value)));
     }
 
-    private static TaskAssignmentService newTaskAssignmentService(ApplicationEventPublisher eventPublisher) {
+    private static TaskAssignmentService newTaskAssignmentService(
+            ApplicationEventPublisher eventPublisher,
+            StagingAssignmentService stagingAssignmentService,
+            PreparedCsvChunkService preparedCsvChunkService) {
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        workerStatusTracker.setEnabled(false);
+        return newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+    }
+
+    private static TaskAssignmentService newTaskAssignmentService(
+            ApplicationEventPublisher eventPublisher,
+            StagingAssignmentService stagingAssignmentService,
+            PreparedCsvChunkService preparedCsvChunkService,
+            WorkerStatusTracker workerStatusTracker) {
         TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
                 new ResultMergeService(),
                 eventPublisher,
                 new JobBenchmarkReporter(
                         mock(TaskMetricsCollector.class),
                         mock(BaselineBenchmarkService.class)));
-        return new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
+        return new TaskAssignmentService(
+                taskResultRecorder,
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker,
+                Duration.ofSeconds(10));
     }
 
     private static CsvSchema schema() {

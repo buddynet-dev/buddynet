@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.source.task.reservation;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
@@ -34,6 +35,97 @@ class InMemoryTaskQueueTest {
         assertThat(assignment.task().assignedWorkerId()).isEqualTo(workerId);
         assertThat(assignment.task().assignedAt()).isEqualTo(assignedAt);
         assertThat(store.assignedTask(assignment.task().taskId())).containsSame(assignment.task());
+    }
+
+    @Test
+    void reserveNextTask_localClaimPrefersSourceOwnedTasks() {
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
+        Task remoteTask = task(0, false);
+        Task localTask = task(1, true);
+        Job job = jobWithTasks(List.of(remoteTask, localTask));
+        store.start(job);
+
+        AssignedTask assignment = store.reserveNextLocalTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> true).orElseThrow();
+
+        assertThat(assignment.task()).isSameAs(localTask);
+        assertThat(localTask.assignedLocally()).isTrue();
+        assertThat(remoteTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void reserveNextLocalTask_skipsFallbackTaskRejectedByOwnershipPredicate() {
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
+        Task remoteTask = task(0, false);
+        store.start(jobWithTasks(List.of(remoteTask)));
+
+        assertThat(store.reserveNextLocalTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> false)).isEmpty();
+        assertThat(remoteTask.status()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void reserveNextRemoteTask_skipsSourceOwnedTasksWhenLocalWorkerIsEnabled() {
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
+        Task localTask = task(0, true);
+        Task remoteTask = task(1, false);
+        Job job = jobWithTasks(List.of(localTask, remoteTask));
+        store.start(job);
+
+        AssignedTask assignment = store.reserveNextRemoteTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> false,
+                task -> true,
+                true).orElseThrow();
+
+        assertThat(assignment.task()).isSameAs(remoteTask);
+        assertThat(localTask.status()).isEqualTo(TaskStatus.PENDING);
+        assertThat(store.reserveNextRemoteTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> false,
+                task -> true,
+                true)).isEmpty();
+    }
+
+    @Test
+    void reserveNextRemoteTask_canClaimSourceOwnedTasksWhenLocalWorkerIsDisabled() {
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
+        Task localTask = task(0, true);
+        Job job = jobWithTasks(List.of(localTask));
+        store.start(job);
+
+        AssignedTask assignment = store.reserveNextRemoteTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> false,
+                task -> true,
+                false).orElseThrow();
+
+        assertThat(assignment.task()).isSameAs(localTask);
+    }
+
+    @Test
+    void reserveNextRemoteTask_skipsTaskRejectedByOwnershipPredicate() {
+        InMemoryTaskQueue store = new InMemoryTaskQueue();
+        Task protectedTask = task(0, false);
+        Task availableTask = task(1, false);
+        store.start(jobWithTasks(List.of(protectedTask, availableTask)));
+
+        AssignedTask assignment = store.reserveNextRemoteTask(
+                UUID.randomUUID(),
+                Instant.now(),
+                task -> false,
+                task -> task == availableTask,
+                true).orElseThrow();
+
+        assertThat(assignment.task()).isSameAs(availableTask);
+        assertThat(protectedTask.status()).isEqualTo(TaskStatus.PENDING);
     }
 
     @Test
@@ -97,25 +189,36 @@ class InMemoryTaskQueueTest {
     }
 
     private static Job jobWithTasks(int taskCount) {
+        return jobWithTasks(tasks(taskCount));
+    }
+
+    private static Job jobWithTasks(List<Task> tasks) {
         return new Job(
                 UUID.randomUUID(),
                 Path.of("data.csv"),
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
-                tasks(taskCount),
+                tasks,
                 0);
     }
 
     private static List<Task> tasks(int taskCount) {
         return java.util.stream.IntStream.range(0, taskCount)
-                .mapToObj(index -> new Task(
-                        UUID.randomUUID(),
-                        new ChunkBoundary(index + 1L, index + 2L),
-                        "SELECT * FROM data",
-                        null))
+                .mapToObj(index -> task(index, false))
                 .toList();
+    }
+
+    private static Task task(int index, boolean sourceOwned) {
+        return new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(index + 1L, index + 2L),
+                "SELECT * FROM data",
+                null,
+                null,
+                sourceOwned);
     }
 
     private static CsvSchema schema() {

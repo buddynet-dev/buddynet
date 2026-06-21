@@ -1,15 +1,25 @@
 package com.amazon.aws.tray_app.source.task.result;
 
+import com.amazon.aws.tray_app.arrow.ArrowMemory;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import org.apache.arrow.c.ArrowArrayStream;
+import org.apache.arrow.c.Data;
+import org.apache.arrow.memory.RootAllocator;
+import org.apache.arrow.vector.ipc.ArrowStreamReader;
+import org.duckdb.DuckDBConnection;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashSet;
@@ -34,11 +44,12 @@ public class ResultMergeService implements DisposableBean {
     private Connection partialResultsConnection;
     private boolean partialResultsTableCreated;
     private boolean mergeAttempted;
-    private QueryResult mergedResult;
+    private MergedResultArtifact mergedResult;
 
     public synchronized void start(UUID jobId) {
         completedTaskIds.clear();
         closePartialResultsConnection();
+        deleteMergedResultArtifact();
         activeJobId = jobId;
         partialResultsTableCreated = false;
         mergeAttempted = false;
@@ -78,27 +89,51 @@ public class ResultMergeService implements DisposableBean {
         }
     }
 
+    public synchronized boolean addPartialResult(UUID jobId, UUID taskId, QueryResultArtifact artifact) {
+        if (!jobId.equals(activeJobId)) {
+            return false;
+        }
+
+        if (completedTaskIds.contains(taskId)) {
+            return true;
+        }
+
+        validatePartialResultArtifact(artifact);
+
+        try {
+            importArrowPartialResult(taskId, artifact);
+            completedTaskIds.add(taskId);
+            return true;
+        } catch (SQLException | IOException e) {
+            throw new IllegalStateException(
+                    "Failed to import Arrow task result: " + e.getMessage(),
+                    e);
+        }
+    }
+
     public synchronized int partialResultCount() {
         return completedTaskIds.size();
     }
 
-    public synchronized QueryResult merge(String combineSql) {
+    public synchronized MergedResultArtifact merge(String combineSql) {
         if (mergeAttempted) {
             throw new IllegalStateException("Task results have already been merged");
         }
         mergeAttempted = true;
 
         if (!partialResultsTableCreated) {
-            mergedResult = new QueryResult(List.of(), List.of(), List.of());
+            mergedResult = emptyMergedResultArtifact();
             return mergedResult;
         }
 
+        Path outputPath = null;
         try (Statement statement = partialResultsConnection.createStatement()) {
-            try (ResultSet resultSet = statement.executeQuery(combineSql)) {
-                mergedResult = QueryResult.from(resultSet);
-                return mergedResult;
-            }
-        } catch (SQLException e) {
+            outputPath = Files.createTempFile("tray-merged-result-", ".csv");
+            statement.execute(copyToCsvSql(combineSql, outputPath));
+            mergedResult = new MergedResultArtifact(outputPath, Files.size(outputPath));
+            return mergedResult;
+        } catch (SQLException | IOException e) {
+            deleteIfExists(outputPath);
             throw new IllegalStateException("Failed to merge task results: " + e.getMessage(), e);
         } finally {
             closePartialResultsConnection();
@@ -106,13 +141,14 @@ public class ResultMergeService implements DisposableBean {
         }
     }
 
-    public synchronized Optional<QueryResult> mergedResult() {
+    public synchronized Optional<MergedResultArtifact> mergedResult() {
         return Optional.ofNullable(mergedResult);
     }
 
     @Override
     public synchronized void destroy() {
         closePartialResultsConnection();
+        deleteMergedResultArtifact();
         activeJobId = null;
     }
 
@@ -141,15 +177,103 @@ public class ResultMergeService implements DisposableBean {
     }
 
     private void ensurePartialResultsTable(QueryResult result) throws SQLException {
-        if (partialResultsConnection == null || partialResultsConnection.isClosed()) {
-            partialResultsConnection = DriverManager.getConnection("jdbc:duckdb:");
-        }
+        ensurePartialResultsConnection();
 
         if (!partialResultsTableCreated) {
             try (Statement statement = partialResultsConnection.createStatement()) {
                 statement.execute(createPartialResultsTableSql(result));
                 partialResultsTableCreated = true;
             }
+        }
+    }
+
+    private void importArrowPartialResult(UUID taskId, QueryResultArtifact artifact)
+            throws SQLException, IOException {
+        DuckDBConnection connection = duckDbConnection();
+        String streamName = arrowStreamName(taskId);
+
+        try (RootAllocator allocator = ArrowMemory.rootAllocator();
+             InputStream input = Files.newInputStream(artifact.path());
+             ArrowStreamReader reader = new ArrowStreamReader(input, allocator);
+             ArrowArrayStream arrowStream = ArrowArrayStream.allocateNew(allocator);
+             Statement statement = connection.createStatement()) {
+            Data.exportArrayStream(allocator, reader, arrowStream);
+            connection.registerArrowStream(streamName, arrowStream);
+            if (!partialResultsTableCreated) {
+                statement.execute("CREATE TEMP TABLE partial_results AS SELECT * FROM "
+                        + quoteIdentifier(streamName));
+                partialResultsTableCreated = true;
+            } else {
+                statement.execute("INSERT INTO partial_results SELECT * FROM "
+                        + quoteIdentifier(streamName));
+            }
+        }
+    }
+
+    private void validatePartialResultArtifact(QueryResultArtifact artifact) {
+        if (artifact == null) {
+            throw new IllegalArgumentException("Partial result artifact is missing");
+        }
+    }
+
+    private DuckDBConnection duckDbConnection() throws SQLException {
+        return (DuckDBConnection) ensurePartialResultsConnection();
+    }
+
+    private Connection ensurePartialResultsConnection() throws SQLException {
+        if (partialResultsConnection == null || partialResultsConnection.isClosed()) {
+            partialResultsConnection = DriverManager.getConnection("jdbc:duckdb:");
+        }
+        return partialResultsConnection;
+    }
+
+    private String arrowStreamName(UUID taskId) {
+        String suffix = taskId == null
+                ? UUID.randomUUID().toString()
+                : taskId.toString();
+        return "arrow_partial_" + suffix.replace("-", "_");
+    }
+
+    private MergedResultArtifact emptyMergedResultArtifact() {
+        Path outputPath = null;
+        try {
+            outputPath = Files.createTempFile("tray-merged-result-", ".csv");
+            return new MergedResultArtifact(outputPath, 0);
+        } catch (IOException e) {
+            deleteIfExists(outputPath);
+            throw new IllegalStateException(
+                    "Failed to create empty merged result: " + e.getMessage(),
+                    e);
+        }
+    }
+
+    private String copyToCsvSql(String combineSql, Path outputPath) {
+        return "COPY (" + combineSql + ") TO '"
+                + escapeSqlPath(outputPath)
+                + "' (HEADER, DELIMITER ',')";
+    }
+
+    private String escapeSqlPath(Path path) {
+        return path.toAbsolutePath().toString()
+                .replace("\\", "/")
+                .replace("'", "''");
+    }
+
+    private void deleteMergedResultArtifact() {
+        if (mergedResult == null) {
+            return;
+        }
+        deleteIfExists(mergedResult.path());
+        mergedResult = null;
+    }
+
+    private void deleteIfExists(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
         }
     }
 

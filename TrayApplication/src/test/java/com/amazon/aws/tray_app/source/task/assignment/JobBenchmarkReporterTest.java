@@ -6,6 +6,7 @@ import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
@@ -36,6 +37,7 @@ class JobBenchmarkReporterTest {
                 new ChunkBoundary(0, 10),
                 schema(),
                 "SELECT SUM(value) FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(localTask, remoteTask),
                 256L * 1024 * 1024);
@@ -58,7 +60,9 @@ class JobBenchmarkReporterTest {
                 UUID.randomUUID(),
                 new ChunkBoundary(10, 20),
                 "SELECT value FROM input_table",
-                null);
+                null,
+                null,
+                false);
     }
 
     private static CsvSchema schema() {

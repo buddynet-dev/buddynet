@@ -4,6 +4,8 @@ import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
+import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,12 +64,21 @@ public class TaskResultRecorder implements DisposableBean {
      * Queues an already ownership-validated task result for asynchronous storage.
      */
     public void recordAsync(PendingTaskResult pending, TaskAssignmentService assignmentService) {
-        resultRecorder.execute(() -> recordPendingResult(pending, assignmentService));
+        try {
+            resultRecorder.execute(new PendingResultTask(pending, assignmentService));
+        } catch (RuntimeException e) {
+            closeArtifact(pending);
+            throw e;
+        }
     }
 
     @Override
     public void destroy() {
-        resultRecorder.shutdownNow();
+        for (Runnable abandoned : resultRecorder.shutdownNow()) {
+            if (abandoned instanceof PendingResultTask task) {
+                closeArtifact(task.pending);
+            }
+        }
     }
 
     private void recordPendingResult(PendingTaskResult pending, TaskAssignmentService assignmentService) {
@@ -78,20 +89,51 @@ public class TaskResultRecorder implements DisposableBean {
                 return;
             }
 
-            long insertStart = System.nanoTime();
-            boolean recorded = resultMergeService.addPartialResult(
-                    pending.jobId(), pending.task().taskId(), pending.result());
+            QueryResultArtifact artifact = pending.result() instanceof QueryResultArtifact queryResultArtifact
+                    ? queryResultArtifact
+                    : null;
+            long importStart = System.nanoTime();
+            boolean recorded = artifact == null
+                    ? resultMergeService.addPartialResult(
+                            pending.jobId(),
+                            pending.task().taskId(),
+                            (QueryResult) pending.result())
+                    : resultMergeService.addPartialResult(
+                            pending.jobId(),
+                            pending.task().taskId(),
+                            artifact);
             if (!recorded) {
                 log.warn("Ignoring result for task {} from worker {} because job {} no longer owns the result store",
                         shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
                 return;
             }
-            recordResultPhase("result-insert", System.nanoTime() - insertStart);
+            long importNanos = System.nanoTime() - importStart;
+            recordResultPhase(artifact == null ? "result-insert" : "arrow-import", importNanos);
+            log.info("[result-recorder] task={} worker={} format={} bytes={} import={}ms",
+                    shortId(pending.task().taskId()),
+                    shortId(pending.workerId()),
+                    artifact == null ? "QUERY_RESULT_JSON" : "ARROW_IPC_STREAM",
+                    artifact == null ? 0 : artifact.sizeBytes(),
+                    millis(importNanos));
             pending.task().markCompleted();
             completeJobIfDone(pending.jobId(), assignmentService);
         } catch (RuntimeException e) {
             assignmentService.markActiveJobFailed(pending.jobId(), "task " + shortId(pending.task().taskId())
                     + " result could not be recorded", e);
+        } finally {
+            closeArtifact(pending);
+        }
+    }
+
+    private void closeArtifact(PendingTaskResult pending) {
+        if (!(pending.result() instanceof QueryResultArtifact artifact)) {
+            return;
+        }
+        try {
+            artifact.close();
+        } catch (java.io.IOException e) {
+            log.warn("Failed to delete source result artifact {}: {}",
+                    artifact.path(), e.getMessage());
         }
     }
 
@@ -127,8 +169,29 @@ public class TaskResultRecorder implements DisposableBean {
         resultStats.recordPhase(phase, nanos);
     }
 
+    private long millis(long nanos) {
+        return nanos / 1_000_000;
+    }
+
     private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
+    }
+
+    private final class PendingResultTask implements Runnable {
+
+        private final PendingTaskResult pending;
+        private final TaskAssignmentService assignmentService;
+
+        private PendingResultTask(PendingTaskResult pending,
+                                  TaskAssignmentService assignmentService) {
+            this.pending = pending;
+            this.assignmentService = assignmentService;
+        }
+
+        @Override
+        public void run() {
+            recordPendingResult(pending, assignmentService);
+        }
     }
 
 }
