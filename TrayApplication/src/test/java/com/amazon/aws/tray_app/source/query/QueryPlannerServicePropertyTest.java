@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.*;
 class QueryPlannerServicePropertyTest {
     
     private final QueryPlannerService planner = new QueryPlannerService(
-            new QueryValidatorService(), new AggregationRewriter());
+            new QueryValidatorService(), new AggregationRewriter(), false);
     
     // ========== Property 7: Simple SELECT Preservation ==========
     
@@ -409,7 +409,7 @@ class QueryPlannerServicePropertyTest {
     // ========== Property 21: ORDER BY Placement ==========
     
     @Property
-    @Label("Property 21a: ORDER BY appears in both per-chunk and combine")
+    @Label("Property 21a: ORDER BY appears only in the combine query")
     void orderByOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String column) throws Exception {
@@ -419,8 +419,7 @@ class QueryPlannerServicePropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should have ORDER BY (workers pre-sort)
-        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -428,7 +427,7 @@ class QueryPlannerServicePropertyTest {
     }
     
     @Property
-    @Label("Property 21b: ORDER BY with aggregation appears in both per-chunk and combine")
+    @Label("Property 21b: Aggregation ORDER BY appears only in the combine query")
     void orderByWithAggregationOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String groupCol,
@@ -442,7 +441,7 @@ class QueryPlannerServicePropertyTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
     }
     

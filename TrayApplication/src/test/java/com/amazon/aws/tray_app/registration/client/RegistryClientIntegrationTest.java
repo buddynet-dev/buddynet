@@ -5,6 +5,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.tray.TrayManager;
 import com.amazon.aws.tray_app.worker.WorkerService;
@@ -53,6 +54,9 @@ class RegistryClientIntegrationTest {
 
     @MockitoBean
     JobService jobService;
+
+    @MockitoBean
+    PreparedCsvChunkService preparedCsvChunkService;
 
     @MockitoBean
     WorkerService workerService;
@@ -139,6 +143,21 @@ class RegistryClientIntegrationTest {
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/heartbeat"))
                         .withRequestBody(matchingJsonPath("$.hasJob", equalTo("true"))));
+    }
+
+    @Test
+    void heartbeatRequest_keepsSourceVisibleAfterPreparationCompletes()
+            throws Exception {
+        when(jobService.hasRunningJob()).thenReturn(false);
+        when(preparedCsvChunkService.hasWorkerVisibleWork()).thenReturn(true);
+
+        Thread.sleep(500);
+
+        wireMock.verify(moreThanOrExactly(1),
+                putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath(
+                                "$.hasJob",
+                                equalTo("true"))));
     }
 
     @Test

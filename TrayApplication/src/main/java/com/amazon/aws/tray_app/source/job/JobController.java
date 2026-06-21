@@ -2,6 +2,7 @@ package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.job.result.JobResultDownloadService;
 
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,13 +44,14 @@ public class JobController {
     }
 
     @GetMapping(value = "/{jobId}/result", produces = "text/csv")
-    public ResponseEntity<byte[]> downloadResult(@PathVariable UUID jobId) {
+    public ResponseEntity<FileSystemResource> downloadResult(@PathVariable UUID jobId) {
         return jobResultDownloadService.prepareDownload(jobId)
                 .map(download -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType("text/csv"))
+                        .contentLength(download.sizeBytes())
                         .header(HttpHeaders.CONTENT_DISPOSITION,
                                 "attachment; filename=\"" + download.filename() + "\"")
-                        .body(download.content()))
+                        .body(new FileSystemResource(download.path())))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

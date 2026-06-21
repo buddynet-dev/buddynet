@@ -4,13 +4,16 @@ import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.chunking.boundary.ChunkingResult;
 import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkPlan;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
-import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkSet;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
+import com.amazon.aws.tray_app.source.query.ResultTransportStrategyService;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.tray_app.source.benchmark.BaselineBenchmarkService;
@@ -21,6 +24,7 @@ import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.assignment.TaskResultRecorder;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,6 +51,7 @@ class JobServiceTest {
     private CsvChunkerService csvChunkerService;
     private PreparedCsvChunkService preparedCsvChunkService;
     private QueryPlannerService queryPlannerService;
+    private ResultTransportStrategyService resultTransportStrategyService;
     private TaskAssignmentService taskAssignmentService;
     private ApplicationEventPublisher eventPublisher;
     private JobService jobService;
@@ -57,6 +62,7 @@ class JobServiceTest {
         csvChunkerService = mock(CsvChunkerService.class);
         preparedCsvChunkService = mock(PreparedCsvChunkService.class);
         queryPlannerService = mock(QueryPlannerService.class);
+        resultTransportStrategyService = mock(ResultTransportStrategyService.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
         TaskResultRecorder taskResultRecorder = new TaskResultRecorder(
                 new ResultMergeService(),
@@ -64,23 +70,35 @@ class JobServiceTest {
                 new JobBenchmarkReporter(
                         mock(TaskMetricsCollector.class),
                         mock(BaselineBenchmarkService.class)));
-        taskAssignmentService = new TaskAssignmentService(taskResultRecorder, eventPublisher, Duration.ofSeconds(10));
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        workerStatusTracker.setEnabled(false);
+        taskAssignmentService = new TaskAssignmentService(
+                taskResultRecorder,
+                eventPublisher,
+                mock(StagingAssignmentService.class),
+                preparedCsvChunkService,
+                workerStatusTracker,
+                Duration.ofSeconds(10));
         jobService = new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
-                queryPlannerService, taskAssignmentService, eventPublisher, DataSize.ofBytes(10));
+                queryPlannerService, resultTransportStrategyService,
+                taskAssignmentService, eventPublisher,
+                DataSize.ofBytes(10));
 
         fileId = UUID.randomUUID();
         Path filePath = Path.of("data.csv");
         CsvSchema schema = new CsvSchema(List.of());
         when(localFileRegistry.require(fileId))
-                .thenReturn(new RegisteredLocalFile(fileId, filePath, "data.csv", 20L, 0L, schema));
+                .thenReturn(new RegisteredLocalFile(fileId, filePath, "data.csv", 20L, 1L, schema));
         when(queryPlannerService.plan(any()))
                 .thenReturn(new PlanningResult("SELECT * FROM data", "SELECT * FROM partial_results"));
+        when(resultTransportStrategyService.choose(any(), any(), any()))
+                .thenReturn(ResultTransportFormat.ARROW_IPC_STREAM);
         when(csvChunkerService.computeBoundaries(eq(filePath), eq(10L)))
                 .thenReturn(new ChunkingResult(new ChunkBoundary(0, 1), List.of(
                         new ChunkBoundary(1, 10),
                         new ChunkBoundary(10, 20)
                 )));
-        when(preparedCsvChunkService.completed(fileId))
+        when(preparedCsvChunkService.plan(fileId))
                 .thenReturn(java.util.Optional.empty());
     }
 
@@ -90,35 +108,83 @@ class JobServiceTest {
 
         assertThat(jobService.activeJob()).isSameAs(job);
         assertThat(jobService.hasRunningJob()).isTrue();
+        assertThat(job.resultTransportFormat())
+                .isEqualTo(ResultTransportFormat.ARROW_IPC_STREAM);
         assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isPresent();
         verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
-        verify(preparedCsvChunkService).discard(fileId);
     }
 
     @Test
-    void createJob_reusesCompletedPreparedChunks() {
+    void createJob_resolvesReadyPreparedChunkWhenTaskIsAssigned() {
         Path preparedFile = Path.of("prepared.csv");
         ChunkBoundary header = new ChunkBoundary(0, 1);
         ChunkBoundary chunk = new ChunkBoundary(1, 20);
         UUID generationId = UUID.randomUUID();
-        when(preparedCsvChunkService.completed(fileId))
-                .thenReturn(java.util.Optional.of(new PreparedCsvChunkSet(
+        StagingChunkId stagingChunkId =
+                new StagingChunkId(fileId, generationId, 0);
+        when(preparedCsvChunkService.plan(fileId))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunkPlan(
                         fileId,
                         generationId,
-                        Path.of("data.csv"),
-                        20L,
-                        0L,
                         header,
-                        List.of(new PreparedCsvChunk(
-                                new StagingChunkId(fileId, generationId, 0),
-                                chunk,
-                                preparedFile,
-                                20L)))));
+                        List.of(chunk),
+                        0)));
+        when(preparedCsvChunkService.readyChunk(stagingChunkId))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunk(
+                        stagingChunkId,
+                        chunk,
+                        preparedFile,
+                        20L)));
 
         Job job = createJob();
 
         assertThat(job.tasks()).hasSize(1);
-        assertThat(job.tasks().getFirst().preparedChunkFile()).isEqualTo(preparedFile);
+        assertThat(job.tasks().getFirst().preparedChunkFile()).isNull();
+        assertThat(job.tasks().getFirst().stagingChunkId()).isEqualTo(stagingChunkId);
+        assertThat(job.tasks().getFirst().sourceOwned()).isFalse();
+        UUID workerId = UUID.randomUUID();
+        TaskAssignmentResponse assignment =
+                taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+        assertThat(taskAssignmentService.assignedTaskChunk(
+                assignment.taskId(),
+                workerId).orElseThrow().preparedChunkFile())
+                .isEqualTo(preparedFile);
+        verify(csvChunkerService, org.mockito.Mockito.never())
+                .computeBoundaries(any(), anyLong());
+    }
+
+    @Test
+    void createJob_usesPlanWhileRemainingChunksAreStillBeingPrepared() {
+        ChunkBoundary header = new ChunkBoundary(0, 1);
+        ChunkBoundary firstBoundary = new ChunkBoundary(1, 10);
+        ChunkBoundary secondBoundary = new ChunkBoundary(10, 20);
+        UUID generationId = UUID.randomUUID();
+        StagingChunkId firstId = new StagingChunkId(fileId, generationId, 0);
+        StagingChunkId secondId = new StagingChunkId(fileId, generationId, 1);
+        Path firstPreparedFile = Path.of("prepared-0.csv");
+        when(preparedCsvChunkService.plan(fileId))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunkPlan(
+                        fileId,
+                        generationId,
+                        header,
+                        List.of(firstBoundary, secondBoundary),
+                        1)));
+        when(preparedCsvChunkService.readyChunk(firstId))
+                .thenReturn(java.util.Optional.of(new PreparedCsvChunk(
+                        firstId,
+                        firstBoundary,
+                        firstPreparedFile,
+                        10L)));
+
+        Job job = createJob();
+
+        assertThat(job.tasks()).hasSize(2);
+        assertThat(job.tasks().get(0).preparedChunkFile()).isNull();
+        assertThat(job.tasks().get(0).stagingChunkId()).isEqualTo(firstId);
+        assertThat(job.tasks().get(0).sourceOwned()).isFalse();
+        assertThat(job.tasks().get(1).preparedChunkFile()).isNull();
+        assertThat(job.tasks().get(1).stagingChunkId()).isEqualTo(secondId);
+        assertThat(job.tasks().get(1).sourceOwned()).isTrue();
         verify(csvChunkerService, org.mockito.Mockito.never())
                 .computeBoundaries(any(), anyLong());
     }

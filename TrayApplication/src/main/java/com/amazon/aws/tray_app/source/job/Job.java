@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
 
@@ -19,6 +20,7 @@ public class Job {
     private final ChunkBoundary headerBoundary;
     private final CsvSchema schema;
     private final String combineSql;
+    private final ResultTransportFormat resultTransportFormat;
     private final List<Task> tasks;
     private final long chunkSizeBytes;
     private final Instant startedAt;
@@ -30,6 +32,7 @@ public class Job {
                ChunkBoundary headerBoundary,
                CsvSchema schema,
                String combineSql,
+               ResultTransportFormat resultTransportFormat,
                JobStatus status,
                List<Task> tasks,
                long chunkSizeBytes) {
@@ -38,6 +41,7 @@ public class Job {
         this.headerBoundary = headerBoundary;
         this.schema = schema;
         this.combineSql = combineSql;
+        this.resultTransportFormat = resultTransportFormat;
         this.status = status;
         this.tasks = List.copyOf(tasks);
         this.chunkSizeBytes = chunkSizeBytes;
@@ -49,6 +53,7 @@ public class Job {
     public ChunkBoundary headerBoundary() { return headerBoundary; }
     public CsvSchema schema() { return schema; }
     public String combineSql() { return combineSql; }
+    public ResultTransportFormat resultTransportFormat() { return resultTransportFormat; }
     public List<Task> tasks() { return tasks; }
     public long chunkSizeBytes() { return chunkSizeBytes; }
     public Instant startedAt() { return startedAt; }

@@ -6,7 +6,6 @@ import com.amazon.aws.tray_app.source.job.JobStatus;
 import com.amazon.aws.tray_app.source.task.result.ResultMergeService;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,14 +17,11 @@ public class JobResultDownloadService {
 
     private final JobService jobService;
     private final ResultMergeService resultMergeService;
-    private final QueryResultCsvSerializer csvSerializer;
 
     public JobResultDownloadService(JobService jobService,
-                                    ResultMergeService resultMergeService,
-                                    QueryResultCsvSerializer csvSerializer) {
+                                    ResultMergeService resultMergeService) {
         this.jobService = jobService;
         this.resultMergeService = resultMergeService;
-        this.csvSerializer = csvSerializer;
     }
 
     public Optional<JobResultDownload> prepareDownload(UUID jobId) {
@@ -39,9 +35,10 @@ public class JobResultDownloadService {
         }
 
         return resultMergeService.mergedResult()
-                .map(result -> new JobResultDownload(
+                .map(artifact -> new JobResultDownload(
                         "job-" + jobId + "-result.csv",
-                        csvSerializer.serialize(result).getBytes(StandardCharsets.UTF_8)
+                        artifact.path(),
+                        artifact.sizeBytes()
                 ));
     }
 }
