@@ -38,10 +38,16 @@ if ($ReleaseBaseUrl -notmatch '^https://') {
 # --- Architecture detection ---
 
 function Get-Arch {
-    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    # PROCESSOR_ARCHITEW6432 is set when running a 32-bit PowerShell on a
+    # 64-bit Windows install (WOW64); it holds the real underlying arch in
+    # that case, overriding the misleading "x86" in PROCESSOR_ARCHITECTURE.
+    $arch = $env:PROCESSOR_ARCHITECTURE
+    if ($env:PROCESSOR_ARCHITEW6432) {
+        $arch = $env:PROCESSOR_ARCHITEW6432
+    }
     switch ($arch) {
-        'X64'   { return 'amd64' }
-        'Arm64' { return 'arm64' }
+        'AMD64' { return 'amd64' }
+        'ARM64' { return 'arm64' }
         default { Die "unsupported platform: arch=$arch. Only amd64 and arm64 are supported." }
     }
 }
