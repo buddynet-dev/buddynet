@@ -1,10 +1,10 @@
 package com.amazon.aws.tray_app.source.job;
 
-import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
-import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunk;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkSet;
+import com.amazon.aws.tray_app.source.chunking.boundary.ChunkingResult;
+import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkSet;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;

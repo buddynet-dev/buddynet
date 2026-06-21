@@ -1,5 +1,6 @@
-package com.amazon.aws.tray_app.source.chunking;
+package com.amazon.aws.tray_app.source.chunking.boundary;
 
+import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;

@@ -3,7 +3,7 @@ package com.amazon.aws.tray_app;
 import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.config.RegistryProperties;
 import com.amazon.aws.tray_app.config.TrayProperties;
-import com.amazon.aws.tray_app.source.chunking.PrechunkProperties;
+import com.amazon.aws.tray_app.source.chunking.preparation.PrechunkProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

@@ -1,4 +1,4 @@
-package com.amazon.aws.tray_app.source.task.transfer;
+package com.amazon.aws.tray_app.source.transfer;
 
 import org.junit.jupiter.api.Test;
 

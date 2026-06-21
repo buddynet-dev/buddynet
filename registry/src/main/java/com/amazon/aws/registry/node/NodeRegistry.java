@@ -101,12 +101,13 @@ public class NodeRegistry {
                 .toList();
     }
 
-    public List<String> getJobNodeUrls() {
+    public List<String> getJobNodeUrls(UUID excludedNodeId) {
         Instant cutoff = Instant.now().minusMillis(stalenessThresholdMs);
 
         return table.values().stream()
                 .filter(node -> !node.lastSeen().isBefore(cutoff))
                 .filter(node -> nodesWithJobs.contains(node.nodeId()))
+                .filter(node -> !node.nodeId().equals(excludedNodeId))
                 .map(node -> "http://" + node.ip() + ":" + node.port())
                 .toList();
     }

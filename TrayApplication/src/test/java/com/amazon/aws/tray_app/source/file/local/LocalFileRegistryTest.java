@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.file.local;
 
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,8 +19,13 @@ class LocalFileRegistryTest {
 
     private final PreparedCsvChunkService preparedCsvChunkService =
             mock(PreparedCsvChunkService.class);
+    private final StagingAssignmentService stagingAssignmentService =
+            mock(StagingAssignmentService.class);
     private final LocalFileRegistry registry =
-            new LocalFileRegistry(new CsvSchemaService(), preparedCsvChunkService);
+            new LocalFileRegistry(
+                    new CsvSchemaService(),
+                    preparedCsvChunkService,
+                    stagingAssignmentService);
 
     @TempDir
     Path tempDir;
@@ -65,6 +71,7 @@ class LocalFileRegistryTest {
         registry.remove(registered.fileId());
 
         assertThat(registry.size()).isZero();
+        verify(stagingAssignmentService).invalidateFile(registered.fileId());
         verify(preparedCsvChunkService).discard(registered.fileId());
         assertThatThrownBy(() -> registry.require(registered.fileId()))
                 .isInstanceOf(IllegalArgumentException.class);

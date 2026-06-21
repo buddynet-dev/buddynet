@@ -1,8 +1,6 @@
-package com.amazon.aws.tray_app.source.chunking;
+package com.amazon.aws.tray_app.source.chunking.boundary;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
-import com.amazon.aws.tray_app.source.chunking.CsvChunkerService;
-import com.amazon.aws.tray_app.source.chunking.ChunkingResult;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;

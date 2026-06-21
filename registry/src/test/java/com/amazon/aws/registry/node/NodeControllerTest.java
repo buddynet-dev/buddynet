@@ -34,6 +34,13 @@ class NodeControllerTest {
         static final String HEARTBEAT_WITHOUT_JOB_BODY = """
                         {"nodeId": "%s", "ip": "192.168.1.5", "port": 8080, "hasJob": false}
                         """.formatted(NODE_ID);
+        static final String WORKER_ID = "550e8400-e29b-41d4-a716-446655440001";
+        static final String WORKER_BODY = """
+                        {"nodeId": "%s", "ip": "192.168.1.6", "port": 8081}
+                        """.formatted(WORKER_ID);
+        static final String WORKER_HEARTBEAT_BODY = """
+                        {"nodeId": "%s", "ip": "192.168.1.6", "port": 8081, "hasJob": false}
+                        """.formatted(WORKER_ID);
 
         @Autowired
         WebApplicationContext context;
@@ -170,6 +177,17 @@ class NodeControllerTest {
                                 .content(HEARTBEAT_WITH_JOB_BODY))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
+                                .andExpect(jsonPath("$.jobNodeUrls").isEmpty());
+
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(WORKER_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(put("/nodes/heartbeat")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(WORKER_HEARTBEAT_BODY))
+                                .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.jobNodeUrls[0]").value("http://192.168.1.5:8080"));
         }
 
@@ -183,8 +201,8 @@ class NodeControllerTest {
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(HEARTBEAT_WITH_JOB_BODY))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+                                .andExpect(status().isOk());
+                assertThat(nodeRegistry.getJobNodeUrls(null)).isNotEmpty();
 
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -204,8 +222,8 @@ class NodeControllerTest {
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(HEARTBEAT_WITH_JOB_BODY))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+                                .andExpect(status().isOk());
+                assertThat(nodeRegistry.getJobNodeUrls(null)).isNotEmpty();
 
                 mockMvc.perform(put("/nodes/register")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -213,7 +231,7 @@ class NodeControllerTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.alreadyKnown").value(true));
 
-                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
+                assertThat(nodeRegistry.getJobNodeUrls(null)).isEmpty();
         }
 
         @Test
@@ -226,12 +244,12 @@ class NodeControllerTest {
                 mockMvc.perform(put("/nodes/heartbeat")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(HEARTBEAT_WITH_JOB_BODY))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.jobNodeUrls").isNotEmpty());
+                                .andExpect(status().isOk());
+                assertThat(nodeRegistry.getJobNodeUrls(null)).isNotEmpty();
 
                 Thread.sleep(75);
 
-                assertThat(nodeRegistry.getJobNodeUrls()).isEmpty();
+                assertThat(nodeRegistry.getJobNodeUrls(null)).isEmpty();
         }
 
         @Test
