@@ -7,6 +7,12 @@ The repository currently contains two main applications:
 - `registry`
 - `TrayApplication`
 
+## Documentation
+
+- Registry overview and docs: [`registry/README.md`](registry/README.md)
+- TrayApplication overview and backend docs: [`TrayApplication/README.md`](TrayApplication/README.md)
+- Frontend setup and frontend docs: [`TrayApplication/frontend/README.md`](TrayApplication/frontend/README.md)
+
 ## Prerequisites
 
 Before running the tests locally, make sure you have the following installed:
