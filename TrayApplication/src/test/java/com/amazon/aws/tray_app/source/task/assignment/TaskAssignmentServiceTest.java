@@ -62,6 +62,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(
                         new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),
@@ -114,6 +115,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(localTask, remoteTask),
                 0);
@@ -157,6 +159,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask, localTask),
                 0);
@@ -195,6 +198,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask),
                 0);
@@ -231,6 +235,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(remoteTask),
                 0);
@@ -265,6 +270,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(localTask),
                 0);
@@ -302,6 +308,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(firstTask, cachedTask),
                 0);
@@ -344,6 +351,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(protectedTask, availableTask),
                 0);
@@ -378,6 +386,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(protectedTask),
                 0);
@@ -409,6 +418,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(task),
                 0);
@@ -516,6 +526,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(task),
                 0);
@@ -617,6 +628,7 @@ class TaskAssignmentServiceTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT missing_column FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 List.of(
                         new Task(UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false),

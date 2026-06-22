@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.job;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
@@ -44,7 +45,7 @@ class JobTest {
 
     private static Job jobWithTasks(Task... tasks) {
         return new Job(UUID.randomUUID(), Path.of("data.csv"), new ChunkBoundary(0, 1), schema(), "SELECT * FROM data",
-                JobStatus.RUNNING, List.of(tasks), 0);
+                ResultTransportFormat.QUERY_RESULT_JSON, JobStatus.RUNNING, List.of(tasks), 0);
     }
 
     private static Task task(long startByte, long endByte) {

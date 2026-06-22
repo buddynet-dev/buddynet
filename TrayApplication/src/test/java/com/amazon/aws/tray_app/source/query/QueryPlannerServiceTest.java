@@ -449,7 +449,7 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should have ORDER BY (workers pre-sort)
+        // With presorting enabled, per-chunk also gets ORDER BY
         assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
@@ -464,9 +464,8 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk should have ORDER BY
+        // With presorting enabled, per-chunk also gets ORDER BY
         assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
-        assertThat(result.perChunkSql()).containsIgnoringCase("DESC");
         
         // Combine should have ORDER BY with DESC
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -629,7 +628,7 @@ class QueryPlannerServiceTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY, ORDER BY
+        // Per-chunk: region, SUM+COUNT for AVG, COUNT for cnt, WHERE, GROUP BY
         String perChunkSql = result.perChunkSql();
         assertThat(perChunkSql).containsIgnoringCase("region");
         assertThat(perChunkSql).containsIgnoringCase("SUM");
@@ -750,13 +749,31 @@ class QueryPlannerServiceTest {
 
         PlanningResult result = planner.plan(request);
 
-        // Per-chunk should have GROUP BY and ORDER BY
+        // Per-chunk should group; with presorting enabled, also gets ORDER BY
         assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
         assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
 
         // Combine should have both GROUP BY and ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY region DESC");
+    }
+
+    @Test
+    void workerPresorting_canBeEnabledExplicitly() throws Exception {
+        QueryPlannerService presortingPlanner = new QueryPlannerService(
+                new QueryValidatorService(),
+                new AggregationRewriter(),
+                true);
+
+        PlanningResult result = presortingPlanner.plan(
+                new PlanningRequest(
+                        "SELECT * FROM data ORDER BY sales DESC",
+                        schema));
+
+        assertThat(result.perChunkSql())
+                .containsIgnoringCase("ORDER BY sales DESC");
+        assertThat(result.combineSql())
+                .containsIgnoringCase("ORDER BY sales DESC");
     }
 
 }

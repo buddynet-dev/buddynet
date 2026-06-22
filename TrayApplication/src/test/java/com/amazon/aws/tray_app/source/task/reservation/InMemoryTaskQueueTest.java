@@ -3,6 +3,7 @@ package com.amazon.aws.tray_app.source.task.reservation;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.model.Task;
@@ -198,6 +199,7 @@ class InMemoryTaskQueueTest {
                 new ChunkBoundary(0, 1),
                 schema(),
                 "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
                 JobStatus.RUNNING,
                 tasks,
                 0);

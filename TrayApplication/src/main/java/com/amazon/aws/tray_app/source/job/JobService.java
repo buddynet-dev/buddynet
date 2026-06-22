@@ -7,6 +7,7 @@ import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkServi
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
 import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
+import com.amazon.aws.tray_app.source.query.ResultTransportStrategyService;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.QueryPlannerService;
@@ -43,6 +44,7 @@ public class JobService {
     private final CsvChunkerService csvChunkerService;
     private final PreparedCsvChunkService preparedCsvChunkService;
     private final QueryPlannerService queryPlannerService;
+    private final ResultTransportStrategyService resultTransportStrategyService;
     private final TaskAssignmentService taskAssignmentService;
     private final ApplicationEventPublisher eventPublisher;
     private final long chunkSizeBytes;
@@ -51,6 +53,7 @@ public class JobService {
                       CsvChunkerService csvChunkerService,
                       PreparedCsvChunkService preparedCsvChunkService,
                       QueryPlannerService queryPlannerService,
+                      ResultTransportStrategyService resultTransportStrategyService,
                       TaskAssignmentService taskAssignmentService,
                       ApplicationEventPublisher eventPublisher,
                       @Value("${source.chunk-size:256MB}") DataSize chunkSize) {
@@ -58,6 +61,7 @@ public class JobService {
         this.csvChunkerService = csvChunkerService;
         this.preparedCsvChunkService = preparedCsvChunkService;
         this.queryPlannerService = queryPlannerService;
+        this.resultTransportStrategyService = resultTransportStrategyService;
         this.taskAssignmentService = taskAssignmentService;
         this.eventPublisher = eventPublisher;
         this.chunkSizeBytes = chunkSize.toBytes();
@@ -68,36 +72,51 @@ public class JobService {
             throw new IllegalStateException("This node already has an active job");
         }
 
+        long createStart = System.nanoTime();
         RegisteredLocalFile localFile = localFileRegistry.require(fileId);
 
         try {
+            long planningStart = System.nanoTime();
             PlanningResult plan = queryPlannerService.plan(
                     new PlanningRequest(pipeline, localFile.schema()));
+            long planningNanos = System.nanoTime() - planningStart;
 
+            long transportStart = System.nanoTime();
+            var resultTransportFormat = resultTransportStrategyService.choose(
+                    pipeline,
+                    localFile.path(),
+                    localFile.schema());
+            long transportNanos = System.nanoTime() - transportStart;
+
+            long preparedPlanStart = System.nanoTime();
             Optional<PreparedCsvChunkPlan> preparedPlan =
                     preparedCsvChunkService.plan(fileId);
+            long preparedPlanNanos = System.nanoTime() - preparedPlanStart;
             if (preparedPlan.isEmpty()) {
                 preparedCsvChunkService.discard(fileId);
             }
 
+            long chunkingStart = System.nanoTime();
             ChunkingResult chunkingResult = preparedPlan
                     .map(preparation -> new ChunkingResult(
                             preparation.headerBoundary(),
                             preparation.chunkBoundaries()))
                     .orElseGet(() -> csvChunkerService.computeBoundaries(
                             localFile.path(), chunkSizeBytes));
+            long chunkingNanos = System.nanoTime() - chunkingStart;
 
             if (chunkingResult.chunks().isEmpty()) {
                 preparedCsvChunkService.discard(fileId);
                 throw new IllegalArgumentException("CSV file has no data rows");
             }
 
+            long taskBuildStart = System.nanoTime();
             List<Task> tasks = preparedPlan
                     .map(preparation -> IntStream.range(
                                     0,
                                     preparation.chunkBoundaries().size())
                             .mapToObj(index -> {
-                                StagingChunkId stagingId = new StagingChunkId(
+                                var stagingId = new StagingChunkId(
                                         fileId,
                                         preparation.generationId(),
                                         index);
@@ -121,6 +140,7 @@ public class JobService {
                                     null,
                                     false))
                             .toList());
+            long taskBuildNanos = System.nanoTime() - taskBuildStart;
 
             Job job = new Job(
                     UUID.randomUUID(),
@@ -128,6 +148,7 @@ public class JobService {
                     chunkingResult.headerBoundary(),
                     localFile.schema(),
                     plan.combineSql(),
+                    resultTransportFormat,
                     JobStatus.RUNNING,
                     tasks,
                     chunkSizeBytes);
@@ -137,13 +158,20 @@ public class JobService {
             long sourceOwnedTasks = tasks.stream()
                     .filter(Task::sourceOwned)
                     .count();
-            log.info("Created job {} for file {} with {} task(s) preparedPlan={} sourceOwnedTasks={} remoteEligibleTasks={}",
+            log.info("Created job {} for file {} with {} task(s) resultTransportFormat={} preparationGeneration={} sourceOwnedTasks={} remoteEligibleTasks={} planning={}ms transportDecision={}ms prechunkPlan={}ms chunking={}ms taskBuild={}ms total={}ms",
                     job.jobId(),
                     fileId,
                     job.tasks().size(),
-                    preparedPlan.isPresent(),
+                    resultTransportFormat,
+                    preparedPlan.map(PreparedCsvChunkPlan::generationId).orElse(null),
                     sourceOwnedTasks,
-                    tasks.size() - sourceOwnedTasks);
+                    tasks.size() - sourceOwnedTasks,
+                    millis(planningNanos),
+                    millis(transportNanos),
+                    millis(preparedPlanNanos),
+                    millis(chunkingNanos),
+                    millis(taskBuildNanos),
+                    millis(System.nanoTime() - createStart));
             return job;
         } catch (InvalidSqlException | NonParallelizableException | SchemaValidationException e) {
             log.warn("Job creation rejected by query validation: {}", e.getMessage());
@@ -207,6 +235,10 @@ public class JobService {
         return job.tasks().stream()
                 .filter(task -> task.status() == status)
                 .count();
+    }
+
+    private long millis(long nanos) {
+        return nanos / 1_000_000;
     }
 
     private String shortId(UUID id) {
