@@ -108,6 +108,7 @@ func TestDockerGuidance_PlatformSpecificMessages(t *testing.T) {
 	}{
 		{"darwin", "Docker Desktop", "Docker Desktop"},
 		{"linux", "package manager", "systemctl"},
+		{"windows", "Docker Desktop", "Docker Desktop"},
 	}
 	for _, tt := range tests {
 		state := testAppState()

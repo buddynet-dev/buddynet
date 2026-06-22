@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os/exec"
+	"runtime"
 
 	"buddynet.dev/installer/internal/app"
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,10 +31,19 @@ func NewLogsModel() LogsModel {
 // while the subprocess owns the terminal directly.
 const logsCtrlCHint = "Following logs — press Ctrl+C to stop and return to the menu."
 
-// Init launches `docker logs -f` with direct terminal access.
+// Init launches `docker logs -f` with direct terminal access. The hint is
+// printed by the same shell command rather than via Go's stdout, since it
+// must appear after tea.ExecProcess hands off the real terminal, not before.
 func (m LogsModel) Init() tea.Cmd {
-	script := fmt.Sprintf("printf '%%s\\n\\n' '%s'; exec docker logs -f --tail 200 %s", logsCtrlCHint, containerName)
-	cmd := exec.Command("sh", "-c", script)
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		// No POSIX sh on native Windows; cmd.exe is always present.
+		script := fmt.Sprintf("echo %s & docker logs -f --tail 200 %s", logsCtrlCHint, containerName)
+		cmd = exec.Command("cmd", "/C", script)
+	} else {
+		script := fmt.Sprintf("printf '%%s\\n\\n' '%s'; exec docker logs -f --tail 200 %s", logsCtrlCHint, containerName)
+		cmd = exec.Command("sh", "-c", script)
+	}
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return logsExecDoneMsg{err: err}
 	})

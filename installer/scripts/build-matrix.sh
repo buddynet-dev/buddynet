@@ -1,8 +1,8 @@
 #!/bin/sh
 # Cross-compile the BuddyNet Installer for all supported platforms.
-# Produces static binaries (CGO_ENABLED=0) for darwin/linux × amd64/arm64.
+# Produces static binaries (CGO_ENABLED=0) for darwin/linux/windows × amd64/arm64.
 #
-# Output: dist/buddynet-installer-<os>-<arch>
+# Output: dist/buddynet-installer-<os>-<arch>[.exe]
 #
 # Usage:
 #   ./scripts/build-matrix.sh          # build all targets
@@ -16,7 +16,7 @@ DIST_DIR="${PROJECT_ROOT}/dist"
 MAIN_PKG="./cmd/installer"
 BIN_PREFIX="buddynet-installer"
 
-PLATFORMS="darwin/amd64 darwin/arm64 linux/amd64 linux/arm64"
+PLATFORMS="darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64"
 
 # --- Clean mode ---
 
@@ -34,6 +34,7 @@ for platform in $PLATFORMS; do
     os="${platform%/*}"
     arch="${platform#*/}"
     output="${DIST_DIR}/${BIN_PREFIX}-${os}-${arch}"
+    [ "$os" = "windows" ] && output="${output}.exe"
 
     printf 'Building %s/%s -> %s\n' "$os" "$arch" "$output"
 

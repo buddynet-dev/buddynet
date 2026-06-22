@@ -9,7 +9,7 @@ import (
 )
 
 func TestProperty14_PlatformAssetSelection(t *testing.T) {
-	validOS := map[string]bool{"darwin": true, "linux": true}
+	validOS := map[string]bool{"darwin": true, "linux": true, "windows": true}
 	validArch := map[string]bool{"amd64": true, "arm64": true}
 
 	rapid.Check(t, func(t *rapid.T) {
