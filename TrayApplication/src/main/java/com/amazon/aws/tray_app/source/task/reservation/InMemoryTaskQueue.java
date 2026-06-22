@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Owns the in-memory task queues for the active source job.
@@ -44,18 +45,84 @@ public class InMemoryTaskQueue {
         return Optional.ofNullable(activeJob);
     }
 
-    public Optional<AssignedTask> reserveNextTask(UUID workerId, Instant assignedAt) {
-        return reserveNextTask(workerId, assignedAt, false);
+    public int pendingTaskCount() {
+        return pendingTasks.size();
     }
 
-    public Optional<AssignedTask> reserveNextTask(UUID workerId,
-                                                  Instant assignedAt,
-                                                  boolean local) {
+    public int assignedTaskCount() {
+        return assignedTasksById.size();
+    }
+
+    public boolean clearActiveJob(UUID jobId) {
+        if (activeJob == null || !activeJob.jobId().equals(jobId)) {
+            return false;
+        }
+
+        activeJob = null;
+        pendingTasks.clear();
+        assignedTasksByTime.clear();
+        assignedTasksById.clear();
+        return true;
+    }
+
+    public Optional<AssignedTask> reserveNextTask(UUID workerId, Instant assignedAt) {
         if (activeJob == null) {
             return Optional.empty();
         }
 
-        Task task = pendingTasks.poll();
+        return assignNextAvailableTask(
+                workerId,
+                assignedAt,
+                false,
+                task -> false,
+                task -> true);
+    }
+
+    public Optional<AssignedTask> reserveNextLocalTask(UUID workerId,
+                                                       Instant assignedAt,
+                                                       Predicate<Task> fallbackTask) {
+        if (activeJob == null) {
+            return Optional.empty();
+        }
+
+        return assignNextAvailableTask(
+                workerId,
+                assignedAt,
+                true,
+                Task::sourceOwned,
+                fallbackTask);
+    }
+
+    public Optional<AssignedTask> reserveNextRemoteTask(UUID workerId,
+                                                         Instant assignedAt,
+                                                         Predicate<Task> preferredTask,
+                                                         Predicate<Task> availableTask,
+                                                         boolean localWorkerEnabled) {
+        if (activeJob == null) {
+            return Optional.empty();
+        }
+
+        Predicate<Task> ownershipEligibleTask = localWorkerEnabled
+                ? task -> !task.sourceOwned()
+                : task -> true;
+        Predicate<Task> eligibleTask =
+                task -> ownershipEligibleTask.test(task) && availableTask.test(task);
+        return assignNextAvailableTask(
+                workerId,
+                assignedAt,
+                false,
+                task -> eligibleTask.test(task) && preferredTask.test(task),
+                eligibleTask);
+    }
+
+    private Optional<AssignedTask> assignNextAvailableTask(UUID workerId,
+                                                           Instant assignedAt,
+                                                           boolean local,
+                                                           Predicate<Task> preferredTask,
+                                                           Predicate<Task> eligibleTask) {
+        Task task = removeFirstMatching(preferredTask)
+                .or(() -> removeFirstMatching(eligibleTask))
+                .orElse(null);
         if (task == null) {
             return Optional.empty();
         }
@@ -68,6 +135,18 @@ public class InMemoryTaskQueue {
         assignedTasksByTime.offer(task);
         assignedTasksById.put(task.taskId(), task);
         return Optional.of(new AssignedTask(activeJob, task));
+    }
+
+    private Optional<Task> removeFirstMatching(Predicate<Task> predicate) {
+        var iterator = pendingTasks.iterator();
+        while (iterator.hasNext()) {
+            Task task = iterator.next();
+            if (predicate.test(task)) {
+                iterator.remove();
+                return Optional.of(task);
+            }
+        }
+        return Optional.empty();
     }
 
     public Optional<Task> assignedTask(UUID taskId) {

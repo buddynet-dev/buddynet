@@ -4,13 +4,15 @@
 import { isSupportedOperator, operatorLabel } from './pipelineToSql.js';
 
 export const OPERATION_TYPES = [
-  { type: 'select', label: 'select' },
-  { type: 'filter', label: 'filter' },
-  { type: 'count', label: 'count' },
-  { type: 'min', label: 'min' },
-  { type: 'max', label: 'max' },
-  { type: 'average', label: 'average' },
-  { type: 'orderBy', label: 'order by' },
+  { type: 'select', label: 'Select' },
+  { type: 'filter', label: 'Filter' },
+  { type: 'count', label: 'Count' },
+  { type: 'min', label: 'Min' },
+  { type: 'max', label: 'Max' },
+  { type: 'average', label: 'Average' },
+  { type: 'orderBy', label: 'Sort' },
+  { type: 'computedColumn', label: 'Create Column' },
+  { type: 'concatColumn', label: 'Combine Columns' },
 ];
 
 export function configSummary(op) {
@@ -28,6 +30,14 @@ export function configSummary(op) {
     case 'average': return config.column ? `avg(${config.column})` : '';
     case 'orderBy':
       return config.column && config.direction ? `${config.column} ${config.direction}` : '';
+    case 'computedColumn':
+      return config.leftColumn && config.rightColumn && config.operator && config.outputColumn
+        ? `${config.leftColumn} ${config.operator} ${config.rightColumn} → ${config.outputColumn}`
+        : '';
+    case 'concatColumn':
+      return config.columns?.length >= 2 && config.outputColumn
+        ? `${config.columns.join(' + ')} → ${config.outputColumn}`
+        : '';
     default: return '';
   }
 }
@@ -43,6 +53,18 @@ export function isConfigured(op) {
     case 'count': return true;
     case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
     case 'orderBy': return !!(config.column && config.column.trim() !== '' && config.direction);
+    case 'computedColumn':
+      return !!(
+        config.leftColumn && config.leftColumn.trim() !== '' &&
+        config.rightColumn && config.rightColumn.trim() !== '' &&
+        config.operator && ['+', '-', '*', '/'].includes(config.operator) &&
+        config.outputColumn && config.outputColumn.trim() !== ''
+      );
+    case 'concatColumn':
+      return !!(
+        config.columns && config.columns.length >= 2 &&
+        config.outputColumn && config.outputColumn.trim() !== ''
+      );
     default: return false;
   }
 }
@@ -51,12 +73,21 @@ export function isConfigured(op) {
 // so prefixing them with their label would read as "average avg(revenue)".
 const AGGREGATE_TYPES = new Set(['count', 'min', 'max', 'average']);
 
+// Lowercase descriptive labels used in pipeline summaries.
+const DESCRIPTION_LABELS = {
+  select: 'select',
+  filter: 'filter',
+  orderBy: 'order by',
+  computedColumn: 'computed column',
+  concatColumn: 'concat',
+};
+
 export function describePipeline(operations) {
   return operations
     .map((op) => {
       const summary = configSummary(op);
       if (AGGREGATE_TYPES.has(op.type)) return summary || op.type;
-      const label = OPERATION_TYPES.find((t) => t.type === op.type)?.label ?? op.type;
+      const label = DESCRIPTION_LABELS[op.type] ?? op.type;
       return summary ? `${label} ${summary}` : label;
     })
     .join('  →  ');

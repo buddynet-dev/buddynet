@@ -1,0 +1,31 @@
+# Build output
+dist/
+
+# Compiled binaries
+/tui
+/installer
+/buddynet-installer
+*.test
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go build cache (shouldn't be here but just in case)
+vendor/
+
+# Test artifacts
+*.out
+coverage.html
+cpu.prof
+mem.prof
+
+# rapid property-test failure reproductions (local only)
+**/testdata/rapid/

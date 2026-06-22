@@ -5,6 +5,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.amazon.aws.tray_app.registration.model.LifecycleState;
 import com.amazon.aws.tray_app.registration.model.NodeStatus;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.tray.TrayManager;
 import com.amazon.aws.tray_app.worker.WorkerService;
@@ -33,7 +34,6 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.port=0",
-                "node.ip=127.0.0.1",
                 "spring.main.allow-bean-definition-overriding=true"
         })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -46,6 +46,14 @@ class RegistryClientIntegrationTest {
         public SystemTray systemTray() {
             return mock(SystemTray.class);
         }
+
+        @Bean
+        @Primary
+        public LocalIpResolver localIpResolver() {
+            LocalIpResolver resolver = mock(LocalIpResolver.class);
+            when(resolver.resolve()).thenReturn("127.0.0.1");
+            return resolver;
+        }
     }
 
     @MockitoBean
@@ -53,6 +61,9 @@ class RegistryClientIntegrationTest {
 
     @MockitoBean
     JobService jobService;
+
+    @MockitoBean
+    PreparedCsvChunkService preparedCsvChunkService;
 
     @MockitoBean
     WorkerService workerService;
@@ -117,6 +128,7 @@ class RegistryClientIntegrationTest {
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/register"))
                         .withRequestBody(matchingJsonPath("$.nodeId"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.ip"))
                         .withRequestBody(matchingJsonPath("$.port"))
                         .withRequestBody(WireMock.not(matchingJsonPath("$.hasJob"))));
@@ -138,7 +150,23 @@ class RegistryClientIntegrationTest {
 
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.hasJob", equalTo("true"))));
+    }
+
+    @Test
+    void heartbeatRequest_keepsSourceVisibleAfterPreparationCompletes()
+            throws Exception {
+        when(jobService.hasRunningJob()).thenReturn(false);
+        when(preparedCsvChunkService.hasWorkerVisibleWork()).thenReturn(true);
+
+        Thread.sleep(500);
+
+        wireMock.verify(moreThanOrExactly(1),
+                putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath(
+                                "$.hasJob",
+                                equalTo("true"))));
     }
 
     @Test

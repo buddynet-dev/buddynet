@@ -13,6 +13,7 @@ public record RegisteredLocalFile(
         Path path,
         String fileName,
         long sizeBytes,
+        long lastModifiedMillis,
         CsvSchema schema
 ) {
 }

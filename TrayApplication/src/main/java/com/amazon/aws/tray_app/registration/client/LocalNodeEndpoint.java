@@ -17,14 +17,17 @@ import java.util.UUID;
 public class LocalNodeEndpoint {
 
     private final UUID nodeId;
+    private final String displayName;
     private final String ip;
 
     // Resolved at ApplicationReadyEvent time to handle server.port=0.
     private volatile int port;
 
     public LocalNodeEndpoint(NodeIdentityService nodeIdentityService,
+                             NodeDisplayNameService nodeDisplayNameService,
                              LocalIpResolver localIpResolver) {
         this.nodeId = nodeIdentityService.getNodeId();
+        this.displayName = nodeDisplayNameService.displayName();
         this.ip = localIpResolver.resolve();
     }
 
@@ -36,6 +39,10 @@ public class LocalNodeEndpoint {
         return ip;
     }
 
+    public String displayName() {
+        return displayName;
+    }
+
     public int port() {
         return port;
     }
@@ -44,15 +51,19 @@ public class LocalNodeEndpoint {
         this.port = port;
     }
 
+    public String baseUrl() {
+        return "http://" + ip + ":" + port;
+    }
+
     public RegisterNodeRequest registerRequest() {
-        return new RegisterNodeRequest(nodeId, ip, port);
+        return new RegisterNodeRequest(nodeId, displayName, ip, port);
     }
 
     public HeartbeatRequest heartbeatRequest(boolean hasRunningJob) {
-        return new HeartbeatRequest(nodeId, ip, port, hasRunningJob);
+        return new HeartbeatRequest(nodeId, displayName, ip, port, hasRunningJob);
     }
 
     public NodeStatus snapshot(LifecycleState lifecycleState, Instant registeredAt) {
-        return new NodeStatus(nodeId, ip, port, lifecycleState, registeredAt);
+        return new NodeStatus(nodeId, displayName, ip, port, lifecycleState, registeredAt);
     }
 }

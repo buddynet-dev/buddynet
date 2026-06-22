@@ -10,6 +10,8 @@ import dorkbox.systemTray.MenuItem;
 import dorkbox.systemTray.SystemTray;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.event.EventListener;
@@ -21,18 +23,25 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntConsumer;
 
 @Component
+@ConditionalOnProperty(name = "tray.enabled", havingValue = "true", matchIfMissing = true)
 public class TrayManager {
 
     private static final Logger logger = LoggerFactory.getLogger(TrayManager.class);
+    private static final Duration WORKER_SHUTDOWN_TIMEOUT = Duration.ofSeconds(5);
 
     private final ConfigurableApplicationContext context;
     private final SystemTray systemTray;
     private final PortSelector portSelector;
     private final WorkerService workerService;
     private final TrayStateResolver stateResolver;
+    private final IntConsumer exitHandler;
+    private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
 
     volatile boolean initialized = false;
 
@@ -56,11 +65,21 @@ public class TrayManager {
         }
     }
 
+    @Autowired
     public TrayManager(ConfigurableApplicationContext context,
                        SystemTray systemTray,
                        PortSelector portSelector,
                        WorkerService workerService,
                        TrayStateResolver stateResolver) {
+        this(context, systemTray, portSelector, workerService, stateResolver, System::exit);
+    }
+
+    TrayManager(ConfigurableApplicationContext context,
+                SystemTray systemTray,
+                PortSelector portSelector,
+                WorkerService workerService,
+                TrayStateResolver stateResolver,
+                IntConsumer exitHandler) {
         if (systemTray == null) {
             throw new IllegalStateException("""
                     The application is not supported on this platform.
@@ -72,6 +91,7 @@ public class TrayManager {
         this.portSelector = portSelector;
         this.workerService = workerService;
         this.stateResolver = stateResolver;
+        this.exitHandler = exitHandler;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -114,13 +134,11 @@ public class TrayManager {
 
     void buildMenu(Menu menu, TraySnapshot snap) {
         statusMenuItem = new MenuItem(statusLine(snap));
-        statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
         menu.add(statusMenuItem);
 
         menu.add(new Separator());
 
         workerMenuItem = new MenuItem(workerLabel(snap.workerEnabled()), e -> onWorkerToggleClicked());
-        workerMenuItem.setImage(TrayIconPainter.menuIcon(snap.workerEnabled() ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
         menu.add(workerMenuItem);
 
         menu.add(new MenuItem("Open Dashboard", e -> onOpenDashboardClicked()));
@@ -145,7 +163,6 @@ public class TrayManager {
 
         if (snap.menuDiffersFrom(prev)) {
             statusMenuItem.setText(statusLine(snap));
-            statusMenuItem.setImage(TrayIconPainter.menuIcon(snap.state()));
             updateWorkerMenuItem(snap.workerEnabled());
         }
     }
@@ -182,7 +199,6 @@ public class TrayManager {
 
     private void updateWorkerMenuItem(boolean enabled) {
         workerMenuItem.setText(workerLabel(enabled));
-        workerMenuItem.setImage(TrayIconPainter.menuIcon(enabled ? TrayState.WORKER_ON : TrayState.WORKER_OFF));
     }
 
     private InputStream iconFor(TraySnapshot snap) {
@@ -220,11 +236,34 @@ public class TrayManager {
     }
 
     void shutdown() {
+        if (!shutdownStarted.compareAndSet(false, true)) {
+            return;
+        }
+
         logger.info("Shutdown initiated from system tray");
-        systemTray.shutdown();
-        new Thread(() -> {
+        Thread shutdownThread = new Thread(this::shutdownApplication, "tray-shutdown");
+        shutdownThread.setDaemon(false);
+        shutdownThread.start();
+    }
+
+    private void shutdownApplication() {
+        int exitCode = 0;
+        try {
+            logger.info("Stopping worker before closing Spring application context");
+            workerService.stopAndAwait(WORKER_SHUTDOWN_TIMEOUT);
+
             logger.info("Closing Spring application context");
             context.close();
-        }).start();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            exitCode = 1;
+            logger.warn("Shutdown interrupted before Spring application context closed", e);
+        } catch (RuntimeException e) {
+            exitCode = 1;
+            logger.error("Shutdown failed while closing Spring application context", e);
+        } finally {
+            systemTray.shutdown();
+            exitHandler.accept(exitCode);
+        }
     }
 }

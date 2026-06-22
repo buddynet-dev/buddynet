@@ -1,19 +1,26 @@
 package com.amazon.aws.tray_app.worker.execution;
 
+import com.amazon.aws.tray_app.arrow.ArrowMemory;
 import com.amazon.aws.tray_app.instrumentation.NoOpTaskMetricsCollector;
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
 import com.amazon.aws.tray_app.worker.assignment.WorkerTaskAssignment;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
+import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import org.apache.arrow.memory.RootAllocator;
+import org.apache.arrow.vector.ipc.ArrowStreamReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.time.Duration;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,7 +43,8 @@ class TaskExecutionServiceTest {
     void setUp() {
         NoOpTaskMetricsCollector metricsCollector = new NoOpTaskMetricsCollector();
         chunkFileManager = new TaskChunkFileManager(metricsCollector, new CsvChunkStreamWriter());
-        duckDbTaskExecutor = new DuckDbTaskExecutor(metricsCollector);
+        duckDbTaskExecutor = new DuckDbTaskExecutor(metricsCollector, 2);
+        duckDbTaskExecutor.initialize();
         taskExecutionService = new TaskExecutionService(chunkFileManager, duckDbTaskExecutor);
     }
 
@@ -55,9 +63,10 @@ class TaskExecutionServiceTest {
         WorkerTaskAssignment task = new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT SUM(sales) AS total_sales FROM input_table",
-                schema(),
-                csv);
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"),
+                csv,
+                null,
+                true);
 
         QueryResult result = taskExecutionService.executeRemote(task, null);
 
@@ -75,9 +84,10 @@ class TaskExecutionServiceTest {
         WorkerTaskAssignment task = new WorkerTaskAssignment(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                "SELECT missing_column FROM input_table",
-                schema(),
-                csv);
+                executionPlan("SELECT missing_column FROM input_table"),
+                csv,
+                null,
+                true);
 
         assertThatThrownBy(() -> taskExecutionService.executeRemote(task, null))
                 .isInstanceOf(IllegalStateException.class);
@@ -100,8 +110,7 @@ class TaskExecutionServiceTest {
                 new ChunkBoundary(0, headerEnd),
                 new ChunkBoundary(headerEnd, firstRowEnd),
                 null,
-                schema(),
-                "SELECT SUM(sales) AS total_sales FROM input_table");
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"));
 
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
@@ -123,8 +132,7 @@ class TaskExecutionServiceTest {
                 new ChunkBoundary(0, 11),
                 new ChunkBoundary(11, 16),
                 prepared,
-                schema(),
-                "SELECT SUM(sales) AS total_sales FROM input_table");
+                executionPlan("SELECT SUM(sales) AS total_sales FROM input_table"));
 
         QueryResult result = taskExecutionService.executeLocal(task, null);
 
@@ -183,6 +191,85 @@ class TaskExecutionServiceTest {
                 new ColumnDefinition("name", "VARCHAR"),
                 new ColumnDefinition("sales", "BIGINT")
         ));
+    }
+
+    @Test
+    void executeRemoteArrow_writesBatchedArtifactWithoutMaterializingRows() throws Exception {
+        Path csv = tempDir.resolve("arrow-data.csv");
+        Files.writeString(csv, "name,sales\nA,10\nB,20\nC,30\n");
+        WorkerTaskAssignment task = new WorkerTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                arrowExecutionPlan("SELECT name, sales FROM input_table ORDER BY sales"),
+                csv,
+                null,
+                true);
+
+        Path artifactPath;
+        try (QueryResultArtifact artifact =
+                     taskExecutionService.executeRemoteArrow(task, null)) {
+            artifactPath = artifact.path();
+            assertThat(artifact.path()).exists();
+            assertThat(artifact.sizeBytes()).isPositive();
+
+            try (RootAllocator allocator = ArrowMemory.rootAllocator();
+                 InputStream input = Files.newInputStream(artifact.path());
+                 ArrowStreamReader reader = new ArrowStreamReader(input, allocator)) {
+                long rowCount = 0;
+                while (reader.loadNextBatch()) {
+                    rowCount += reader.getVectorSchemaRoot().getRowCount();
+                }
+                assertThat(rowCount).isEqualTo(3);
+                assertThat(reader.getVectorSchemaRoot().getSchema().getFields())
+                        .extracting(field -> field.getName())
+                        .containsExactly("name", "sales");
+            }
+        }
+
+        assertThat(artifactPath).doesNotExist();
+        await().atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(csv).doesNotExist());
+    }
+
+    @Test
+    void executeLocalArrow_preservesPreparedChunkOwnership() throws Exception {
+        Path source = Files.writeString(
+                tempDir.resolve("arrow-source.csv"),
+                "name,sales\nA,10\nB,20\n");
+        Path prepared = Files.writeString(
+                tempDir.resolve("arrow-prepared.csv"),
+                "name,sales\nA,10\n");
+        LocalTaskAssignment task = new LocalTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                source,
+                new ChunkBoundary(0, 11),
+                new ChunkBoundary(11, 16),
+                prepared,
+                arrowExecutionPlan("SELECT name, sales FROM input_table"));
+
+        try (QueryResultArtifact artifact =
+                     taskExecutionService.executeLocalArrow(task, null)) {
+            assertThat(artifact.path()).exists();
+            assertThat(artifact.sizeBytes()).isPositive();
+        }
+
+        assertThat(prepared).exists();
+        assertThat(chunkFileManager.deferredLocalFileCount(task.jobId())).isZero();
+    }
+
+    private static TaskExecutionPlan executionPlan(String sql) {
+        return new TaskExecutionPlan(
+                sql,
+                schema(),
+                ResultTransportFormat.QUERY_RESULT_JSON);
+    }
+
+    private static TaskExecutionPlan arrowExecutionPlan(String sql) {
+        return new TaskExecutionPlan(
+                sql,
+                schema(),
+                ResultTransportFormat.ARROW_IPC_STREAM);
     }
 }
 

@@ -2,14 +2,12 @@ package com.amazon.aws.tray_app.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.net.Inet4Address;
-import java.net.NetworkInterface;
-import java.net.SocketException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -23,19 +21,38 @@ import java.util.*;
 public class SettingsController {
 
     private static final Logger log = LoggerFactory.getLogger(SettingsController.class);
-    private static final Path CONFIG_FILE = Path.of(
+    private static final Path DEFAULT_CONFIG_FILE = Path.of(
             System.getProperty("user.home"), ".config", "tray-app", "application.properties");
 
+    private final Path configFile;
+    private final NetworkInterfaceService networkInterfaceService;
     private final String currentRegistryUrl;
-    private final String currentNodeIp;
+    private final String currentNodeInterface;
+    private final String currentDisplayName;
     private final int currentServerPort;
 
+    @Autowired
     public SettingsController(
             RegistryProperties registryProperties,
-            @Value("${node.ip:}") String nodeIp,
-            @Value("${node.port:8080}") int nodePort) {
+            @Value("${node.interface:}") String nodeInterface,
+            @Value("${node.display-name:}") String nodeDisplayName,
+            @Value("${node.port:8080}") int nodePort,
+            NetworkInterfaceService networkInterfaceService) {
+        this(registryProperties, nodeInterface, nodeDisplayName, nodePort, networkInterfaceService, DEFAULT_CONFIG_FILE);
+    }
+
+    SettingsController(
+            RegistryProperties registryProperties,
+            String nodeInterface,
+            String nodeDisplayName,
+            int nodePort,
+            NetworkInterfaceService networkInterfaceService,
+            Path configFile) {
+        this.configFile = configFile;
+        this.networkInterfaceService = networkInterfaceService;
         this.currentRegistryUrl = registryProperties.url();
-        this.currentNodeIp = nodeIp;
+        this.currentNodeInterface = nodeInterface;
+        this.currentDisplayName = nodeDisplayName;
         this.currentServerPort = nodePort;
     }
 
@@ -46,7 +63,8 @@ public class SettingsController {
     public Map<String, Object> getSettings() {
         return Map.of(
                 "registryUrl", currentRegistryUrl,
-                "nodeIp", currentNodeIp,
+                "nodeInterface", currentNodeInterface,
+                "displayName", currentDisplayName,
                 "serverPort", currentServerPort
         );
     }
@@ -55,24 +73,8 @@ public class SettingsController {
      * Returns available network interfaces with their IPv4 addresses.
      */
     @GetMapping("/interfaces")
-    public List<Map<String, String>> getInterfaces() {
-        List<Map<String, String>> result = new ArrayList<>();
-        try {
-            for (NetworkInterface iface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                if (iface.isLoopback() || !iface.isUp()) continue;
-                for (var addr : Collections.list(iface.getInetAddresses())) {
-                    if (addr instanceof Inet4Address) {
-                        result.add(Map.of(
-                                "name", iface.getDisplayName() != null ? iface.getDisplayName() : iface.getName(),
-                                "ip", addr.getHostAddress()
-                        ));
-                    }
-                }
-            }
-        } catch (SocketException e) {
-            log.warn("Failed to enumerate network interfaces", e);
-        }
-        return result;
+    public List<NetworkInterfaceInfo> getInterfaces() {
+        return networkInterfaceService.listIpv4Interfaces();
     }
 
     /**
@@ -81,13 +83,18 @@ public class SettingsController {
      */
     @PutMapping
     public ResponseEntity<String> saveSettings(@RequestBody SettingsRequest request) {
+        String displayName = normalizedDisplayName(request.displayName());
+        if (displayName != null && displayName.length() > 64) {
+            return ResponseEntity.badRequest().body("Display name must be 64 characters or fewer");
+        }
+
         try {
-            Files.createDirectories(CONFIG_FILE.getParent());
+            Files.createDirectories(configFile.getParent());
 
             // Read existing lines, update known keys, preserve unknown keys
             Map<String, String> props = new LinkedHashMap<>();
-            if (Files.exists(CONFIG_FILE)) {
-                for (String line : Files.readAllLines(CONFIG_FILE)) {
+            if (Files.exists(configFile)) {
+                for (String line : Files.readAllLines(configFile)) {
                     String trimmed = line.strip();
                     if (trimmed.startsWith("#") || trimmed.isEmpty()) continue;
                     int eq = trimmed.indexOf('=');
@@ -101,11 +108,18 @@ public class SettingsController {
             if (request.registryUrl() != null && !request.registryUrl().isBlank()) {
                 props.put("registry.url", request.registryUrl());
             }
-            if (request.nodeIp() != null) {
-                if (request.nodeIp().isBlank()) {
-                    props.remove("node.ip");
+            if (request.nodeInterface() != null) {
+                if (request.nodeInterface().isBlank()) {
+                    props.remove("node.interface");
                 } else {
-                    props.put("node.ip", request.nodeIp());
+                    props.put("node.interface", request.nodeInterface());
+                }
+            }
+            if (request.displayName() != null) {
+                if (displayName == null) {
+                    props.remove("node.display-name");
+                } else {
+                    props.put("node.display-name", displayName);
                 }
             }
             if (request.serverPort() > 0) {
@@ -117,9 +131,9 @@ public class SettingsController {
             for (var entry : props.entrySet()) {
                 lines.add(entry.getKey() + "=" + entry.getValue());
             }
-            Files.writeString(CONFIG_FILE, String.join("\n", lines) + "\n");
+            Files.writeString(configFile, String.join("\n", lines) + "\n");
 
-            log.info("Settings saved to {}", CONFIG_FILE);
+            log.info("Settings saved to {}", configFile);
             return ResponseEntity.ok("saved");
         } catch (IOException e) {
             log.error("Failed to save settings", e);
@@ -127,5 +141,18 @@ public class SettingsController {
         }
     }
 
-    public record SettingsRequest(String registryUrl, String nodeIp, int serverPort) {}
+    /**
+     * Takes the display name that the user provided and trims it.
+     * @param displayName the display name that the user provided through the web interface
+     * @return the trimmed display name or null if the trimmed name is blank
+     */
+    private static String normalizedDisplayName(String displayName) {
+        if (displayName == null) {
+            return null;
+        }
+        String trimmed = displayName.strip();
+        return trimmed.isBlank() ? null : trimmed;
+    }
+
+    public record SettingsRequest(String registryUrl, String nodeInterface, String displayName, int serverPort) {}
 }

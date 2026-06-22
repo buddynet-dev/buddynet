@@ -2,7 +2,10 @@ package com.amazon.aws.tray_app.source.task.transfer;
 
 import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkHeaders;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
+import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
+import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import org.springframework.http.HttpHeaders;
 
 import java.nio.charset.StandardCharsets;
@@ -17,6 +20,7 @@ public final class ClaimedTaskChunkHeaders {
     public static final String JOB_ID = "X-Tray-Job-Id";
     public static final String PER_CHUNK_SQL = "X-Tray-Per-Chunk-Sql";
     public static final String SCHEMA = "X-Tray-Schema";
+    public static final String RESULT_FORMAT = "X-Tray-Result-Format";
 
     private ClaimedTaskChunkHeaders() {
     }
@@ -25,8 +29,12 @@ public final class ClaimedTaskChunkHeaders {
         HttpHeaders headers = new HttpHeaders();
         headers.add(TASK_ID, task.taskId().toString());
         headers.add(JOB_ID, task.jobId().toString());
-        headers.add(PER_CHUNK_SQL, encoded(task.perChunkSql()));
-        headers.add(SCHEMA, encodedSchema(task.schema()));
+        headers.add(PER_CHUNK_SQL, encoded(task.executionPlan().perChunkSql()));
+        headers.add(SCHEMA, encodedSchema(task.executionPlan().schema()));
+        headers.add(RESULT_FORMAT, task.executionPlan().resultTransportFormat().name());
+        if (task.stagingChunkId() != null) {
+            StagingChunkHeaders.addIdentity(headers, task.stagingChunkId());
+        }
         return headers;
     }
 
@@ -34,8 +42,11 @@ public final class ClaimedTaskChunkHeaders {
         return new TaskAssignmentResponse(
                 UUID.fromString(required(headers, TASK_ID)),
                 UUID.fromString(required(headers, JOB_ID)),
-                decoded(required(headers, PER_CHUNK_SQL)),
-                decodedSchema(required(headers, SCHEMA)));
+                new TaskExecutionPlan(
+                        decoded(required(headers, PER_CHUNK_SQL)),
+                        decodedSchema(required(headers, SCHEMA)),
+                        ResultTransportFormat.valueOf(required(headers, RESULT_FORMAT))),
+                StagingChunkHeaders.optionalChunkId(headers).orElse(null));
     }
 
     private static String required(HttpHeaders headers, String headerName) {

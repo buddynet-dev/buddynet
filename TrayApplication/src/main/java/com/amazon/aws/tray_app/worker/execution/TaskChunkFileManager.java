@@ -2,6 +2,7 @@ package com.amazon.aws.tray_app.worker.execution;
 
 import com.amazon.aws.tray_app.instrumentation.PhaseStats;
 import com.amazon.aws.tray_app.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
@@ -137,6 +138,9 @@ public class TaskChunkFileManager implements DisposableBean {
     }
 
     public void cleanupRemoteTaskFile(WorkerTaskAssignment task) {
+        if (!task.temporaryChunkFile()) {
+            return;
+        }
         cleanupAsync(() -> {
             long started = System.nanoTime();
             deleteTempFile(task.chunkFile());
@@ -147,11 +151,19 @@ public class TaskChunkFileManager implements DisposableBean {
 
     @EventListener
     public void onJobCompleted(JobCompletedEvent event) {
+        log.info("Scheduling local task chunk cleanup for completed job {}", shortId(event.jobId()));
         scheduleLocalCleanup(event.jobId());
     }
 
     @EventListener
     public void onJobFailed(JobFailedEvent event) {
+        log.info("Scheduling local task chunk cleanup for failed job {}", shortId(event.jobId()));
+        scheduleLocalCleanup(event.jobId());
+    }
+
+    @EventListener
+    public void onJobCanceled(JobCanceledEvent event) {
+        log.info("Scheduling local task chunk cleanup for canceled job {}", shortId(event.jobId()));
         scheduleLocalCleanup(event.jobId());
     }
 
@@ -221,7 +233,7 @@ public class TaskChunkFileManager implements DisposableBean {
         }
     }
 
-    private String shortId(java.util.UUID id) {
+    private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
     }
 

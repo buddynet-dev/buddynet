@@ -4,13 +4,13 @@ import '../../css/settings/SettingsPanel.css';
 const CONFIG_PATH = '~/.config/tray-app/application.properties';
 
 /**
- * Reads current config from the backend's /node/status and /registry/status
- * to pre-populate the form. Saves are written to the local config file
- * via POST /settings (backend endpoint we'll call).
+ * Reads current config from the backend and writes updates to the local config
+ * file via PUT /settings.
  */
 export default function SettingsPanel({ open, onClose }) {
   const [registryUrl, setRegistryUrl] = useState('');
-  const [nodeIp, setNodeIp] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [nodeInterface, setNodeInterface] = useState('');
   const [serverPort, setServerPort] = useState('8080');
   const [interfaces, setInterfaces] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -44,7 +44,8 @@ export default function SettingsPanel({ open, onClose }) {
     ]).then(([settings, ifaces]) => {
       if (settings) {
         setRegistryUrl(settings.registryUrl ?? '');
-        setNodeIp(settings.nodeIp ?? '');
+        setDisplayName(settings.displayName ?? '');
+        setNodeInterface(settings.nodeInterface ?? '');
         setServerPort(String(settings.serverPort ?? '8080'));
       }
       if (ifaces) {
@@ -65,7 +66,8 @@ export default function SettingsPanel({ open, onClose }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           registryUrl: registryUrl.trim(),
-          nodeIp: nodeIp.trim(),
+          displayName: displayName.trim(),
+          nodeInterface: nodeInterface.trim(),
           serverPort: parseInt(serverPort, 10) || 8080,
         }),
       });
@@ -80,7 +82,7 @@ export default function SettingsPanel({ open, onClose }) {
     } finally {
       setSaving(false);
     }
-  }, [registryUrl, nodeIp, serverPort]);
+  }, [displayName, nodeInterface, registryUrl, serverPort]);
 
   return (
     <>
@@ -115,27 +117,30 @@ export default function SettingsPanel({ open, onClose }) {
                 />
               </label>
 
-              {/* Network interface / Node IP */}
+              {/* Display name */}
               <label className="settings-field">
-                <span className="settings-field__label">advertise ip (network interface)</span>
-                {interfaces.length > 0 ? (
-                  <select value={nodeIp} onChange={e => setNodeIp(e.target.value)}>
-                    <option value="">auto-detect</option>
-                    {interfaces.map(iface => (
-                      <option key={iface.name + iface.ip} value={iface.ip}>
-                        {iface.name} — {iface.ip}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={nodeIp}
-                    onChange={e => setNodeIp(e.target.value)}
-                    placeholder="auto (leave empty) or e.g. 192.168.1.42"
-                    spellCheck="false"
-                  />
-                )}
+                <span className="settings-field__label">display name</span>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  placeholder="Alice's laptop"
+                  maxLength="64"
+                />
+                <span className="settings-field__hint">shown to other nodes on this network</span>
+              </label>
+
+              {/* Network interface */}
+              <label className="settings-field">
+                <span className="settings-field__label">advertise interface</span>
+                <select value={nodeInterface} onChange={e => setNodeInterface(e.target.value)}>
+                  <option value="">auto-detect</option>
+                  {interfaces.map(iface => (
+                    <option key={iface.name + iface.ip} value={iface.name}>
+                      {(iface.displayName || iface.name)} — {iface.ip}
+                    </option>
+                  ))}
+                </select>
               </label>
 
               {/* Port */}

@@ -30,7 +30,7 @@ public class NodeController {
 
     @PutMapping("/register")
     public ResponseEntity<RegisterNodeResponse> register(@Valid @RequestBody RegisterNodeRequest dto) {
-        NodeRegistry.UpsertResult result = nodeRegistry.upsert(dto.nodeId(), dto.ip(), dto.port());
+        NodeRegistry.UpsertResult result = nodeRegistry.upsert(dto.nodeId(), dto.displayName(), dto.ip(), dto.port());
         if (result.wasKnown()) {
             log.info("Node re-registered: {} ({}:{})", dto.nodeId(), dto.ip(), dto.port());
         } else {
@@ -41,9 +41,10 @@ public class NodeController {
 
     @PutMapping("/heartbeat")
     public ResponseEntity<HeartbeatResponse> heartbeat(@Valid @RequestBody HeartbeatRequest dto) {
-        return nodeRegistry.touch(dto.nodeId(), dto.ip(), dto.port(), dto.hasJob())
+        return nodeRegistry.touch(dto.nodeId(), dto.displayName(), dto.ip(), dto.port(), dto.hasJob())
                 .map(node -> {
-                    List<String> jobNodeUrls = nodeRegistry.getJobNodeUrls();
+                    List<String> jobNodeUrls =
+                            nodeRegistry.getJobNodeUrls(dto.nodeId());
                     return ResponseEntity.ok(new HeartbeatResponse(
                             true,
                             dto.nodeId(),
@@ -60,7 +61,7 @@ public class NodeController {
     @GetMapping
     public ResponseEntity<List<NodeResponse>> getActiveNodes() {
         List<NodeResponse> response = nodeRegistry.getActiveNodes().stream()
-                .map(node -> new NodeResponse(node.nodeId(), node.ip(), node.port(), node.lastSeen()))
+                .map(node -> new NodeResponse(node.nodeId(), node.displayName(), node.ip(), node.port(), node.lastSeen()))
                 .toList();
         return ResponseEntity.ok(response);
     }

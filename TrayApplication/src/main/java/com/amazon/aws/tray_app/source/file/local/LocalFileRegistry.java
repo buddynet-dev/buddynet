@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.file.local;
 
-import com.amazon.aws.tray_app.source.chunking.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.file.CsvSchemaService;
 import org.springframework.stereotype.Component;
 
@@ -23,11 +24,14 @@ public class LocalFileRegistry {
     private final Map<UUID, RegisteredLocalFile> files = new ConcurrentHashMap<>();
     private final CsvSchemaService csvSchemaService;
     private final PreparedCsvChunkService preparedCsvChunkService;
+    private final StagingAssignmentService stagingAssignmentService;
 
     public LocalFileRegistry(CsvSchemaService csvSchemaService,
-                             PreparedCsvChunkService preparedCsvChunkService) {
+                             PreparedCsvChunkService preparedCsvChunkService,
+                             StagingAssignmentService stagingAssignmentService) {
         this.csvSchemaService = csvSchemaService;
         this.preparedCsvChunkService = preparedCsvChunkService;
+        this.stagingAssignmentService = stagingAssignmentService;
     }
 
     public RegisteredLocalFile register(Path selectedPath) throws IOException {
@@ -46,6 +50,7 @@ public class LocalFileRegistry {
                 path,
                 path.getFileName().toString(),
                 Files.size(path),
+                Files.getLastModifiedTime(path).toMillis(),
                 csvSchemaService.deriveSchema(path)
         );
         files.put(fileId, file);
@@ -63,6 +68,7 @@ public class LocalFileRegistry {
 
     public void remove(UUID fileId) {
         files.remove(fileId);
+        stagingAssignmentService.invalidateFile(fileId);
         preparedCsvChunkService.discard(fileId);
     }
 

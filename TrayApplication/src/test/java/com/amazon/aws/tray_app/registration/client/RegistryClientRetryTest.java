@@ -25,11 +25,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.port=0",
-                "node.ip=127.0.0.1",
                 "spring.main.allow-bean-definition-overriding=true"
         })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -41,6 +41,14 @@ class RegistryClientRetryTest {
         @Primary
         public SystemTray systemTray() {
             return mock(SystemTray.class);
+        }
+
+        @Bean
+        @Primary
+        public LocalIpResolver localIpResolver() {
+            LocalIpResolver resolver = mock(LocalIpResolver.class);
+            when(resolver.resolve()).thenReturn("127.0.0.1");
+            return resolver;
         }
     }
 

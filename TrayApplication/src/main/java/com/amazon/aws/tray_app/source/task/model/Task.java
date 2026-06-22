@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.source.task.model;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -17,6 +18,8 @@ public class Task {
     // Null when the task should be materialized from the source byte ranges.
     private final Path preparedChunkFile;
     private final String perChunkSql;
+    private final StagingChunkId stagingChunkId;
+    private final boolean sourceOwned;
 
     private volatile TaskStatus status;
     private volatile UUID assignedWorkerId;
@@ -26,11 +29,15 @@ public class Task {
     public Task(UUID taskId,
                 ChunkBoundary chunkBoundary,
                 String perChunkSql,
-                Path preparedChunkFile) {
+                Path preparedChunkFile,
+                StagingChunkId stagingChunkId,
+                boolean sourceOwned) {
         this.taskId = Objects.requireNonNull(taskId, "taskId");
         this.chunkBoundary = Objects.requireNonNull(chunkBoundary, "chunkBoundary");
         this.preparedChunkFile = preparedChunkFile;
         this.perChunkSql = Objects.requireNonNull(perChunkSql, "perChunkSql");
+        this.stagingChunkId = stagingChunkId;
+        this.sourceOwned = sourceOwned;
         this.status = TaskStatus.PENDING;
         this.assignedWorkerId = null;
         this.assignedAt = null;
@@ -41,6 +48,8 @@ public class Task {
     public ChunkBoundary chunkBoundary() { return chunkBoundary; }
     public Path preparedChunkFile() { return preparedChunkFile; }
     public String perChunkSql() { return perChunkSql; }
+    public StagingChunkId stagingChunkId() { return stagingChunkId; }
+    public boolean sourceOwned() { return sourceOwned; }
     public TaskStatus status() { return status; }
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
