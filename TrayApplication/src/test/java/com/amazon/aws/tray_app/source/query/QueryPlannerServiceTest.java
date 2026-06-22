@@ -449,7 +449,8 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // With presorting enabled, per-chunk also gets ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -463,7 +464,8 @@ class QueryPlannerServiceTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // With presorting enabled, per-chunk also gets ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY with DESC
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -634,7 +636,7 @@ class QueryPlannerServiceTest {
         assertThat(perChunkSql).containsIgnoringCase("WHERE");
         assertThat(perChunkSql).containsIgnoringCase("quantity > 5");
         assertThat(perChunkSql).containsIgnoringCase("GROUP BY");
-        assertThat(perChunkSql).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(perChunkSql).containsIgnoringCase("ORDER BY");
         
         // Combine: region, AVG computation, SUM for cnt, GROUP BY, ORDER BY, no WHERE
         String combineSql = result.combineSql();
@@ -747,9 +749,9 @@ class QueryPlannerServiceTest {
 
         PlanningResult result = planner.plan(request);
 
-        // Per-chunk should group, while the combine query performs final ordering.
+        // Per-chunk should group; with presorting enabled, also gets ORDER BY
         assertThat(result.perChunkSql()).containsIgnoringCase("GROUP BY region");
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
 
         // Combine should have both GROUP BY and ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("GROUP BY region");

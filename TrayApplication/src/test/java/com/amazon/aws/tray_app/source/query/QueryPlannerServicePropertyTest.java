@@ -409,7 +409,7 @@ class QueryPlannerServicePropertyTest {
     // ========== Property 21: ORDER BY Placement ==========
     
     @Property
-    @Label("Property 21a: ORDER BY appears only in the combine query")
+    @Label("Property 21a: ORDER BY appears in both per-chunk and combine when presorting enabled")
     void orderByOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String column) throws Exception {
@@ -419,7 +419,8 @@ class QueryPlannerServicePropertyTest {
         
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // With presorting enabled, per-chunk also gets ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         
         // Combine should have ORDER BY
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
@@ -427,7 +428,7 @@ class QueryPlannerServicePropertyTest {
     }
     
     @Property
-    @Label("Property 21b: Aggregation ORDER BY appears only in the combine query")
+    @Label("Property 21b: Aggregation ORDER BY appears in both per-chunk and combine when presorting enabled")
     void orderByWithAggregationOnlyInCombine(
             @ForAll("validSchema") CsvSchema schema,
             @ForAll("singleColumn") String groupCol,
@@ -441,7 +442,8 @@ class QueryPlannerServicePropertyTest {
         PlanningRequest request = new PlanningRequest(sql, schema);
         PlanningResult result = planner.plan(request);
         
-        assertThat(result.perChunkSql()).doesNotContainIgnoringCase("ORDER BY");
+        // With presorting enabled, per-chunk also gets ORDER BY
+        assertThat(result.perChunkSql()).containsIgnoringCase("ORDER BY");
         assertThat(result.combineSql()).containsIgnoringCase("ORDER BY");
     }
     
