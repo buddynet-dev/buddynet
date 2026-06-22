@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
@@ -292,10 +293,14 @@ class JobControllerTest {
 
     private void completeOnlyTask() {
         UUID workerId = UUID.randomUUID();
-        TaskAssignmentResponse assignment = taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+        UUID taskId = taskAssignmentService.assignNextRemoteTask(workerId)
+                .map(TaskAssignmentResponse::taskId)
+                .or(() -> taskAssignmentService.assignNextLocalTask(workerId)
+                        .map(LocalTaskAssignment::taskId))
+                .orElseThrow();
 
         boolean recorded = taskAssignmentService.recordTaskResult(
-                assignment.taskId(),
+                taskId,
                 workerId,
                 new QueryResult(
                         List.of("name", "cnt"),

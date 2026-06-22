@@ -21,6 +21,7 @@ import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -34,18 +35,20 @@ import java.util.List;
 public class QueryPlannerService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryPlannerService.class);
-    
-    private static final boolean ENABLE_WORKER_PRESORTING = 
-        Boolean.parseBoolean(System.getProperty("worker.presorting.enabled", "true"));
 
     private final QueryValidatorService queryValidatorService;
     private final AggregationRewriter aggregationRewriter;
+    private final boolean workerPresortingEnabled;
 
     public QueryPlannerService(QueryValidatorService queryValidatorService,
-                               AggregationRewriter aggregationRewriter) {
+                               AggregationRewriter aggregationRewriter,
+                               @Value("${worker.presorting.enabled:false}")
+                               boolean workerPresortingEnabled) {
         this.queryValidatorService = queryValidatorService;
         this.aggregationRewriter = aggregationRewriter;
-        log.info("Worker pre-sorting: {}", ENABLE_WORKER_PRESORTING ? "ENABLED" : "DISABLED");
+        this.workerPresortingEnabled = workerPresortingEnabled;
+        log.info("Worker pre-sorting: {}",
+                workerPresortingEnabled ? "ENABLED" : "DISABLED");
     }
 
     public PlanningResult plan(PlanningRequest request)
@@ -131,7 +134,7 @@ public class QueryPlannerService {
         perChunk.setFromItem(new Table("input_table"));
         perChunk.setWhere(original.getWhere());
         if (original.getGroupBy() != null) perChunk.setGroupByElement(original.getGroupBy());
-        if (ENABLE_WORKER_PRESORTING && original.getOrderByElements() != null) {
+        if (workerPresortingEnabled && original.getOrderByElements() != null) {
             perChunk.setOrderByElements(new ArrayList<>(original.getOrderByElements()));
         }
         return perChunk;
@@ -173,7 +176,7 @@ public class QueryPlannerService {
         perChunk.setFromItem(new Table("input_table"));
         perChunk.setWhere(original.getWhere());
         if (original.getGroupBy() != null) perChunk.setGroupByElement(original.getGroupBy());
-        if (ENABLE_WORKER_PRESORTING && original.getOrderByElements() != null) {
+        if (workerPresortingEnabled && original.getOrderByElements() != null) {
             perChunk.setOrderByElements(new ArrayList<>(original.getOrderByElements()));
         }
         return perChunk;

@@ -1,15 +1,16 @@
 package com.amazon.aws.tray_app.source.task.web;
 
 import com.amazon.aws.tray_app.source.chunking.ChunkBoundary;
+import com.amazon.aws.tray_app.registration.client.NodeIdentityService;
+import com.amazon.aws.tray_app.config.BenchmarkProperties;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.transfer.ClaimedTaskChunkHeaders;
 import com.amazon.aws.tray_app.source.transfer.ChunkTransferEncoding;
-import com.amazon.aws.tray_app.source.transfer.CountingOutputStream;
-import com.amazon.aws.tray_app.source.transfer.FastGzipOutputStream;
+import com.amazon.aws.tray_app.source.transfer.ChunkTransferWriter;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
-import com.github.luben.zstd.ZstdOutputStreamNoFinalizer;
-import net.jpountz.lz4.LZ4FrameOutputStream;
+import com.amazon.aws.tray_app.worker.assignment.WorkerWorkHeaders;
+import com.amazon.aws.tray_app.worker.assignment.WorkerWorkType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -18,48 +19,71 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.io.OutputStream;
 import java.util.UUID;
 
 @Component
 class ClaimedTaskChunkResponseFactory {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimedTaskChunkResponseFactory.class);
-    private static final int ZSTD_COMPRESSION_LEVEL = 1;
     private final CsvChunkStreamWriter csvChunkStreamWriter;
+    private final ChunkTransferWriter chunkTransferWriter;
+    private final UUID sourceNodeId;
+    private final BenchmarkProperties benchmarkProperties;
 
-    ClaimedTaskChunkResponseFactory(CsvChunkStreamWriter csvChunkStreamWriter) {
+    ClaimedTaskChunkResponseFactory(CsvChunkStreamWriter csvChunkStreamWriter,
+                                    ChunkTransferWriter chunkTransferWriter,
+                                    NodeIdentityService nodeIdentityService,
+                                    BenchmarkProperties benchmarkProperties) {
         this.csvChunkStreamWriter = csvChunkStreamWriter;
+        this.chunkTransferWriter = chunkTransferWriter;
+        this.sourceNodeId = nodeIdentityService.getNodeId();
+        this.benchmarkProperties = benchmarkProperties;
     }
 
     ResponseEntity<StreamingResponseBody> ok(TaskAssignmentResponse task,
-                                             UUID workerId,
-                                             AssignedTaskChunk assignment,
-                                             String acceptEncoding) {
+                                              UUID workerId,
+                                              AssignedTaskChunk assignment,
+                                              String acceptEncoding,
+                                              boolean includeChunk,
+                                              Runnable releaseAssignment) {
         ChunkTransferEncoding encoding = ChunkTransferEncoding.preferred(acceptEncoding);
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv"));
-        if (encoding.isCompressed()) {
+        if (includeChunk && encoding.isCompressed()) {
             response.header(HttpHeaders.CONTENT_ENCODING, encoding.contentEncoding())
                     .header(HttpHeaders.VARY, HttpHeaders.ACCEPT_ENCODING);
-        } else {
+        } else if (includeChunk) {
             response.contentLength(contentLength(assignment));
         }
         response.headers(headers -> headers.addAll(ClaimedTaskChunkHeaders.from(task)));
-        return response.body(streamingBody(task.taskId(), workerId, assignment, encoding));
+        response.headers(headers -> WorkerWorkHeaders.addResponseHeaders(
+                headers,
+                WorkerWorkType.EXECUTION,
+                sourceNodeId,
+                includeChunk));
+        return response.body(streamingBody(
+                task.taskId(),
+                workerId,
+                assignment,
+                encoding,
+                includeChunk,
+                releaseAssignment));
     }
 
     private StreamingResponseBody streamingBody(UUID taskId,
-                                                UUID workerId,
-                                                AssignedTaskChunk assignment,
-                                                ChunkTransferEncoding encoding) {
+                                                 UUID workerId,
+                                                 AssignedTaskChunk assignment,
+                                                 ChunkTransferEncoding encoding,
+                                                 boolean includeChunk,
+                                                 Runnable releaseAssignment) {
         return output -> {
+            if (!includeChunk) {
+                return;
+            }
             long started = System.nanoTime();
             long rawBytes = contentLength(assignment);
-            CountingOutputStream countedOutput = new CountingOutputStream(output);
             try {
-                OutputStream chunkOutput = encodedOutput(countedOutput, encoding);
-                try {
+                long wireBytes = chunkTransferWriter.write(output, encoding, chunkOutput -> {
                     if (assignment.preparedChunkFile() != null) {
                         csvChunkStreamWriter.writePrepared(
                                 assignment.preparedChunkFile(),
@@ -71,24 +95,32 @@ class ClaimedTaskChunkResponseFactory {
                                 assignment.chunkBoundary(),
                                 chunkOutput);
                     }
-                } catch (Exception e) {
-                    finishAfterFailure(chunkOutput, encoding, e);
-                    throw e;
+                });
+                if (benchmarkProperties.isEnabled()) {
+                    log.info("[benchmark] source chunk stream task={} worker={} encoding={} rawBytes={}MB wireBytes={}MB stream={}ms",
+                            shortId(taskId),
+                            shortId(workerId),
+                            encoding.logName(),
+                            rawBytes / 1024 / 1024,
+                            wireBytes / 1024 / 1024,
+                            (System.nanoTime() - started) / 1_000_000);
                 }
-                finishEncodedOutput(chunkOutput, encoding);
-                log.info("[benchmark] source chunk stream task={} worker={} encoding={} rawBytes={}MB wireBytes={}MB stream={}ms",
-                        shortId(taskId),
-                        shortId(workerId),
-                        encoding.logName(),
-                        rawBytes / 1024 / 1024,
-                        countedOutput.bytesWritten() / 1024 / 1024,
-                        (System.nanoTime() - started) / 1_000_000);
             } catch (Exception e) {
+                releaseAfterStreamFailure(releaseAssignment, e);
                 log.warn("Streaming chunk for task {} to worker {} failed: {}",
                         shortId(taskId), shortId(workerId), e.getMessage());
                 throw e;
             }
         };
+    }
+
+    private void releaseAfterStreamFailure(Runnable releaseAssignment,
+                                           Exception streamFailure) {
+        try {
+            releaseAssignment.run();
+        } catch (RuntimeException releaseFailure) {
+            streamFailure.addSuppressed(releaseFailure);
+        }
     }
 
     private long contentLength(AssignedTaskChunk assignment) {
@@ -97,36 +129,6 @@ class ClaimedTaskChunkResponseFactory {
 
     private long rangeLength(ChunkBoundary boundary) {
         return boundary.endByte() - boundary.startByte();
-    }
-
-    private OutputStream encodedOutput(OutputStream output, ChunkTransferEncoding encoding) throws java.io.IOException {
-        return switch (encoding) {
-            case ZSTD -> new ZstdOutputStreamNoFinalizer(output, ZSTD_COMPRESSION_LEVEL);
-            case LZ4 -> new LZ4FrameOutputStream(output);
-            case GZIP -> new FastGzipOutputStream(output);
-            case NONE -> output;
-        };
-    }
-
-    private void finishAfterFailure(OutputStream output,
-                                    ChunkTransferEncoding encoding,
-                                    Exception failure) {
-        try {
-            finishEncodedOutput(output, encoding);
-        } catch (Exception cleanupFailure) {
-            failure.addSuppressed(cleanupFailure);
-        }
-    }
-
-    private void finishEncodedOutput(OutputStream output,
-                                     ChunkTransferEncoding encoding) throws java.io.IOException {
-        if (encoding == ChunkTransferEncoding.ZSTD) {
-            ((ZstdOutputStreamNoFinalizer) output).closeWithoutClosingParentStream();
-        } else if (encoding.isCompressed()) {
-            output.close();
-        } else {
-            output.flush();
-        }
     }
 
     private String shortId(UUID id) {

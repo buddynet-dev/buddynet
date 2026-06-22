@@ -52,7 +52,9 @@ class JobTest {
                 UUID.randomUUID(),
                 new ChunkBoundary(startByte, endByte),
                 "SELECT * FROM data",
-                null);
+                null,
+                null,
+                false);
     }
 
     private static CsvSchema schema() {

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 class DistributedExecutionCorrectnessTest {
     
     private final QueryPlannerService planner = new QueryPlannerService(
-            new QueryValidatorService(), new AggregationRewriter());
+            new QueryValidatorService(), new AggregationRewriter(), true);
     
     // ========== Property 31: Distributed Execution Correctness ==========
     

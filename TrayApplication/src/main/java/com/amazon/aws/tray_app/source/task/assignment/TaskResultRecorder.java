@@ -101,7 +101,7 @@ public class TaskResultRecorder implements DisposableBean {
             QueryResultArtifact artifact = pending.result() instanceof QueryResultArtifact queryResultArtifact
                     ? queryResultArtifact
                     : null;
-            long insertStart = System.nanoTime();
+            long importStart = System.nanoTime();
             boolean recorded = artifact == null
                     ? resultMergeService.addPartialResult(
                             pending.jobId(),
@@ -116,8 +116,14 @@ public class TaskResultRecorder implements DisposableBean {
                         shortId(pending.task().taskId()), shortId(pending.workerId()), shortId(pending.jobId()));
                 return;
             }
-            recordResultPhase(artifact == null ? "result-insert" : "arrow-import",
-                    System.nanoTime() - insertStart);
+            long importNanos = System.nanoTime() - importStart;
+            recordResultPhase(artifact == null ? "result-insert" : "arrow-import", importNanos);
+            log.info("[result-recorder] task={} worker={} format={} bytes={} import={}ms",
+                    shortId(pending.task().taskId()),
+                    shortId(pending.workerId()),
+                    artifact == null ? "QUERY_RESULT_JSON" : "ARROW_IPC_STREAM",
+                    artifact == null ? 0 : artifact.sizeBytes(),
+                    millis(importNanos));
             pending.task().markCompleted();
             completeJobIfDone(pending.jobId(), assignmentService);
         } catch (RuntimeException e) {
@@ -177,6 +183,10 @@ public class TaskResultRecorder implements DisposableBean {
 
     private void recordResultPhase(String phase, long nanos) {
         resultStats.recordPhase(phase, nanos);
+    }
+
+    private long millis(long nanos) {
+        return nanos / 1_000_000;
     }
 
     private String shortId(UUID id) {

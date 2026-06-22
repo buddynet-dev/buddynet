@@ -9,9 +9,9 @@ import org.apache.arrow.c.Data;
 import org.apache.arrow.memory.RootAllocator;
 import org.apache.arrow.vector.ipc.ArrowStreamReader;
 import org.duckdb.DuckDBConnection;
-import org.springframework.beans.factory.DisposableBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -19,10 +19,10 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashSet;
@@ -51,16 +51,20 @@ public class ResultMergeService implements DisposableBean {
     private UUID activeMergeJobId;
     private boolean partialResultsTableCreated;
     private boolean mergeAttempted;
-    private QueryResult mergedResult;
+    private MergedResultArtifact mergedResult;
 
     /**
      * Starts a new partial result store for the provided job.
+     *
      * @param jobId id of the job that owns all subsequently recorded partial results
      */
     public synchronized void start(UUID jobId) {
         completedTaskIds.clear();
         closePartialResultsConnection();
+        deleteMergedResultArtifact();
         activeJobId = jobId;
+        activeMergeStatement = null;
+        activeMergeJobId = null;
         partialResultsTableCreated = false;
         mergeAttempted = false;
         mergedResult = null;
@@ -69,14 +73,18 @@ public class ResultMergeService implements DisposableBean {
     /**
      * Cancels the active partial-result store when it belongs to the given job.
      *
-     * <p>If a merge is currently running, this method clears the ownership state while holding the lock and then requests cancellation
-     * of the active JDBC statement outside the lock. The merge thread remains responsible for the actual closing of the connection.</p>
+     * <p>If a merge is currently running, this method clears the ownership state
+     * while holding the lock and then requests cancellation of the active JDBC
+     * statement outside the lock. The merge thread remains responsible for the
+     * actual closing of the connection.</p>
+     *
      * @param jobId id of the job being cancelled
-     * @return true iff the currently active job is the same as the job to get cancelled and it is reset
+     * @return true iff the active store belonged to the canceled job
      */
     public boolean cancel(UUID jobId) {
         Statement statementToCancel;
         Connection connectionToClose;
+        MergedResultArtifact artifactToDelete;
         int partialResultCount;
         boolean hadTable;
         boolean hadMergedResult;
@@ -93,6 +101,7 @@ public class ResultMergeService implements DisposableBean {
             hadMergedResult = mergedResult != null;
             statementToCancel = activeMergeStatement;
             connectionToClose = activeMergeStatement == null ? partialResultsConnection : null;
+            artifactToDelete = mergedResult;
 
             completedTaskIds.clear();
             partialResultsConnection = null;
@@ -106,6 +115,7 @@ public class ResultMergeService implements DisposableBean {
 
         cancelMergeStatement(statementToCancel, jobId);
         closeConnection(connectionToClose);
+        deleteMergedResultArtifact(artifactToDelete);
         log.info("Reset partial result store for canceled job {}; partialResults={}, hadTable={}, hadMergedResult={}",
                 shortId(jobId), partialResultCount, hadTable, hadMergedResult);
         return true;
@@ -171,25 +181,36 @@ public class ResultMergeService implements DisposableBean {
     }
 
     /**
-     * Executes the job's combine SQL against the accumulated partial-results table.
+     * Executes the job's combine SQL against the accumulated partial-results
+     * table and writes the merged output to a CSV artifact.
      *
-     * <p>The method registers the active merge under the lock, leaves it while executing the SQL query so that a cancellation can
-     * interrupt it, and then acquires the lock again and checks that ownership did not change before publishing the merged result.</p>
-     *
-     * @param combineSql the SQL query used to merge all {@code partial_results}
-     * @return the result set as a Java object: {@code QueryResult}
+     * <p>The method registers the active merge under the lock, leaves it while
+     * executing the SQL query so cancellation can interrupt it, and then
+     * acquires the lock again before publishing the merged artifact.</p>
      */
-    public QueryResult merge(String combineSql) {
+    public MergedResultArtifact merge(String combineSql) {
         MergeContext merge = beginMerge();
         if (merge.emptyResult() != null) {
             return merge.emptyResult();
         }
 
-        QueryResult result;
-        try (Statement statement = merge.statement();
-             ResultSet resultSet = statement.executeQuery(combineSql)) {
-            result = QueryResult.from(resultSet);
-        } catch (SQLException e) {
+        Path outputPath = null;
+        try (Statement statement = merge.statement()) {
+            outputPath = Files.createTempFile("tray-merged-result-", ".csv");
+            statement.execute(copyToCsvSql(combineSql, outputPath));
+            MergedResultArtifact result =
+                    new MergedResultArtifact(outputPath, Files.size(outputPath));
+
+            synchronized (this) {
+                if (!merge.jobId().equals(activeJobId)) {
+                    deleteIfExists(outputPath);
+                    throw new MergeCanceledException(merge.jobId());
+                }
+                mergedResult = result;
+                return mergedResult;
+            }
+        } catch (SQLException | IOException e) {
+            deleteIfExists(outputPath);
             if (isMergeCanceled(merge.jobId())) {
                 throw new MergeCanceledException(merge.jobId(), e);
             }
@@ -197,54 +218,40 @@ public class ResultMergeService implements DisposableBean {
         } finally {
             finishMerge(merge);
         }
-
-        synchronized (this) {
-            if(!merge.jobId().equals(activeJobId)) {
-                throw new MergeCanceledException(merge.jobId());
-            }
-            mergedResult = result;
-            return mergedResult;
-        }
-
     }
 
-    /**
-     * @return the merged QueryResult object, if it currently exists.
-     */
-    public synchronized Optional<QueryResult> mergedResult() {
+    public synchronized Optional<MergedResultArtifact> mergedResult() {
         return Optional.ofNullable(mergedResult);
     }
 
-    /**
-     * Releases any open partial-result resources owned by this service.
-     */
     @Override
     public void destroy() {
         Statement statementToCancel;
         UUID mergeJobId;
         Connection connectionToClose;
+        MergedResultArtifact artifactToDelete;
+
         synchronized (this) {
             statementToCancel = activeMergeStatement;
             mergeJobId = activeMergeJobId;
             connectionToClose = activeMergeStatement == null ? partialResultsConnection : null;
+            artifactToDelete = mergedResult;
 
             activeMergeStatement = null;
             activeMergeJobId = null;
             partialResultsConnection = null;
             activeJobId = null;
+            partialResultsTableCreated = false;
+            mergeAttempted = false;
+            mergedResult = null;
+            completedTaskIds.clear();
         }
 
         cancelMergeStatement(statementToCancel, mergeJobId);
         closeConnection(connectionToClose);
+        deleteMergedResultArtifact(artifactToDelete);
     }
 
-    /**
-     * Marks a merge attempt as started and creates the context necessary for a merge.
-     * @return the MergeContext instance containing the active job id, merge connection, statement to execute,
-     * and an empty QueryResult instance in case there are no partial results to merge.
-     * @throws IllegalStateException if no active job owns the partial result store, task results were already merged,
-     * or a statement cannot be created.
-     */
     private synchronized MergeContext beginMerge() {
         if (activeJobId == null) {
             throw new IllegalStateException("No active job owns the partial result store");
@@ -257,7 +264,7 @@ public class ResultMergeService implements DisposableBean {
 
         UUID jobId = activeJobId;
         if (!partialResultsTableCreated) {
-            mergedResult = new QueryResult(List.of(), List.of(), List.of());
+            mergedResult = emptyMergedResultArtifact();
             return new MergeContext(jobId, null, null, mergedResult);
         }
 
@@ -271,19 +278,10 @@ public class ResultMergeService implements DisposableBean {
         }
     }
 
-    /**
-     *
-     * @param jobId id of the job that might have gotten cancelled
-     * @return true if the active job is not equivalent to the jobId provided, false otherwise.
-     */
     private synchronized boolean isMergeCanceled(UUID jobId) {
         return !jobId.equals(activeJobId);
     }
 
-    /**
-     * Clears active merge information and closes the connection after SQL execution is finished.
-     * @param merge the context of the current merge
-     */
     private void finishMerge(MergeContext merge) {
         synchronized (this) {
             if (activeMergeStatement == merge.statement()) {
@@ -301,6 +299,7 @@ public class ResultMergeService implements DisposableBean {
 
     /**
      * Validates that a partial result can be inserted into the partial_results table.
+     *
      * @param result partial task to validate
      */
     private void validatePartialResultShape(QueryResult result) {
@@ -333,12 +332,6 @@ public class ResultMergeService implements DisposableBean {
         }
     }
 
-    /**
-     * Creates the DuckDB connection and temporary partial-results table when needed.
-     *
-     * @param result first result whose column shape defines the table
-     * @throws SQLException if DuckDB connection or table creation fails
-     */
     private void ensurePartialResultsTable(QueryResult result) throws SQLException {
         ensurePartialResultsConnection();
 
@@ -391,11 +384,53 @@ public class ResultMergeService implements DisposableBean {
         return "arrow_partial_" + suffix.replace("-", "_");
     }
 
-    /**
-     * Builds the DDL used to create the temporary {@code partial_results} table.
-     * @param result result whose column names and types define the table
-     * @return CREATE TABLE SQL for the partial-results table
-     */
+    private MergedResultArtifact emptyMergedResultArtifact() {
+        Path outputPath = null;
+        try {
+            outputPath = Files.createTempFile("tray-merged-result-", ".csv");
+            return new MergedResultArtifact(outputPath, 0);
+        } catch (IOException e) {
+            deleteIfExists(outputPath);
+            throw new IllegalStateException(
+                    "Failed to create empty merged result: " + e.getMessage(),
+                    e);
+        }
+    }
+
+    private String copyToCsvSql(String combineSql, Path outputPath) {
+        return "COPY (" + combineSql + ") TO '"
+                + escapeSqlPath(outputPath)
+                + "' (HEADER, DELIMITER ',')";
+    }
+
+    private String escapeSqlPath(Path path) {
+        return path.toAbsolutePath().toString()
+                .replace("\\", "/")
+                .replace("'", "''");
+    }
+
+    private void deleteMergedResultArtifact() {
+        MergedResultArtifact artifact = mergedResult;
+        mergedResult = null;
+        deleteMergedResultArtifact(artifact);
+    }
+
+    private void deleteMergedResultArtifact(MergedResultArtifact artifact) {
+        if (artifact != null) {
+            deleteIfExists(artifact.path());
+        }
+    }
+
+    private void deleteIfExists(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+        }
+    }
+
     private String createPartialResultsTableSql(QueryResult result) {
         StringBuilder sql = new StringBuilder("CREATE TEMP TABLE partial_results (");
         for (int i = 0; i < result.columns().size(); i++) {
@@ -481,6 +516,7 @@ public class ResultMergeService implements DisposableBean {
 
     /**
      * Closes a JDBC connection, ignoring close failures.
+     *
      * @param connection connection to close. may be null.
      */
     private void closeConnection(Connection connection) {
@@ -496,6 +532,7 @@ public class ResultMergeService implements DisposableBean {
 
     /**
      * Requests cancellation of an active merge statement.
+     *
      * @param statement the statement to cancel. may be null.
      * @param jobId the job id (used for logging)
      */

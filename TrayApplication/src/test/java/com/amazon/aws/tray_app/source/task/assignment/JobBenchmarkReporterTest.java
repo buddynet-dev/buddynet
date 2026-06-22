@@ -58,7 +58,9 @@ class JobBenchmarkReporterTest {
                 UUID.randomUUID(),
                 new ChunkBoundary(10, 20),
                 "SELECT value FROM input_table",
-                null);
+                null,
+                null,
+                false);
     }
 
     private static CsvSchema schema() {

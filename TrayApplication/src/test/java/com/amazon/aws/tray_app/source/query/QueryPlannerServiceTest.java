@@ -33,7 +33,7 @@ class QueryPlannerServiceTest {
     
     @BeforeEach
     void setUp() {
-        planner = new QueryPlannerService(new QueryValidatorService(), new AggregationRewriter());
+        planner = new QueryPlannerService(new QueryValidatorService(), new AggregationRewriter(), true);
         
         // Create a standard test schema
         schema = new CsvSchema(List.of(

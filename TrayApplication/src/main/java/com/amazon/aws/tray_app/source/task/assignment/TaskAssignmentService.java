@@ -1,5 +1,9 @@
 package com.amazon.aws.tray_app.source.task.assignment;
 
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
+import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
@@ -10,12 +14,14 @@ import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
 import com.amazon.aws.tray_app.source.task.dto.TaskExecutionPlan;
 import com.amazon.aws.tray_app.source.task.model.Task;
+import com.amazon.aws.tray_app.source.task.model.TaskStatus;
 import com.amazon.aws.tray_app.source.task.reservation.AssignedTask;
 import com.amazon.aws.tray_app.source.task.reservation.InMemoryTaskQueue;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import com.amazon.aws.tray_app.worker.result.TaskResult;
+import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +30,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -51,20 +58,29 @@ public class TaskAssignmentService {
     private final TaskResultRecorder taskResultRecorder;
     private final ApplicationEventPublisher eventPublisher;
     private final Duration taskTimeout;
+    private final StagingAssignmentService stagingAssignmentService;
+    private final PreparedCsvChunkService preparedCsvChunkService;
+    private final WorkerStatusTracker workerStatusTracker;
 
     public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
                                  ApplicationEventPublisher eventPublisher,
+                                 StagingAssignmentService stagingAssignmentService,
+                                 PreparedCsvChunkService preparedCsvChunkService,
+                                 WorkerStatusTracker workerStatusTracker,
                                  @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
         this.taskResultRecorder = taskResultRecorder;
         this.eventPublisher = eventPublisher;
+        this.stagingAssignmentService = stagingAssignmentService;
+        this.preparedCsvChunkService = preparedCsvChunkService;
+        this.workerStatusTracker = workerStatusTracker;
         this.taskTimeout = taskTimeout;
     }
 
     public synchronized void start(Job job) {
         taskQueue.start(job);
         taskResultRecorder.start(job.jobId());
-        log.info("Started task assignment for job {} with {} task(s)",
-                shortId(job.jobId()), job.tasks().size());
+        log.info("Started task assignment for job {} with {} task(s), localWorkerEnabled={}",
+                shortId(job.jobId()), job.tasks().size(), workerStatusTracker.isEnabled());
     }
 
     /**
@@ -102,13 +118,33 @@ public class TaskAssignmentService {
     }
 
     public synchronized Optional<LocalTaskAssignment> assignNextLocalTask(UUID workerId) {
-        return reserveNextTask(workerId, true)
-                .map(assignedTask -> toLocalAssignment(assignedTask.job(), assignedTask.task()));
+        return reserveLocalTask(workerId)
+                .map(assignedTask -> {
+                    Task task = assignedTask.task();
+                    if (!task.sourceOwned()) {
+                        log.info("[assignment] source claimed unassigned remote-eligible task {} chunk={}",
+                                shortId(task.taskId()), shortChunkId(task.stagingChunkId()));
+                    }
+                    return toLocalAssignment(assignedTask.job(), task);
+                });
     }
 
     public synchronized Optional<TaskAssignmentResponse> assignNextRemoteTask(UUID workerId) {
-        return reserveNextTask(workerId, false)
-                .map(assignedTask -> toRemoteAssignment(assignedTask.job(), assignedTask.task()));
+        return reserveRemoteTask(workerId)
+                .map(assignedTask -> {
+                    Task task = assignedTask.task();
+                    if (log.isDebugEnabled()) {
+                        boolean cached = stagingAssignmentService.isCachedBy(
+                                workerId,
+                                task.stagingChunkId());
+                        log.debug("[assignment] worker {} claimed task {} chunk={} cached={}",
+                                shortId(workerId),
+                                shortId(task.taskId()),
+                                shortChunkId(task.stagingChunkId()),
+                                cached);
+                    }
+                    return toRemoteAssignment(assignedTask.job(), task);
+                });
     }
 
     public synchronized Optional<AssignedTaskChunk> assignedTaskChunk(UUID taskId, UUID workerId) {
@@ -198,19 +234,62 @@ public class TaskAssignmentService {
     synchronized int requeueTasksAssignedBefore(Instant assignedBefore) {
         List<Task> requeuedTasks = taskQueue.requeueTasksAssignedBefore(assignedBefore);
         for (Task task : requeuedTasks) {
+            boolean stagingOwnershipReleased =
+                    stagingAssignmentService.evictTimedOutTask(task.stagingChunkId());
             log.warn("Requeued timed-out task {} assigned before {}", shortId(task.taskId()), assignedBefore);
+            if (stagingOwnershipReleased) {
+                log.warn("[assignment] released staging ownership for timed-out task {} chunk={}",
+                        shortId(task.taskId()), shortChunkId(task.stagingChunkId()));
+            }
         }
         return requeuedTasks.size();
     }
 
-    private Optional<AssignedTask> reserveNextTask(UUID workerId, boolean local) {
+    private Optional<AssignedTask> reserveLocalTask(UUID workerId) {
         if (taskQueue.activeJob()
                 .map(job -> job.status() != JobStatus.RUNNING)
                 .orElse(false)) {
             return Optional.empty();
         }
 
-        return taskQueue.reserveNextTask(workerId, Instant.now(), local);
+        Optional<AssignedTask> assignment = taskQueue.reserveNextLocalTask(
+                workerId,
+                Instant.now(),
+                task -> !task.sourceOwned()
+                        && !stagingAssignmentService.isAssigned(task.stagingChunkId()));
+        if (assignment.isEmpty() && log.isDebugEnabled()) {
+            long protectedTasks = taskQueue.activeJob().stream()
+                    .flatMap(job -> job.tasks().stream())
+                    .filter(task -> task.status() == TaskStatus.PENDING)
+                    .filter(task -> !task.sourceOwned())
+                    .filter(task -> stagingAssignmentService.isAssigned(
+                            task.stagingChunkId()))
+                    .count();
+            if (protectedTasks > 0) {
+                log.debug("[assignment] source paused local fallback; {} pending task(s) remain assigned to staging workers",
+                        protectedTasks);
+            }
+        }
+        return assignment;
+    }
+
+    private Optional<AssignedTask> reserveRemoteTask(UUID workerId) {
+        if (taskQueue.activeJob()
+                .map(job -> job.status() != JobStatus.RUNNING)
+                .orElse(false)) {
+            return Optional.empty();
+        }
+        return taskQueue.reserveNextRemoteTask(
+                workerId,
+                Instant.now(),
+                task -> stagingAssignmentService.isCachedBy(
+                        workerId,
+                        task.stagingChunkId()),
+                task -> stagingAssignmentService.isCachedBy(
+                        workerId,
+                        task.stagingChunkId())
+                        || !stagingAssignmentService.isAssigned(task.stagingChunkId()),
+                workerStatusTracker.isEnabled());
     }
 
     private LocalTaskAssignment toLocalAssignment(Job job, Task task) {
@@ -220,7 +299,7 @@ public class TaskAssignmentService {
                 job.filePath(),
                 job.headerBoundary(),
                 task.chunkBoundary(),
-                task.preparedChunkFile(),
+                preparedChunkFile(task),
                 executionPlan(job, task)
         );
     }
@@ -230,7 +309,7 @@ public class TaskAssignmentService {
                 task.taskId(),
                 job.jobId(),
                 executionPlan(job, task),
-                null
+                task.stagingChunkId()
         );
     }
 
@@ -246,8 +325,17 @@ public class TaskAssignmentService {
                 job.filePath(),
                 job.headerBoundary(),
                 task.chunkBoundary(),
-                task.preparedChunkFile()
+                preparedChunkFile(task)
         );
+    }
+
+    private Path preparedChunkFile(Task task) {
+        if (task.stagingChunkId() == null) {
+            return task.preparedChunkFile();
+        }
+        return preparedCsvChunkService.readyChunk(task.stagingChunkId())
+                .map(PreparedCsvChunk::chunkFile)
+                .orElse(task.preparedChunkFile());
     }
 
     /**
@@ -321,6 +409,12 @@ public class TaskAssignmentService {
 
     private String shortId(UUID id) {
         return id == null ? "none" : id.toString().substring(0, 8);
+    }
+
+    private String shortChunkId(StagingChunkId chunkId) {
+        return chunkId == null
+                ? "none"
+                : shortId(chunkId.generationId()) + ":" + chunkId.chunkIndex();
     }
 
 }
