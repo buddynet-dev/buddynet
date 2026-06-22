@@ -116,7 +116,6 @@ class JobServiceTest {
     }
 
     @Test
-    @Test
     void createJob_resolvesReadyPreparedChunkWhenTaskIsAssigned() {
         Path preparedFile = Path.of("prepared.csv");
         ChunkBoundary header = new ChunkBoundary(0, 1);
