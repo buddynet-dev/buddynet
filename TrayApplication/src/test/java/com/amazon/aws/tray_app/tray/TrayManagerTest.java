@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -30,6 +31,7 @@ class TrayManagerTest {
     @Mock private TrayStateResolver stateResolver;
 
     private TrayManager trayManager;
+    private AtomicInteger exitCode;
 
     @BeforeEach
     void setUp() {
@@ -37,7 +39,8 @@ class TrayManagerTest {
         lenient().when(stateResolver.state()).thenReturn(TrayState.WORKER_ON);
         lenient().when(stateResolver.progress()).thenReturn(0f);
         lenient().when(stateResolver.statusText()).thenReturn("Active");
-        trayManager = new TrayManager(context, systemTray, portSelector, workerService, stateResolver);
+        exitCode = new AtomicInteger(Integer.MIN_VALUE);
+        trayManager = new TrayManager(context, systemTray, portSelector, workerService, stateResolver, exitCode::set);
     }
 
     // -------------------------------------------------------------------------
@@ -70,7 +73,7 @@ class TrayManagerTest {
 
         trayManager.initialize();
 
-        verify(systemTray).shutdown();
+        verify(systemTray, timeout(500)).shutdown();
     }
 
     // -------------------------------------------------------------------------
@@ -101,7 +104,7 @@ class TrayManagerTest {
 
         trayManager.createTrayIcon();
 
-        verify(systemTray).shutdown();
+        verify(systemTray, timeout(500)).shutdown();
     }
 
     @Test
@@ -110,7 +113,7 @@ class TrayManagerTest {
 
         trayManager.createTrayIcon();
 
-        verify(systemTray).shutdown();
+        verify(systemTray, timeout(500)).shutdown();
     }
 
     // -------------------------------------------------------------------------
@@ -162,14 +165,14 @@ class TrayManagerTest {
     void onExitClicked_callsShutdown() {
         trayManager.onExitClicked();
 
-        verify(systemTray).shutdown();
+        verify(systemTray, timeout(500)).shutdown();
     }
 
     @Test
     void shutdown_shutsDownSystemTray() {
         trayManager.shutdown();
 
-        verify(systemTray).shutdown();
+        verify(systemTray, timeout(500)).shutdown();
     }
 
     @Test
@@ -177,6 +180,16 @@ class TrayManagerTest {
         trayManager.shutdown();
 
         verify(context, timeout(500)).close();
+    }
+
+    @Test
+    void shutdown_stopsWorkerBeforeClosingContextAndExits() throws InterruptedException {
+        trayManager.shutdown();
+
+        verify(workerService, timeout(500)).stopAndAwait(any());
+        verify(context, timeout(500)).close();
+        verify(systemTray, timeout(500)).shutdown();
+        assertEquals(0, exitCode.get());
     }
 
     // -------------------------------------------------------------------------

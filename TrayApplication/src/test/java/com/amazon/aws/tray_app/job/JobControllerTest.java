@@ -5,6 +5,7 @@ import com.amazon.aws.tray_app.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobService;
 import com.amazon.aws.tray_app.source.job.JobStatus;
+import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
@@ -39,6 +40,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -233,6 +235,26 @@ class JobControllerTest {
     }
 
     @Test
+    void cancelJob_whenJobIsRunning_returns204AndCanceledProgress() throws Exception {
+        createJob();
+        UUID jobId = jobService.activeJob().jobId();
+
+        mockMvc.perform(post("/jobs/{jobId}/cancel", jobId))
+                .andExpect(status().isNoContent());
+
+        assertThat(jobService.hasRunningJob()).isFalse();
+        mockMvc.perform(get("/jobs/{jobId}", jobId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"));
+    }
+
+    @Test
+    void cancelJob_whenJobDoesNotExist_returns404() throws Exception {
+        mockMvc.perform(post("/jobs/{jobId}/cancel", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void downloadResult_whenJobIsCompleted_returnsCsvAttachment() throws Exception {
         createJob();
         completeOnlyTask();
@@ -272,9 +294,10 @@ class JobControllerTest {
     private void completeOnlyTask() {
         UUID workerId = UUID.randomUUID();
         LocalTaskAssignment assignment = taskAssignmentService.assignNextLocalTask(workerId).orElseThrow();
+        UUID taskId = assignment.taskId();
 
         boolean recorded = taskAssignmentService.recordTaskResult(
-                assignment.taskId(),
+                taskId,
                 workerId,
                 new QueryResult(
                         List.of("name", "cnt"),
@@ -297,4 +320,3 @@ class JobControllerTest {
         return localFileRegistry.register(csv);
     }
 }
-

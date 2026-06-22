@@ -67,6 +67,10 @@ public class Job {
         this.status = JobStatus.FAILED;
     }
 
+    public void markCanceled() {
+        this.status = JobStatus.CANCELED;
+    }
+
     @Override
     public String toString() {
         return "Job{jobId=" + jobId +

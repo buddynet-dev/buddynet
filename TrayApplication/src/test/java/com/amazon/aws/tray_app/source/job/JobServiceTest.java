@@ -6,6 +6,7 @@ import com.amazon.aws.tray_app.source.chunking.boundary.CsvChunkerService;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkPlan;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
+import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.tray_app.source.file.local.LocalFileRegistry;
@@ -114,6 +115,7 @@ class JobServiceTest {
         verify(eventPublisher).publishEvent(any(LocalWorkAvailableEvent.class));
     }
 
+    @Test
     @Test
     void createJob_resolvesReadyPreparedChunkWhenTaskIsAssigned() {
         Path preparedFile = Path.of("prepared.csv");
@@ -230,6 +232,28 @@ class JobServiceTest {
         assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
     }
 
+    @Test
+    void cancelJob_marksJobCanceledAndAllowsAnotherJob() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(job.jobId())).isTrue();
+
+        assertThat(job.status()).isEqualTo(JobStatus.CANCELED);
+        assertThat(jobService.hasRunningJob()).isFalse();
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(createJob().status()).isEqualTo(JobStatus.RUNNING);
+    }
+
+    @Test
+    void cancelJob_whenJobDoesNotMatch_returnsFalse() {
+        Job job = createJob();
+
+        assertThat(jobService.cancelJob(UUID.randomUUID())).isFalse();
+
+        assertThat(job.status()).isEqualTo(JobStatus.RUNNING);
+        assertThat(jobService.hasRunningJob()).isTrue();
+    }
+
     private Job createJob() {
         return jobService.createJob(fileId, "SELECT * FROM data");
     }
@@ -241,5 +265,4 @@ class JobServiceTest {
                 List.of(List.of(id)));
     }
 }
-
 

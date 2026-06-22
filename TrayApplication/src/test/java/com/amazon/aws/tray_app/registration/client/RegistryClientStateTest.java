@@ -51,7 +51,13 @@ class RegistryClientStateTest {
         LocalIpResolver localIpResolver = mock(LocalIpResolver.class);
         when(localIpResolver.resolve()).thenReturn("127.0.0.1");
 
-        LocalNodeEndpoint localNodeEndpoint = new LocalNodeEndpoint(nodeIdentityService, localIpResolver);
+        NodeDisplayNameService nodeDisplayNameService = mock(NodeDisplayNameService.class);
+        when(nodeDisplayNameService.displayName()).thenReturn("Blue Harbor");
+
+        LocalNodeEndpoint localNodeEndpoint = new LocalNodeEndpoint(
+                nodeIdentityService,
+                nodeDisplayNameService,
+                localIpResolver);
         return new RegistryClientState(
                 new RegistryProperties("http://registry-host:8761/", 1000),
                 localNodeEndpoint);

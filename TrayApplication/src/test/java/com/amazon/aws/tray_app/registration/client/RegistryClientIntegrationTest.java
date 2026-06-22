@@ -34,7 +34,6 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.port=0",
-                "node.ip=127.0.0.1",
                 "spring.main.allow-bean-definition-overriding=true"
         })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -46,6 +45,14 @@ class RegistryClientIntegrationTest {
         @Primary
         public SystemTray systemTray() {
             return mock(SystemTray.class);
+        }
+
+        @Bean
+        @Primary
+        public LocalIpResolver localIpResolver() {
+            LocalIpResolver resolver = mock(LocalIpResolver.class);
+            when(resolver.resolve()).thenReturn("127.0.0.1");
+            return resolver;
         }
     }
 
@@ -121,6 +128,7 @@ class RegistryClientIntegrationTest {
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/register"))
                         .withRequestBody(matchingJsonPath("$.nodeId"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.ip"))
                         .withRequestBody(matchingJsonPath("$.port"))
                         .withRequestBody(WireMock.not(matchingJsonPath("$.hasJob"))));
@@ -142,6 +150,7 @@ class RegistryClientIntegrationTest {
 
         wireMock.verify(moreThanOrExactly(1),
                 putRequestedFor(urlEqualTo("/nodes/heartbeat"))
+                        .withRequestBody(matchingJsonPath("$.displayName"))
                         .withRequestBody(matchingJsonPath("$.hasJob", equalTo("true"))));
     }
 

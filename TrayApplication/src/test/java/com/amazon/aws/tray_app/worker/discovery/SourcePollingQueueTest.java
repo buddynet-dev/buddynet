@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SourcePollingQueueTest {
 
     @Test
-    void refresh_addsHeartbeatSourcesToQueue() {
+    void merge_addsHeartbeatSourcesToQueue() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
         boolean changed = queue.merge(List.of("http://source:8080"), null);
@@ -37,7 +37,7 @@ class SourcePollingQueueTest {
     }
 
     @Test
-    void refresh_doesNotQueueActiveSource() {
+    void merge_doesNotQueueActiveSource() {
         SourcePollingQueue queue = new SourcePollingQueue();
 
         queue.merge(List.of("http://source:8080"), "http://source:8080");

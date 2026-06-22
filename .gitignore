@@ -31,13 +31,10 @@ build/
 
 ### VS Code ###
 .vscode/
->>>>>>> .gitignore
 
-### KIRO ###
+### Kiro / Claude ###
 .kiro/
-projectPlan.txt
-### KIRO ###
-.kiro/
+.claude/
 projectPlan.txt
 
 ### Test data ###
@@ -47,8 +44,7 @@ SOURCE NODE PIPELINE.txt
 ShortBigFileTest.java
 run-short-test.cmd
 
-### Env  ###
-
+### Env ###
 .env
 .env.local
 
@@ -58,6 +54,8 @@ run-short-test.cmd
 ### Node identity (machine-local, must not be shared) ###
 TrayApplication/node-id
 
-
 ### Frontend Node ###
 TrayApplication/frontend/node
+
+TrayApplication/logs/
+node-id

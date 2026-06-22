@@ -234,6 +234,26 @@ class ResultMergeServiceTest {
         assertThat(csv).contains("70,4");
     }
 
+    @Test
+    void cancel_clearsPartialResultsAndRejectsLateResults() {
+        resultMergeService.start(jobId);
+        resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10));
+
+        assertThat(resultMergeService.cancel(jobId)).isTrue();
+
+        assertThat(resultMergeService.partialResultCount()).isZero();
+        assertThat(resultMergeService.mergedResult()).isEmpty();
+        assertThat(resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(20))).isFalse();
+    }
+
+    @Test
+    void cancel_whenJobDoesNotOwnStore_returnsFalse() {
+        resultMergeService.start(jobId);
+
+        assertThat(resultMergeService.cancel(UUID.randomUUID())).isFalse();
+        assertThat(resultMergeService.addPartialResult(jobId, UUID.randomUUID(), result(10))).isTrue();
+    }
+
     private QueryResult result(int totalSales) {
         return new QueryResult(
                 List.of("total_sales"),
