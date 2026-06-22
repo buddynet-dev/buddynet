@@ -8,7 +8,6 @@ import com.amazon.aws.tray_app.source.job.Job;
 import com.amazon.aws.tray_app.source.job.JobCanceledEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.job.JobStatus;
-import com.amazon.aws.tray_app.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.tray_app.source.task.dto.AssignedTaskChunk;
 import com.amazon.aws.tray_app.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.tray_app.source.task.dto.TaskAssignmentResponse;
@@ -317,7 +316,7 @@ public class TaskAssignmentService {
         return new TaskExecutionPlan(
                 task.perChunkSql(),
                 job.schema(),
-                ResultTransportFormat.QUERY_RESULT_JSON);
+                job.resultTransportFormat());
     }
 
     private AssignedTaskChunk toAssignedTaskChunk(Job job, Task task) {

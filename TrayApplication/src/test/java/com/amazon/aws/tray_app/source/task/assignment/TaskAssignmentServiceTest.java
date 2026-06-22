@@ -88,6 +88,70 @@ class TaskAssignmentServiceTest {
     }
 
     @Test
+    void assignmentsUseJobResultTransportFormat() {
+        TaskAssignmentService remoteService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService);
+        Task remoteTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                null,
+                false);
+        Job remoteArrowJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.ARROW_IPC_STREAM,
+                JobStatus.RUNNING,
+                List.of(remoteTask),
+                0);
+        remoteService.start(remoteArrowJob);
+
+        TaskAssignmentResponse remoteAssignment =
+                remoteService.assignNextRemoteTask(UUID.randomUUID())
+                        .orElseThrow();
+
+        assertThat(remoteAssignment.executionPlan().resultTransportFormat())
+                .isEqualTo(ResultTransportFormat.ARROW_IPC_STREAM);
+
+        WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
+        TaskAssignmentService localService = newTaskAssignmentService(
+                eventPublisher,
+                stagingAssignmentService,
+                preparedCsvChunkService,
+                workerStatusTracker);
+        Task localTask = new Task(
+                UUID.randomUUID(),
+                new ChunkBoundary(1, 10),
+                "SELECT * FROM data",
+                null,
+                null,
+                true);
+        Job localArrowJob = new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.ARROW_IPC_STREAM,
+                JobStatus.RUNNING,
+                List.of(localTask),
+                0);
+        localService.start(localArrowJob);
+
+        var localAssignment = localService.assignNextLocalTask(UUID.randomUUID())
+                .orElseThrow();
+
+        assertThat(localAssignment.executionPlan().resultTransportFormat())
+                .isEqualTo(ResultTransportFormat.ARROW_IPC_STREAM);
+    }
+
+    @Test
     void assignNextRemoteTask_skipsSourceOwnedTasksWhenLocalWorkerIsEnabled() {
         WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
         TaskAssignmentService reservingService = newTaskAssignmentService(
