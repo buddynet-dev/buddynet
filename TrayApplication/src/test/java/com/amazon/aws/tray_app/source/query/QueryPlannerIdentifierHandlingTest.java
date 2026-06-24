@@ -5,7 +5,8 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.query.dto.PlanningRequest;
 import com.amazon.aws.tray_app.source.query.dto.PlanningResult;
 import com.amazon.aws.tray_app.source.query.validation.QueryValidatorService;
-import net.jqwik.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -17,13 +18,19 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for {@link QueryPlannerService} covering identifier
- * and literal handling that neither the hand-written {@link QueryPlannerServiceTest}
+ * Tests for {@link QueryPlannerService} covering identifier and literal
+ * handling that neither the hand-written {@link QueryPlannerServiceTest}
  * nor {@link DistributedExecutionCorrectnessTest} exercise: column names that
  * need quoting (spaces, reserved words) and string literals containing quotes
  * in WHERE clauses. Both are verified by actually running the planner's
  * generated SQL against DuckDB and checking the real result, not by
  * string-matching the generated SQL text.
+ *
+ * <p>Each case below picks from a small, fixed list of tricky identifiers/
+ * literals rather than generating arbitrary strings - the column/literal
+ * content doesn't otherwise vary the behavior under test, so plain
+ * {@code @ParameterizedTest} cases are exactly as strong as property-based
+ * generation here and far easier to read.
  *
  * <p>Structural properties (SELECT/GROUP BY/WHERE/ORDER BY placement,
  * aggregation independence, column ordering) are covered end-to-end by
@@ -34,15 +41,14 @@ import static org.assertj.core.api.Assertions.*;
  * invalid columns is covered in {@link QueryValidatorServicePropertyTest},
  * which owns that validation.
  */
-class QueryPlannerServicePropertyTest {
+class QueryPlannerIdentifierHandlingTest {
 
     private final QueryPlannerService planner = new QueryPlannerService(
             new QueryValidatorService(), new AggregationRewriter(), true);
 
-    @Property
-    void columnNeedingQuotingIsPlannedAndExecutesCorrectly(
-            @ForAll("identifierNeedingQuoting") String columnName) throws Exception {
-
+    @ParameterizedTest
+    @ValueSource(strings = {"column name", "select", "another col", "from", "order"})
+    void columnNeedingQuotingIsPlannedAndExecutesCorrectly(String columnName) throws Exception {
         CsvSchema schema = new CsvSchema(List.of(new ColumnDefinition(columnName, "INTEGER")));
         String sql = "SELECT \"" + columnName + "\" FROM data";
         PlanningResult result = planner.plan(new PlanningRequest(sql, schema));
@@ -66,15 +72,9 @@ class QueryPlannerServicePropertyTest {
         assertThat(result.combineSql()).isEqualToIgnoringCase("SELECT * FROM partial_results");
     }
 
-    @Provide
-    Arbitrary<String> identifierNeedingQuoting() {
-        return Arbitraries.of("column name", "select", "another col", "from", "order");
-    }
-
-    @Property
-    void stringLiteralWithEmbeddedQuoteInWhereFiltersCorrectly(
-            @ForAll("valueWithEmbeddedQuote") String matchingValue) throws Exception {
-
+    @ParameterizedTest
+    @ValueSource(strings = {"it's working", "O'Brien", "''double leading''", "trailing'"})
+    void stringLiteralWithEmbeddedQuoteInWhereFiltersCorrectly(String matchingValue) throws Exception {
         CsvSchema schema = new CsvSchema(List.of(new ColumnDefinition("label", "VARCHAR")));
         String escapedLiteral = matchingValue.replace("'", "''");
         String sql = "SELECT label FROM data WHERE label = '" + escapedLiteral + "'";
@@ -94,11 +94,6 @@ class QueryPlannerServicePropertyTest {
                 assertThat(rs.next()).isFalse();
             }
         }
-    }
-
-    @Provide
-    Arbitrary<String> valueWithEmbeddedQuote() {
-        return Arbitraries.of("it's working", "O'Brien", "''double leading''", "trailing'");
     }
 
     private void createTableWithQuotedColumn(Connection conn, String tableName, String columnName) throws SQLException {
