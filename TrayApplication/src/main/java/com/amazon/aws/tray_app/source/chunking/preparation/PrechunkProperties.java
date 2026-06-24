@@ -7,7 +7,7 @@ public class PrechunkProperties {
 
     private boolean enabled = true;
     private int copyWorkers = 2;
-    private double localShare = 0.75;
+    private double localShare = 0.0;
 
     public boolean isEnabled() {
         return enabled;
