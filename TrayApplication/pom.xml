@@ -125,6 +125,17 @@
                         -Djava.awt.headless=false
                         --add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED
                     </jvmArguments>
+                    <!-- SystemTray loads native platform tray bindings by inspecting its
+                         own jar's location on disk; left nested inside BOOT-INF/lib (the
+                         default for `java -jar`), that lookup breaks even when the
+                         platform genuinely supports a tray (works under `mvn
+                         spring-boot:run`, which uses a flat classpath, not a fat jar). -->
+                    <requiresUnpack>
+                        <dependency>
+                            <groupId>com.dorkbox</groupId>
+                            <artifactId>SystemTray</artifactId>
+                        </dependency>
+                    </requiresUnpack>
                 </configuration>
             </plugin>
             <plugin>

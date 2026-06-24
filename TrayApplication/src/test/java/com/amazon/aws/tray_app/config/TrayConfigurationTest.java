@@ -24,12 +24,9 @@ public class TrayConfigurationTest {
         }
     }
 
-    @Test
-    void whenSystemTrayIsNotSupported_illegalStateExceptionIsThrown() {
-        try(MockedStatic<SystemTray> tray = mockStatic(SystemTray.class)) {
-            tray.when(SystemTray::get).thenReturn(null);
-
-            assertThrows(IllegalStateException.class, trayConfiguration::systemTray);
-        }
-    }
+    // Whether a tray is actually available is now decided up front by
+    // SystemTraySupportCondition (see SystemTraySupportConditionTest) -
+    // TrayConfiguration is only ever instantiated by Spring once that
+    // condition has already passed, so this bean method itself has nothing
+    // left to validate.
 }

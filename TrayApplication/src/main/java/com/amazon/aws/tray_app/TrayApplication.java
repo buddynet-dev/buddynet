@@ -29,6 +29,21 @@ public class TrayApplication {
             System.getProperty("user.home"), ".config", "tray-app", "application.properties");
 
     public static void main(String[] args) {
+        // Must run before any AWT class is touched (headless-ness is
+        // determined once, lazily, on first access). `mvn spring-boot:run`
+        // forces this via pom.xml's jvmArguments; `java -jar` has no
+        // equivalent mechanism, so it has to happen here instead. Without
+        // it, Java's own headless auto-detection is unreliable on at least
+        // some Wayland sessions - confirmed: a real display was reachable
+        // (DISPLAY/WAYLAND_DISPLAY both set, an X11/Wayland session was
+        // genuinely running) but GraphicsEnvironment.isHeadless() still
+        // auto-detected true, breaking both the tray icon and the Swing
+        // local-file picker. Forcing it false here is exactly what
+        // SystemTraySupportCondition already protects against if it's ever
+        // wrong: any genuine display failure still degrades gracefully
+        // instead of crashing.
+        System.setProperty("java.awt.headless", "false");
+
         if (!registryUrlConfigured()) {
             System.err.println("registry.url is not set.");
             System.err.println("Add it to: " + CONFIG_FILE.toAbsolutePath());

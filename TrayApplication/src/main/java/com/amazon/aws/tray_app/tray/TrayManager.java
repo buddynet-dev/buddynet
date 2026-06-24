@@ -11,9 +11,9 @@ import dorkbox.systemTray.SystemTray;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
 
 @Component
-@ConditionalOnProperty(name = "tray.enabled", havingValue = "true", matchIfMissing = true)
+@Conditional(SystemTraySupportCondition.class)
 public class TrayManager {
 
     private static final Logger logger = LoggerFactory.getLogger(TrayManager.class);
