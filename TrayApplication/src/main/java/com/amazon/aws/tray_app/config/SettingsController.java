@@ -58,9 +58,6 @@ public class SettingsController {
         this.currentNodeInterface = nodeInterface;
     }
 
-    /**
-     * Returns the current runtime settings (sourced from the config file + defaults).
-     */
     @GetMapping
     public Map<String, Object> getSettings() {
         return Map.of(
@@ -71,18 +68,11 @@ public class SettingsController {
         );
     }
 
-    /**
-     * Returns available network interfaces with their IPv4 addresses.
-     */
     @GetMapping("/interfaces")
     public List<NetworkInterfaceInfo> getInterfaces() {
         return networkInterfaceService.listIpv4Interfaces();
     }
 
-    /**
-     * Writes updated settings to the config file.
-     * The application needs a restart for changes to take effect.
-     */
     @PutMapping
     public ResponseEntity<String> saveSettings(@RequestBody SettingsRequest request) {
         String displayName = normalizedDisplayName(request.displayName());
@@ -152,11 +142,6 @@ public class SettingsController {
         }
     }
 
-    /**
-     * Takes the display name that the user provided and trims it.
-     * @param displayName the display name that the user provided through the web interface
-     * @return the trimmed display name or null if the trimmed name is blank
-     */
     private static String normalizedDisplayName(String displayName) {
         if (displayName == null) {
             return null;

@@ -12,8 +12,6 @@ class TrayIconPainter {
     private static final Color BLUE   = new Color(0x2196F3);
     private static final Color YELLOW = new Color(0xFFC107);
 
-    // --- Tray icon (uses the user's PNG files) ---
-
     static InputStream workerOff() {
         return toMemory(load("/icons/icon_green.png"));
     }
@@ -27,8 +25,6 @@ class TrayIconPainter {
         if (progress <= 0f) return toMemory(base);
         return withProgressBar(base, progress);
     }
-
-    // --- Internals ---
 
     private static InputStream load(String path) {
         InputStream stream = TrayIconPainter.class.getResourceAsStream(path);

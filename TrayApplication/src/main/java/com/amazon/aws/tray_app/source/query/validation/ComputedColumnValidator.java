@@ -107,7 +107,6 @@ class ComputedColumnValidator {
             // Functions like NULLIF are allowed (used for division safety)
             return;
         } else if (isArithmeticExpression(expr)) {
-            // Nested arithmetic — validate recursively
             validateArithmeticColumns(expr, columnsByName);
         }
         // Numeric literals and other constant expressions are acceptable

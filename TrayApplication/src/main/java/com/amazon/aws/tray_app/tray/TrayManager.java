@@ -48,7 +48,6 @@ public class TrayManager {
     MenuItem workerMenuItem;
     MenuItem statusMenuItem;
 
-    // Single snapshot replaces the old volatile display fields.
     private final AtomicReference<TraySnapshot> lastIconSnapshot = new AtomicReference<>();
     private final AtomicReference<TraySnapshot> lastMenuSnapshot = new AtomicReference<>();
 
