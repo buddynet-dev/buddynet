@@ -166,6 +166,20 @@ class QueryValidatorServiceTest {
                 .hasMessageContaining("not supported");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT SUM(col0) * 2 FROM data",
+            "SELECT SUM(col0) * 2 AS total FROM data GROUP BY col1",
+            "SELECT col1, COUNT(*) + 1 FROM data GROUP BY col1",
+            "SELECT MAX(col0) - MIN(col0) AS spread FROM data"
+    })
+    void arithmeticOnAggregateIsRejected(String sql) {
+        assertThatThrownBy(() -> validator.validate(sql, schema))
+                .isInstanceOf(NonParallelizableException.class)
+                .hasMessageContaining("Arithmetic on aggregate functions")
+                .hasMessageContaining("not supported in distributed mode");
+    }
+
     @Test
     void plainColumnGroupByIsAllowed() {
         String sql = """

@@ -6,6 +6,7 @@ import com.amazon.aws.tray_app.source.schema.ColumnDefinition;
 import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.schema.SchemaValidationException;
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
@@ -113,6 +114,29 @@ public class QueryValidatorService {
                 }
             }
         }
+        for (SelectItem<?> item : plainSelect.getSelectItems()) {
+            Expression expr = item.getExpression();
+            if (!(expr instanceof Function) && containsAggregate(expr)) {
+                throw new NonParallelizableException(
+                        "Arithmetic on aggregate functions (e.g. SUM(x) * 2) is not supported in distributed mode. "
+                        + "Apply the arithmetic in your application after receiving the aggregated result.");
+            }
+        }
+    }
+
+    private boolean containsAggregate(Expression expr) {
+        if (expr == null) return false;
+        if (expr instanceof Function) {
+            String name = ((Function) expr).getName().toUpperCase();
+            return name.equals("COUNT") || name.equals("SUM")
+                    || name.equals("AVG") || name.equals("MIN") || name.equals("MAX");
+        }
+        if (expr instanceof BinaryExpression) {
+            BinaryExpression bin = (BinaryExpression) expr;
+            return containsAggregate(bin.getLeftExpression())
+                    || containsAggregate(bin.getRightExpression());
+        }
+        return false;
     }
 
     /**
