@@ -21,7 +21,7 @@ public record QueryResult(
         List<String> columns = new ArrayList<>();
         List<String> columnTypes = new ArrayList<>();
         for (int i = 1; i <= columnCount; i++) {
-            columns.add(metadata.getColumnName(i));
+            columns.add(metadata.getColumnLabel(i));
             columnTypes.add(metadata.getColumnTypeName(i));
         }
 
