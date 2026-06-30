@@ -93,7 +93,6 @@ public class SettingsController {
         try {
             Files.createDirectories(configFile.getParent());
 
-            // Read existing lines, update known keys, preserve unknown keys
             Map<String, String> props = new LinkedHashMap<>();
             if (Files.exists(configFile)) {
                 for (String line : Files.readAllLines(configFile)) {
@@ -106,7 +105,6 @@ public class SettingsController {
                 }
             }
 
-            // Apply new values
             String newRegistryUrl = null;
             if (request.registryUrl() != null && !request.registryUrl().isBlank()) {
                 newRegistryUrl = request.registryUrl().strip();
@@ -131,7 +129,6 @@ public class SettingsController {
                 props.put("node.port", String.valueOf(request.serverPort()));
             }
 
-            // Write back
             List<String> lines = new ArrayList<>();
             for (var entry : props.entrySet()) {
                 lines.add(entry.getKey() + "=" + entry.getValue());

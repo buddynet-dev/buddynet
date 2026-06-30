@@ -110,8 +110,8 @@ public class TaskAssignmentService {
             }
 
             jobId = job.jobId();
-            int pendingTasks = taskQueue.pendingTaskCount();    //only for logging can be removed
-            int assignedTasks = taskQueue.assignedTaskCount();  //only for logging can be removed
+            int pendingTasks = taskQueue.pendingTaskCount();
+            int assignedTasks = taskQueue.assignedTaskCount();
             log.info("Canceling task assignment for job {}; pendingTasks={}, assignedTasks={}",
                     shortId(jobId), pendingTasks, assignedTasks);
             taskQueue.clearActiveJob(jobId);

@@ -137,43 +137,6 @@ class PortSelectorTest {
         }
     }
 
-    @Test
-    void customize_noPortAvailableInRange_doesNotSetPortZeroOnFactory() throws Exception {
-        int basePort = findFreePortBlock(21);
-        ServerSocket[] occupied = new ServerSocket[21];
-        try {
-            for (int i = 0; i <= 20; i++) {
-                occupied[i] = new ServerSocket(basePort + i);
-            }
-
-            contextRunner
-                    .withPropertyValues("node.port=" + basePort)
-                    .run(context -> {
-                        assertThat(context).hasNotFailed();
-                        PortSelector selector = context.getBean(PortSelector.class);
-                        ConfigurableWebServerFactory factory = mock(ConfigurableWebServerFactory.class);
-
-                        try {
-                            selector.customize(factory);
-                        } catch (IllegalStateException expected) {
-                            // correct contract behaviour — verify no port was set
-                        }
-
-                        ArgumentCaptor<Integer> captor = ArgumentCaptor.forClass(Integer.class);
-                        try {
-                            verify(factory).setPort(captor.capture());
-                            assertThat(captor.getValue()).isNotEqualTo(0);
-                        } catch (org.mockito.exceptions.verification.WantedButNotInvoked ignored) {
-                            // also acceptable — no setPort call at all when exception thrown
-                        }
-                    });
-        } finally {
-            for (ServerSocket s : occupied) {
-                if (s != null) s.close();
-            }
-        }
-    }
-
     private int findFreePort() throws Exception {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();

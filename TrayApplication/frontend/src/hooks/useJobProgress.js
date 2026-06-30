@@ -13,7 +13,6 @@ export function useJobProgress(jobId, { onNotFound } = {}) {
   const [loading, setLoading] = useState(jobId != null);
   const [error, setError] = useState(null);
 
-  // TODO: Fix when tasks from different jobs can be done.
   useEffect(() => {
     if (jobId == null) {
       setProgress(null);
