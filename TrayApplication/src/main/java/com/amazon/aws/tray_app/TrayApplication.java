@@ -1,8 +1,12 @@
 package com.amazon.aws.tray_app;
 
 import com.amazon.aws.tray_app.config.BenchmarkProperties;
+import com.amazon.aws.tray_app.config.NodeProperties;
+import com.amazon.aws.tray_app.config.QueryResultProperties;
 import com.amazon.aws.tray_app.config.RegistryProperties;
+import com.amazon.aws.tray_app.config.SourceProperties;
 import com.amazon.aws.tray_app.config.TrayProperties;
+import com.amazon.aws.tray_app.config.WorkerProperties;
 import com.amazon.aws.tray_app.source.chunking.preparation.PrechunkProperties;
 import com.amazon.aws.tray_app.worker.staging.WorkerStagingProperties;
 import org.springframework.boot.SpringApplication;
@@ -13,6 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 @SpringBootApplication
 @EnableScheduling
@@ -20,6 +25,10 @@ import java.nio.file.Path;
         TrayProperties.class,
         RegistryProperties.class,
         BenchmarkProperties.class,
+        NodeProperties.class,
+        SourceProperties.class,
+        QueryResultProperties.class,
+        WorkerProperties.class,
         PrechunkProperties.class,
         WorkerStagingProperties.class
 })
@@ -44,26 +53,50 @@ public class TrayApplication {
         // instead of crashing.
         System.setProperty("java.awt.headless", "false");
 
-        if (!registryUrlConfigured()) {
-            System.err.println("registry.url is not set.");
-            System.err.println("Add it to: " + CONFIG_FILE.toAbsolutePath());
-            System.err.println("  registry.url=https://your-registry.example.com");
-            System.exit(1);
-        }
+        ensureConfigFileExists();
         System.setProperty("spring.config.additional-location",
                 "optional:file:" + CONFIG_FILE.toAbsolutePath());
         SpringApplication.run(TrayApplication.class, args);
     }
 
-    private static boolean registryUrlConfigured() {
-        if (!Files.exists(CONFIG_FILE)) return false;
+    private static void ensureConfigFileExists() {
+        if (Files.exists(CONFIG_FILE)) return;
         try {
-            return Files.lines(CONFIG_FILE)
-                    .map(String::strip)
-                    .filter(line -> !line.startsWith("#"))
-                    .anyMatch(line -> line.startsWith("registry.url="));
+            Files.createDirectories(CONFIG_FILE.getParent());
+            Files.write(CONFIG_FILE, List.of(
+                    "# BuddyNet configuration",
+                    "# Edit this file and restart the app for changes to take effect.",
+                    "",
+                    "# Registry URL (required) — the address of the BuddyNet registry service.",
+                    "# registry.url=http://registry-host:1881",
+                    "",
+                    "# Network interface to advertise to other nodes (optional — auto-detected if blank).",
+                    "# node.interface=eth0",
+                    "",
+                    "# Human-readable name for this node (optional — auto-generated if blank).",
+                    "# node.display-name=My Laptop",
+                    "",
+                    "# Port this node listens on. If it's in use the next free port is tried.",
+                    "# node.port=8080",
+                    "",
+                    "# CSV chunk size sent to each worker.",
+                    "# source.chunk-size=256MB",
+                    "",
+                    "# Directory for spooling incoming Arrow result files.",
+                    "# Leave blank to use the system temp directory.",
+                    "# source.results.spool-directory=",
+                    "",
+                    "# Maximum disk space the worker-side staging cache may use.",
+                    "# worker.staging.max-cache-size=4GB",
+                    "",
+                    "# Directory for the worker staging cache.",
+                    "# Leave blank to use the system temp directory.",
+                    "# worker.staging.cache-directory="
+            ));
+            System.out.println("Created default config: " + CONFIG_FILE.toAbsolutePath());
         } catch (IOException e) {
-            return false;
+            System.err.println("Warning: could not create config file: " + e.getMessage());
         }
     }
+
 }

@@ -18,9 +18,10 @@ import com.amazon.aws.tray_app.source.task.model.Task;
 import com.amazon.aws.tray_app.source.task.assignment.TaskAssignmentService;
 import com.amazon.aws.tray_app.source.task.model.TaskStatus;
 import com.amazon.aws.tray_app.worker.event.LocalWorkAvailableEvent;
+import com.amazon.aws.tray_app.config.SourceProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.util.unit.DataSize;
@@ -49,6 +50,7 @@ public class JobService {
     private final ApplicationEventPublisher eventPublisher;
     private final long chunkSizeBytes;
 
+    @Autowired
     public JobService(LocalFileRegistry localFileRegistry,
                       CsvChunkerService csvChunkerService,
                       PreparedCsvChunkService preparedCsvChunkService,
@@ -56,7 +58,20 @@ public class JobService {
                       ResultTransportStrategyService resultTransportStrategyService,
                       TaskAssignmentService taskAssignmentService,
                       ApplicationEventPublisher eventPublisher,
-                      @Value("${source.chunk-size:256MB}") DataSize chunkSize) {
+                      SourceProperties sourceProperties) {
+        this(localFileRegistry, csvChunkerService, preparedCsvChunkService, queryPlannerService,
+                resultTransportStrategyService, taskAssignmentService, eventPublisher,
+                sourceProperties.getChunkSize());
+    }
+
+    JobService(LocalFileRegistry localFileRegistry,
+               CsvChunkerService csvChunkerService,
+               PreparedCsvChunkService preparedCsvChunkService,
+               QueryPlannerService queryPlannerService,
+               ResultTransportStrategyService resultTransportStrategyService,
+               TaskAssignmentService taskAssignmentService,
+               ApplicationEventPublisher eventPublisher,
+               DataSize chunkSize) {
         this.localFileRegistry = localFileRegistry;
         this.csvChunkerService = csvChunkerService;
         this.preparedCsvChunkService = preparedCsvChunkService;

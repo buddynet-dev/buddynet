@@ -18,23 +18,12 @@ class RegistryPropertiesValidationTest {
     }
 
     @Test
-    void shouldFailWhenRegistryUrlIsBlank() {
-        contextRunner
-                .withPropertyValues("registry.url=")
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).rootCause()
-                            .hasMessageContaining("Registry URL must not be blank");
-                });
-    }
-
-    @Test
-    void shouldFailWhenRegistryUrlIsAbsent() {
+    void shouldPassWhenRegistryUrlIsAbsent() {
         contextRunner
                 .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).rootCause()
-                            .hasMessageContaining("Registry URL must not be blank");
+                    assertThat(context).hasNotFailed();
+                    RegistryProperties props = context.getBean(RegistryProperties.class);
+                    assertThat(props.url()).isEmpty();
                 });
     }
 

@@ -16,6 +16,7 @@ export default function SettingsPanel({ open, onClose }) {
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState(null);
   const [loading, setLoading] = useState(true);
+  const loadedValues = useRef({});
   const closeRef = useRef(null);
 
   // Close on Escape, and move focus into the popover when it opens
@@ -47,6 +48,10 @@ export default function SettingsPanel({ open, onClose }) {
         setDisplayName(settings.displayName ?? '');
         setNodeInterface(settings.nodeInterface ?? '');
         setServerPort(String(settings.serverPort ?? '8080'));
+        loadedValues.current = {
+          nodeInterface: settings.nodeInterface ?? '',
+          serverPort: String(settings.serverPort ?? '8080'),
+        };
       }
       if (ifaces) {
         setInterfaces(ifaces);
@@ -72,7 +77,10 @@ export default function SettingsPanel({ open, onClose }) {
         }),
       });
       if (res.ok) {
-        setSaveResult({ ok: true, msg: 'saved — restart app to apply' });
+        const needsRestart =
+          nodeInterface !== loadedValues.current.nodeInterface ||
+          serverPort !== loadedValues.current.serverPort;
+        setSaveResult({ ok: true, msg: needsRestart ? 'saved — restart to apply interface/port changes' : 'saved' });
       } else {
         const text = await res.text();
         setSaveResult({ ok: false, msg: text || 'save failed' });

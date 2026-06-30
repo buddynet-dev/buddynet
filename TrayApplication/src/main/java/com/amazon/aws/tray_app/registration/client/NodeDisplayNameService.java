@@ -1,6 +1,7 @@
 package com.amazon.aws.tray_app.registration.client;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.amazon.aws.tray_app.config.NodeProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -30,9 +31,14 @@ public class NodeDisplayNameService {
     private final UUID nodeId;
     private final String displayName;
 
-    public NodeDisplayNameService(
-            NodeIdentityService nodeIdentityService,
-            @Value("${node.display-name:}") String configuredDisplayName) {
+    @Autowired
+    public NodeDisplayNameService(NodeIdentityService nodeIdentityService,
+                                  NodeProperties nodeProperties) {
+        this(nodeIdentityService, nodeProperties.displayName());
+    }
+
+    NodeDisplayNameService(NodeIdentityService nodeIdentityService,
+                           String configuredDisplayName) {
         this.nodeId = nodeIdentityService.getNodeId();
         this.displayName = resolveDisplayName(nodeId, configuredDisplayName);
     }
@@ -47,7 +53,7 @@ public class NodeDisplayNameService {
      * @param configuredDisplayName the display name provided by the user
      * @return The (normalized) display name or a generated name if empty.
      */
-    static String resolveDisplayName(UUID nodeId, String configuredDisplayName) {
+    public static String resolveDisplayName(UUID nodeId, String configuredDisplayName) {
         String normalized = normalizeConfiguredName(configuredDisplayName);
         if (normalized != null) {
             return normalized;

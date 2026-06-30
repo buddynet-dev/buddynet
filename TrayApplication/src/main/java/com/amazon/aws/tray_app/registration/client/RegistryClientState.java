@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class RegistryClientState {
 
     private final LocalNodeEndpoint localNodeEndpoint;
-    private final String registryBaseUrl;
+    private volatile String registryBaseUrl;
     private final AtomicReference<List<ActiveNodeResponse>> activeNodes;
     private final AtomicReference<Boolean> lastAdvertisedHasRunningJob;
     private final AtomicReference<List<String>> lastHeartbeatSourceUrls;
@@ -41,6 +41,14 @@ public class RegistryClientState {
 
     public String registryBaseUrl() {
         return registryBaseUrl;
+    }
+
+    public void updateRegistryUrl(String url) {
+        this.registryBaseUrl = url == null ? "" : url.strip().replaceAll("/+$", "");
+        nodeStatus.set(localNodeEndpoint.snapshot(LifecycleState.IDLE, null));
+        registryStatus.set(new RegistryStatus(false, this.registryBaseUrl, null, null));
+        lastAdvertisedHasRunningJob.set(null);
+        lastHeartbeatSourceUrls.set(List.of());
     }
 
     public NodeStatus nodeStatus() {

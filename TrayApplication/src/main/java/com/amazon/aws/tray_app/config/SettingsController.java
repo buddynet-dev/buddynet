@@ -1,9 +1,10 @@
 package com.amazon.aws.tray_app.config;
 
+import com.amazon.aws.tray_app.registration.client.LocalNodeEndpoint;
+import com.amazon.aws.tray_app.registration.client.RegistryClientState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,34 +27,35 @@ public class SettingsController {
 
     private final Path configFile;
     private final NetworkInterfaceService networkInterfaceService;
-    private final String currentRegistryUrl;
+    private final PortSelector portSelector;
+    private final RegistryClientState registryClientState;
+    private final LocalNodeEndpoint localNodeEndpoint;
     private final String currentNodeInterface;
-    private final String currentDisplayName;
-    private final int currentServerPort;
 
     @Autowired
     public SettingsController(
-            RegistryProperties registryProperties,
-            @Value("${node.interface:}") String nodeInterface,
-            @Value("${node.display-name:}") String nodeDisplayName,
-            @Value("${node.port:8080}") int nodePort,
+            RegistryClientState registryClientState,
+            LocalNodeEndpoint localNodeEndpoint,
+            NodeProperties nodeProperties,
+            PortSelector portSelector,
             NetworkInterfaceService networkInterfaceService) {
-        this(registryProperties, nodeInterface, nodeDisplayName, nodePort, networkInterfaceService, DEFAULT_CONFIG_FILE);
+        this(registryClientState, localNodeEndpoint, nodeProperties.nodeInterface(),
+                networkInterfaceService, DEFAULT_CONFIG_FILE, portSelector);
     }
 
     SettingsController(
-            RegistryProperties registryProperties,
+            RegistryClientState registryClientState,
+            LocalNodeEndpoint localNodeEndpoint,
             String nodeInterface,
-            String nodeDisplayName,
-            int nodePort,
             NetworkInterfaceService networkInterfaceService,
-            Path configFile) {
+            Path configFile,
+            PortSelector portSelector) {
         this.configFile = configFile;
         this.networkInterfaceService = networkInterfaceService;
-        this.currentRegistryUrl = registryProperties.url();
+        this.portSelector = portSelector;
+        this.registryClientState = registryClientState;
+        this.localNodeEndpoint = localNodeEndpoint;
         this.currentNodeInterface = nodeInterface;
-        this.currentDisplayName = nodeDisplayName;
-        this.currentServerPort = nodePort;
     }
 
     /**
@@ -62,10 +64,10 @@ public class SettingsController {
     @GetMapping
     public Map<String, Object> getSettings() {
         return Map.of(
-                "registryUrl", currentRegistryUrl,
+                "registryUrl", registryClientState.registryBaseUrl(),
                 "nodeInterface", currentNodeInterface,
-                "displayName", currentDisplayName,
-                "serverPort", currentServerPort
+                "displayName", localNodeEndpoint.displayName(),
+                "serverPort", portSelector.getAvailablePort()
         );
     }
 
@@ -105,8 +107,10 @@ public class SettingsController {
             }
 
             // Apply new values
+            String newRegistryUrl = null;
             if (request.registryUrl() != null && !request.registryUrl().isBlank()) {
-                props.put("registry.url", request.registryUrl());
+                newRegistryUrl = request.registryUrl().strip();
+                props.put("registry.url", newRegistryUrl);
             }
             if (request.nodeInterface() != null) {
                 if (request.nodeInterface().isBlank()) {
@@ -115,7 +119,8 @@ public class SettingsController {
                     props.put("node.interface", request.nodeInterface());
                 }
             }
-            if (request.displayName() != null) {
+            boolean updateDisplayName = request.displayName() != null;
+            if (updateDisplayName) {
                 if (displayName == null) {
                     props.remove("node.display-name");
                 } else {
@@ -132,6 +137,15 @@ public class SettingsController {
                 lines.add(entry.getKey() + "=" + entry.getValue());
             }
             Files.writeString(configFile, String.join("\n", lines) + "\n");
+
+            if (newRegistryUrl != null) {
+                registryClientState.updateRegistryUrl(newRegistryUrl);
+                log.info("Registry URL updated to {} — re-registering", newRegistryUrl);
+            }
+            if (updateDisplayName) {
+                localNodeEndpoint.updateDisplayName(displayName);
+                log.info("Display name updated to {}", localNodeEndpoint.displayName());
+            }
 
             log.info("Settings saved to {}", configFile);
             return ResponseEntity.ok("saved");

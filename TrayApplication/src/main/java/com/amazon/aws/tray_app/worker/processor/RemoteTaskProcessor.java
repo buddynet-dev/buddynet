@@ -13,10 +13,11 @@ import com.amazon.aws.tray_app.worker.recovery.RemoteTaskReleaseRecovery;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
+import com.amazon.aws.tray_app.config.WorkerProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -50,13 +51,25 @@ public class RemoteTaskProcessor implements DisposableBean {
     private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("worker-prefetch").daemon().factory());
 
+    @Autowired
     public RemoteTaskProcessor(ClaimTaskService claimTaskService,
                                TaskExecutionService taskExecutionService,
                                JobService jobService,
                                WorkerStatusTracker workerStatusTracker,
                                TaskMetricsCollector metricsCollector,
                                RemoteTaskReleaseRecovery taskReleaseRecovery,
-                               @Value("${worker.results.reporter-threads:4}")
+                               WorkerProperties workerProperties) {
+        this(claimTaskService, taskExecutionService, jobService, workerStatusTracker,
+                metricsCollector, taskReleaseRecovery,
+                workerProperties.getResults().getReporterThreads());
+    }
+
+    public RemoteTaskProcessor(ClaimTaskService claimTaskService,
+                               TaskExecutionService taskExecutionService,
+                               JobService jobService,
+                               WorkerStatusTracker workerStatusTracker,
+                               TaskMetricsCollector metricsCollector,
+                               RemoteTaskReleaseRecovery taskReleaseRecovery,
                                int resultReporterThreads) {
         this.claimTaskService = claimTaskService;
         this.taskExecutionService = taskExecutionService;

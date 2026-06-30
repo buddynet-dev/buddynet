@@ -20,7 +20,7 @@ class TrayPropertiesValidationTest {
     @Test
     void shouldFailValidationWhenIconPathIsBlank() {
         contextRunner
-                .withPropertyValues("tray.icon-path=", "tray.frontend-url=http://localhost:5173")
+                .withPropertyValues("tray.icon-path=")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).rootCause()
@@ -29,28 +29,13 @@ class TrayPropertiesValidationTest {
     }
 
     @Test
-    void shouldFailValidationWhenFrontendUrlIsBlank() {
-        contextRunner
-                .withPropertyValues("tray.icon-path=/icons/icon_green.png", "tray.frontend-url=")
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).rootCause()
-                            .hasMessageContaining("Frontend URL must not be blank");
-                });
-    }
-
-    @Test
     void shouldPassValidationWithValidProperties() {
         contextRunner
-                .withPropertyValues(
-                        "tray.icon-path=/icons/icon_green.png",
-                        "tray.frontend-url=http://localhost:5173"
-                )
+                .withPropertyValues("tray.icon-path=/icons/icon_green.png")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     TrayProperties props = context.getBean(TrayProperties.class);
                     assertThat(props.getIconPath()).isEqualTo("/icons/icon_green.png");
-                    assertThat(props.getFrontendUrl()).isEqualTo("http://localhost:5173");
                 });
     }
 
@@ -61,7 +46,6 @@ class TrayPropertiesValidationTest {
                     assertThat(context).hasNotFailed();
                     TrayProperties props = context.getBean(TrayProperties.class);
                     assertThat(props.getIconPath()).isEqualTo("/icons/icon_green.png");
-                    assertThat(props.getFrontendUrl()).isEqualTo("http://localhost:5173");
                 });
     }
 }

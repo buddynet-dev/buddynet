@@ -19,9 +19,10 @@ import net.sf.jsqlparser.statement.select.GroupByElement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
+import com.amazon.aws.tray_app.config.WorkerProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -40,10 +41,16 @@ public class QueryPlannerService {
     private final AggregationRewriter aggregationRewriter;
     private final boolean workerPresortingEnabled;
 
+    @Autowired
     public QueryPlannerService(QueryValidatorService queryValidatorService,
                                AggregationRewriter aggregationRewriter,
-                               @Value("${worker.presorting.enabled:false}")
-                               boolean workerPresortingEnabled) {
+                               WorkerProperties workerProperties) {
+        this(queryValidatorService, aggregationRewriter, workerProperties.getPresorting().isEnabled());
+    }
+
+    QueryPlannerService(QueryValidatorService queryValidatorService,
+                        AggregationRewriter aggregationRewriter,
+                        boolean workerPresortingEnabled) {
         this.queryValidatorService = queryValidatorService;
         this.aggregationRewriter = aggregationRewriter;
         this.workerPresortingEnabled = workerPresortingEnabled;

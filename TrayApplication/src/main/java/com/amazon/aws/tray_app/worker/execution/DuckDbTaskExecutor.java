@@ -7,6 +7,7 @@ import com.amazon.aws.tray_app.source.schema.CsvSchema;
 import com.amazon.aws.tray_app.source.schema.DuckDbCsvSchemaFormatter;
 import com.amazon.aws.tray_app.worker.result.QueryResult;
 import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import com.amazon.aws.tray_app.config.WorkerProperties;
 import jakarta.annotation.PostConstruct;
 import org.apache.arrow.memory.RootAllocator;
 import org.apache.arrow.vector.ipc.ArrowReader;
@@ -15,7 +16,7 @@ import org.duckdb.DuckDBDriver;
 import org.duckdb.DuckDBResultSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
@@ -49,9 +50,13 @@ public class DuckDbTaskExecutor implements DisposableBean {
     private RootAllocator arrowAllocator;
     private Connection connection;
 
-    public DuckDbTaskExecutor(
-            TaskMetricsCollector metricsCollector,
-            @Value("${worker.results.arrow-batch-rows:8192}") int arrowBatchRows) {
+    @Autowired
+    public DuckDbTaskExecutor(TaskMetricsCollector metricsCollector,
+                              WorkerProperties workerProperties) {
+        this(metricsCollector, workerProperties.getResults().getArrowBatchRows());
+    }
+
+    DuckDbTaskExecutor(TaskMetricsCollector metricsCollector, int arrowBatchRows) {
         this.metricsCollector = metricsCollector;
         if (arrowBatchRows <= 0) {
             throw new IllegalArgumentException("arrowBatchRows must be positive");

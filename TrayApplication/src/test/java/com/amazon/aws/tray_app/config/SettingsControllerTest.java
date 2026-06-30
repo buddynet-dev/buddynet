@@ -1,5 +1,7 @@
 package com.amazon.aws.tray_app.config;
 
+import com.amazon.aws.tray_app.registration.client.LocalNodeEndpoint;
+import com.amazon.aws.tray_app.registration.client.RegistryClientState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
@@ -108,13 +110,17 @@ class SettingsControllerTest {
         when(networkInterfaceService.listIpv4Interfaces()).thenReturn(List.of(
                 new NetworkInterfaceInfo("en0", "Wi-Fi", "10.0.0.7")
         ));
+        RegistryClientState state = mock(RegistryClientState.class);
+        when(state.registryBaseUrl()).thenReturn("https://registry.example");
+        LocalNodeEndpoint endpoint = mock(LocalNodeEndpoint.class);
+        when(endpoint.displayName()).thenReturn("");
         SettingsController controller = new SettingsController(
-                new RegistryProperties("https://registry.example", 1000),
+                state,
+                endpoint,
                 "",
-                "",
-                8080,
                 networkInterfaceService,
-                tempDir.resolve("application.properties")
+                tempDir.resolve("application.properties"),
+                mock(PortSelector.class)
         );
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
@@ -126,13 +132,15 @@ class SettingsControllerTest {
     }
 
     private SettingsController controller(Path configFile) {
+        LocalNodeEndpoint endpoint = mock(LocalNodeEndpoint.class);
+        when(endpoint.displayName()).thenReturn("");
         return new SettingsController(
-                new RegistryProperties("https://registry.example", 1000),
+                mock(RegistryClientState.class),
+                endpoint,
                 "",
-                "",
-                8080,
                 mock(NetworkInterfaceService.class),
-                configFile
+                configFile,
+                mock(PortSelector.class)
         );
     }
 }

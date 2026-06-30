@@ -9,10 +9,11 @@ import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
 import com.amazon.aws.tray_app.source.chunking.staging.StagingChunkId;
 import com.amazon.aws.tray_app.utils.io.CsvChunkStreamWriter;
+import com.amazon.aws.tray_app.config.SourceProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.util.unit.DataSize;
@@ -65,11 +66,21 @@ public class PreparedCsvChunkService implements DisposableBean {
     private final Map<UUID, PreparedCsvPreparation> preparations = new ConcurrentHashMap<>();
     private volatile boolean shuttingDown;
 
+    @Autowired
     public PreparedCsvChunkService(CsvChunkerService csvChunkerService,
                                    CsvChunkStreamWriter csvChunkStreamWriter,
                                    PrechunkProperties properties,
                                    BenchmarkProperties benchmarkProperties,
-                                   @Value("${source.chunk-size:256MB}") DataSize chunkSize) {
+                                   SourceProperties sourceProperties) {
+        this(csvChunkerService, csvChunkStreamWriter, properties, benchmarkProperties,
+                sourceProperties.getChunkSize());
+    }
+
+    PreparedCsvChunkService(CsvChunkerService csvChunkerService,
+                            CsvChunkStreamWriter csvChunkStreamWriter,
+                            PrechunkProperties properties,
+                            BenchmarkProperties benchmarkProperties,
+                            DataSize chunkSize) {
         this.csvChunkerService = csvChunkerService;
         this.csvChunkStreamWriter = csvChunkStreamWriter;
         this.properties = properties;

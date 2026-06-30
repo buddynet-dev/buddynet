@@ -2,7 +2,6 @@ package com.amazon.aws.tray_app.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.server.ConfigurableWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.stereotype.Component;
@@ -15,10 +14,12 @@ public class PortSelector implements WebServerFactoryCustomizer<ConfigurableWebS
 
     private static final Logger log = LoggerFactory.getLogger(PortSelector.class);
 
-    @Value("${node.port:8080}")
-    private int basePort;
-
+    private final int basePort;
     private int selectedPort;
+
+    public PortSelector(NodeProperties nodeProperties) {
+        this.basePort = nodeProperties.port();
+    }
 
     @Override
     public void customize(ConfigurableWebServerFactory factory) {

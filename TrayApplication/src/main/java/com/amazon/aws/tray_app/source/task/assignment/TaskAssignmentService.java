@@ -22,9 +22,10 @@ import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
 import com.amazon.aws.tray_app.worker.result.TaskResult;
 import com.amazon.aws.tray_app.worker.status.WorkerStatusTracker;
 
+import com.amazon.aws.tray_app.config.SourceProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -61,12 +62,23 @@ public class TaskAssignmentService {
     private final PreparedCsvChunkService preparedCsvChunkService;
     private final WorkerStatusTracker workerStatusTracker;
 
+    @Autowired
     public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
                                  ApplicationEventPublisher eventPublisher,
                                  StagingAssignmentService stagingAssignmentService,
                                  PreparedCsvChunkService preparedCsvChunkService,
                                  WorkerStatusTracker workerStatusTracker,
-                                 @Value("${source.task.assignment.timeout}") Duration taskTimeout) {
+                                 SourceProperties sourceProperties) {
+        this(taskResultRecorder, eventPublisher, stagingAssignmentService, preparedCsvChunkService,
+                workerStatusTracker, sourceProperties.getTask().getAssignment().getTimeout());
+    }
+
+    public TaskAssignmentService(TaskResultRecorder taskResultRecorder,
+                                 ApplicationEventPublisher eventPublisher,
+                                 StagingAssignmentService stagingAssignmentService,
+                                 PreparedCsvChunkService preparedCsvChunkService,
+                                 WorkerStatusTracker workerStatusTracker,
+                                 Duration taskTimeout) {
         this.taskResultRecorder = taskResultRecorder;
         this.eventPublisher = eventPublisher;
         this.stagingAssignmentService = stagingAssignmentService;
@@ -222,7 +234,7 @@ public class TaskAssignmentService {
         return true;
     }
 
-    @Scheduled(fixedDelayString = "${source.task.assignment.retry-delay-ms}")
+    @Scheduled(fixedDelayString = "${source.task.assignment.retry-delay-ms:1000}")
     public void resetTimedOutTasks() {
         int requeuedTasks = requeueTasksAssignedBefore(Instant.now().minus(taskTimeout));
         if (requeuedTasks > 0) {

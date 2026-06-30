@@ -4,7 +4,8 @@ import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunk;
 import com.amazon.aws.tray_app.source.chunking.preparation.PreparedCsvChunkService;
 import com.amazon.aws.tray_app.source.job.JobCompletedEvent;
 import com.amazon.aws.tray_app.source.job.JobFailedEvent;
-import org.springframework.beans.factory.annotation.Value;
+import com.amazon.aws.tray_app.config.SourceProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -34,11 +35,17 @@ public class StagingAssignmentService {
     private final Map<StagingChunkId, Assignment> assignments = new HashMap<>();
     private final Map<UUID, WorkerAllocation> activeWorkers = new HashMap<>();
 
+    @Autowired
+    public StagingAssignmentService(PreparedCsvChunkService preparedCsvChunkService,
+                                    SourceProperties sourceProperties) {
+        this(preparedCsvChunkService,
+                sourceProperties.getStaging().getAssignmentTimeout(),
+                sourceProperties.getStaging().getWorkerInactivityTimeout());
+    }
+
     public StagingAssignmentService(
             PreparedCsvChunkService preparedCsvChunkService,
-            @Value("${source.staging.assignment-timeout:120s}")
             Duration reservationTimeout,
-            @Value("${source.staging.worker-inactivity-timeout:5s}")
             Duration workerInactivityTimeout) {
         this.preparedCsvChunkService = Objects.requireNonNull(
                 preparedCsvChunkService,

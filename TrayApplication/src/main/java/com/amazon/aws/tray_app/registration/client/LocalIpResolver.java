@@ -1,10 +1,10 @@
 package com.amazon.aws.tray_app.registration.client;
 
 import com.amazon.aws.tray_app.config.NetworkInterfaceService;
+import com.amazon.aws.tray_app.config.NodeProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,8 +19,12 @@ public class LocalIpResolver {
     private final NetworkInterfaceService networkInterfaceService;
 
     @Autowired
-    public LocalIpResolver(@Value("${node.interface:}") String interfaceName,
+    public LocalIpResolver(NodeProperties nodeProperties,
                            NetworkInterfaceService networkInterfaceService) {
+        this(nodeProperties.nodeInterface(), networkInterfaceService);
+    }
+
+    LocalIpResolver(String interfaceName, NetworkInterfaceService networkInterfaceService) {
         this.interfaceName = interfaceName;
         this.networkInterfaceService = networkInterfaceService;
     }

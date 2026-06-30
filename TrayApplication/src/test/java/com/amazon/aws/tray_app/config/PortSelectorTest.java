@@ -20,10 +20,11 @@ class PortSelectorTest {
             .withUserConfiguration(TestConfiguration.class);
 
     @Configuration
+    @EnableConfigurationProperties(NodeProperties.class)
     static class TestConfiguration {
         @Bean
-        PortSelector portSelector() {
-            return new PortSelector();
+        PortSelector portSelector(NodeProperties nodeProperties) {
+            return new PortSelector(nodeProperties);
         }
     }
 

@@ -130,6 +130,9 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
     }
 
     private void attemptRegistration() {
+        if (registryClientState.registryBaseUrl().isBlank()) {
+            return;
+        }
         LifecycleState prev = registryClientState.nodeStatus().lifecycleState();
         registryClientState.markRegistering();
         if (prev != LifecycleState.REGISTERING) {

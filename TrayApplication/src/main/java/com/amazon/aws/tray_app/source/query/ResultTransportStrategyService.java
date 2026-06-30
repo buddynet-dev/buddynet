@@ -10,9 +10,10 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
-import org.springframework.beans.factory.annotation.Value;
+import com.amazon.aws.tray_app.config.QueryResultProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -37,13 +38,24 @@ public class ResultTransportStrategyService {
     private final int minSampleRows;
     private final ResultTransportFormat uncertainFormat;
 
-    public ResultTransportStrategyService(
+    @Autowired
+    public ResultTransportStrategyService(GroupCardinalityEstimator groupCardinalityEstimator,
+                                          QueryResultProperties queryResultProperties) {
+        this(groupCardinalityEstimator,
+                queryResultProperties.getTransport(),
+                queryResultProperties.getGroupCardinalitySampleRows(),
+                queryResultProperties.getGroupCardinalityUniqueRatioThreshold(),
+                queryResultProperties.getGroupCardinalityMinSampleRows(),
+                queryResultProperties.getGroupCardinalityUncertainFormat());
+    }
+
+    ResultTransportStrategyService(
             GroupCardinalityEstimator groupCardinalityEstimator,
-            @Value("${query.result.transport:auto}") String configuredTransport,
-            @Value("${query.result.group-cardinality-sample-rows:10000}") int sampleRows,
-            @Value("${query.result.group-cardinality-unique-ratio-threshold:0.25}") double uniqueRatioThreshold,
-            @Value("${query.result.group-cardinality-min-sample-rows:1000}") int minSampleRows,
-            @Value("${query.result.group-cardinality-uncertain-format:ARROW_IPC_STREAM}") String uncertainFormat) {
+            String configuredTransport,
+            int sampleRows,
+            double uniqueRatioThreshold,
+            int minSampleRows,
+            String uncertainFormat) {
         if (sampleRows <= 0) {
             throw new IllegalArgumentException("sampleRows must be positive");
         }

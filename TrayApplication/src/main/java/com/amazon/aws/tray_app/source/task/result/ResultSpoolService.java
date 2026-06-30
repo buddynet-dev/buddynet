@@ -1,9 +1,10 @@
 package com.amazon.aws.tray_app.source.task.result;
 
 import com.amazon.aws.tray_app.worker.result.QueryResultArtifact;
+import com.amazon.aws.tray_app.config.SourceProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -19,8 +20,12 @@ public class ResultSpoolService {
 
     private final Path spoolDirectory;
 
-    public ResultSpoolService(
-            @Value("${source.results.spool-directory:}") String spoolDirectory) {
+    @Autowired
+    public ResultSpoolService(SourceProperties sourceProperties) {
+        this(sourceProperties.getResults().getSpoolDirectory());
+    }
+
+    public ResultSpoolService(String spoolDirectory) {
         this.spoolDirectory = spoolDirectory == null || spoolDirectory.isBlank()
                 ? null
                 : Path.of(spoolDirectory).toAbsolutePath();

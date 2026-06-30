@@ -17,7 +17,7 @@ import java.util.UUID;
 public class LocalNodeEndpoint {
 
     private final UUID nodeId;
-    private final String displayName;
+    private volatile String displayName;
     private final String ip;
 
     // Resolved at ApplicationReadyEvent time to handle server.port=0.
@@ -49,6 +49,10 @@ public class LocalNodeEndpoint {
 
     public void setPort(int port) {
         this.port = port;
+    }
+
+    public void updateDisplayName(String configuredName) {
+        this.displayName = NodeDisplayNameService.resolveDisplayName(nodeId, configuredName);
     }
 
     public String baseUrl() {
