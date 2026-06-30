@@ -486,8 +486,43 @@ class ChunkBoundarySeekerTest {
 
     // Helper record to bundle test case data
     private record CsvTestCase(Path filePath, long chunkSize) {}
-    
+
     // Helper record for invalid boundary pair test cases
     private record InvalidBoundaryPair(long startByte, long endByte) {}
+
+    @Test
+    void computeBoundaries_quotedNewlineInField_doesNotSplitInsideQuotedField(@TempDir Path tempDir) throws IOException {
+        // A CSV row where the second field contains a newline inside quotes.
+        // The chunker must treat the embedded '\n' as data, not a row boundary.
+        Path csvFile = tempDir.resolve("quoted-newline.csv");
+        String content = "id,description\n"
+                + "1,\"first line\nsecond line\"\n"
+                + "2,normal row\n";
+        Files.write(csvFile, content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // Small chunk size forces a split attempt right inside the quoted field
+        ChunkingResult result = seeker.computeBoundaries(csvFile, 20);
+
+        // Every chunk boundary must land on a real record-ending newline, never inside a quoted field.
+        // The quoted row "1,\"first line\nsecond line\"\n" must be entirely inside one chunk.
+        byte[] fileBytes = Files.readAllBytes(csvFile);
+        for (ChunkBoundary chunk : result.chunks()) {
+            long end = chunk.endByte();
+            if (end < fileBytes.length) {
+                assertThat((char) fileBytes[(int) end - 1])
+                        .as("chunk ending at byte %d should end on '\\n', not mid-field", end)
+                        .isEqualTo('\n');
+                // The byte just before the newline must not be inside a quoted region.
+                // A simple check: the total number of unescaped quotes before this offset is even.
+                long quotesBefore = 0;
+                for (int i = 0; i < end; i++) {
+                    if (fileBytes[i] == '"') quotesBefore++;
+                }
+                assertThat(quotesBefore % 2)
+                        .as("chunk boundary at byte %d must be outside a quoted field (even quote count before it)", end)
+                        .isEqualTo(0L);
+            }
+        }
+    }
 }
 

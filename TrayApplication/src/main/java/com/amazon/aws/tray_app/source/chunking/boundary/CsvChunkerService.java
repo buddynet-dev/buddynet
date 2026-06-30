@@ -91,6 +91,7 @@ public class CsvChunkerService {
     private long findNextNewline(FileChannel channel, long startPosition, long fileSize) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(SCAN_BUFFER_SIZE);
         long scanPosition = startPosition;
+        boolean inQuote = false;
         while (scanPosition < fileSize) {
             buffer.clear();
             channel.position(scanPosition);
@@ -98,7 +99,12 @@ public class CsvChunkerService {
             if (bytesRead == -1) return fileSize;
             buffer.flip();
             for (int i = 0; i < bytesRead; i++) {
-                if (buffer.get(i) == '\n') return scanPosition + i + 1;
+                byte b = buffer.get(i);
+                if (b == '"') {
+                    inQuote = !inQuote;
+                } else if (b == '\n' && !inQuote) {
+                    return scanPosition + i + 1;
+                }
             }
             scanPosition += bytesRead;
         }
