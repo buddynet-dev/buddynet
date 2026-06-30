@@ -19,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -71,7 +70,6 @@ public class QueryValidatorService {
         computedColumnValidator.validate(select, schema);
         concatColumnValidator.validate(select, schema);
         validateWithDuckDB(sql, schema);
-        validateColumnReferences(select, schema);
 
         log.debug("SQL validation passed");
     }
@@ -219,95 +217,6 @@ public class QueryValidatorService {
         createTable.append(")");
         try (java.sql.Statement stmt = conn.createStatement()) {
             stmt.execute(createTable.toString());
-        }
-    }
-
-    /**
-     * Validates that all referenced columns are present in the CSV schema
-     * or are aliases defined within the SELECT clause (e.g., computed columns).
-     */
-    private void validateColumnReferences(Select select, CsvSchema schema) throws SchemaValidationException {
-        Set<String> schemaColumns = new HashSet<>();
-        for (ColumnDefinition col : schema.columns()) {
-            schemaColumns.add(col.name().toLowerCase());
-        }
-
-        Set<String> selectAliases = extractSelectAliases(select);
-        Set<String> validColumns = new HashSet<>(schemaColumns);
-        validColumns.addAll(selectAliases);
-
-        Set<String> referencedColumns = extractColumnReferences(select);
-        for (String col : referencedColumns) {
-            if (!validColumns.contains(col.toLowerCase())) {
-                throw new SchemaValidationException(
-                    String.format("Column '%s' not found in schema. Available columns: %s", col, schemaColumns));
-            }
-        }
-    }
-
-    /**
-     * Extracts alias names defined in the SELECT clause (e.g., from computed column expressions).
-     */
-    private Set<String> extractSelectAliases(Select select) {
-        Set<String> aliases = new HashSet<>();
-        PlainSelect plainSelect = select.getPlainSelect();
-        if (plainSelect == null) return aliases;
-
-        for (SelectItem<?> item : plainSelect.getSelectItems()) {
-            if (item.getAlias() != null && item.getAlias().getName() != null) {
-                String aliasName = SqlIdentifierUtils.normalizeColumnName(item.getAlias().getName());
-                aliases.add(aliasName.toLowerCase());
-            }
-        }
-        return aliases;
-    }
-
-    /**
-     * Extracts column references from SELECT, WHERE, GROUP BY, and ORDER BY clauses.
-     */
-    private Set<String> extractColumnReferences(Select select) {
-        Set<String> columns = new HashSet<>();
-        PlainSelect plainSelect = select.getPlainSelect();
-        if (plainSelect == null) return columns;
-
-        for (SelectItem<?> item : plainSelect.getSelectItems()) {
-            if (item instanceof SelectItem) {
-                extractColumnsFromExpression(((SelectItem<?>) item).getExpression(), columns);
-            }
-        }
-        if (plainSelect.getWhere() != null) {
-            extractColumnsFromExpression(plainSelect.getWhere(), columns);
-        }
-        if (plainSelect.getGroupBy() != null && plainSelect.getGroupBy().getGroupByExpressionList() != null) {
-            for (Object exprObj : plainSelect.getGroupBy().getGroupByExpressionList().getExpressions()) {
-                if (exprObj instanceof Expression) extractColumnsFromExpression((Expression) exprObj, columns);
-            }
-        }
-        if (plainSelect.getOrderByElements() != null) {
-            for (OrderByElement orderBy : plainSelect.getOrderByElements()) {
-                extractColumnsFromExpression(orderBy.getExpression(), columns);
-            }
-        }
-        return columns;
-    }
-
-    /**
-     * Recursively extracts column names from expressions commonly used in query clauses.
-     */
-    private void extractColumnsFromExpression(Expression expr, Set<String> columns) {
-        if (expr == null) return;
-        if (expr instanceof Column) {
-            columns.add(SqlIdentifierUtils.normalizeColumnName(((Column) expr).getColumnName()));
-        } else if (expr instanceof Function) {
-            Function func = (Function) expr;
-            if (func.getParameters() != null) {
-                ExpressionList<?> params = func.getParameters();
-                if (params != null && params.getExpressions() != null) {
-                    for (Expression param : params.getExpressions()) {
-                        extractColumnsFromExpression(param, columns);
-                    }
-                }
-            }
         }
     }
 
