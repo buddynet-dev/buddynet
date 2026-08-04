@@ -12,7 +12,7 @@ submit jobs through a local web UI.
   register with and discover each other through. Distributed as a Docker image
   (`sfirat/registry`). This is the one piece of infrastructure someone on the
   network needs to run.
-- **`TrayApplication`** and **`TrayApplication/frontend`** - the app every
+- **`tray-app`** and **`tray-app/frontend`** - the app every
   contributing machine runs: a system-tray app with an embedded React UI for
   building and submitting jobs, plus worker logic that executes chunks of a job
   locally or claims them from peers.
@@ -25,10 +25,10 @@ submit jobs through a local web UI.
 - Registry overview and docs: [`registry/README.md`](registry/README.md)
 - Registry API contract: [`registry/docs/API_CONTRACT.md`](registry/docs/API_CONTRACT.md)
 - Registry configuration: [`registry/docs/CONFIGURATION.md`](registry/docs/CONFIGURATION.md)
-- TrayApplication overview and backend docs: [`TrayApplication/README.md`](TrayApplication/README.md)
-- Frontend setup and docs: [`TrayApplication/frontend/README.md`](TrayApplication/frontend/README.md)
-- Frontend API contract: [`TrayApplication/frontend/docs/API_CONTRACT.md`](TrayApplication/frontend/docs/API_CONTRACT.md)
-- Frontend structure: [`TrayApplication/frontend/docs/STRUCTURE.md`](TrayApplication/frontend/docs/STRUCTURE.md)
+- TrayApplication overview and backend docs: [`tray-app/README.md`](tray-app/README.md)
+- Frontend setup and docs: [`tray-app/frontend/README.md`](tray-app/frontend/README.md)
+- Frontend API contract: [`tray-app/frontend/docs/API_CONTRACT.md`](tray-app/frontend/docs/API_CONTRACT.md)
+- Frontend structure: [`tray-app/frontend/docs/STRUCTURE.md`](tray-app/frontend/docs/STRUCTURE.md)
 
 ## What You Need
 
@@ -39,7 +39,7 @@ submit jobs through a local web UI.
 | The Tray Application | Java 21 + Git |
 | The frontend dev server | Node/npm |
 
-Both `registry/` and `TrayApplication/` ship a Maven wrapper
+Both `registry/` and `tray-app/` ship a Maven wrapper
 (`mvnw` / `mvnw.cmd`), so you do not need Maven installed globally. The wrapper
 downloads Maven on first use.
 
@@ -100,13 +100,13 @@ Every machine that should contribute compute or submit jobs runs this app.
 Build it:
 
 ```bash
-cd TrayApplication && ./mvnw package
+cd tray-app && ./mvnw package
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; .\mvnw.cmd package
+cd tray-app; .\mvnw.cmd package
 ```
 
 On first run the app creates `~/.config/tray-app/application.properties` with a
@@ -130,25 +130,25 @@ changes require a restart.
 Run the packaged app:
 
 ```bash
-cd TrayApplication && java -jar target/tray_app-0.0.1-SNAPSHOT.jar
+cd tray-app && java -jar target/tray-app-0.0.1-SNAPSHOT.jar
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; java -jar target\tray_app-0.0.1-SNAPSHOT.jar
+cd tray-app; java -jar target\tray-app-0.0.1-SNAPSHOT.jar
 ```
 
 During development:
 
 ```bash
-cd TrayApplication && ./mvnw spring-boot:run
+cd tray-app && ./mvnw spring-boot:run
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; .\mvnw.cmd spring-boot:run
+cd tray-app; .\mvnw.cmd spring-boot:run
 ```
 
 The BuddyNet tray icon opens the job-submission UI in your browser. The backend
@@ -164,22 +164,22 @@ the standalone frontend dev server when working on the React UI.
 Linux/macOS:
 
 ```bash
-cd TrayApplication/frontend && npm install && npm run dev
+cd tray-app/frontend && npm install && npm run dev
 ```
 
 Windows PowerShell:
 
 ```powershell
-cd TrayApplication\frontend; npm install; npm run dev
+cd tray-app\frontend; npm install; npm run dev
 ```
 
 ## Repository Layout
 
 ```text
-registry/                   Spring Boot discovery service
-TrayApplication/             Spring Boot tray app, workers, jobs, REST API
-TrayApplication/frontend/    React UI embedded in the TrayApplication jar
-installer/                   Go TUI that installs/manages the registry container
+registry/            Spring Boot discovery service
+tray-app/            Spring Boot tray app, workers, jobs, REST API
+tray-app/frontend/   React UI embedded in the tray-app jar
+installer/           Go TUI that installs/manages the registry container
 ```
 
 ## Development
@@ -191,15 +191,15 @@ Quick test reference:
 
 ```bash
 cd registry && ./mvnw test
-cd TrayApplication && ./mvnw test
-cd TrayApplication/frontend && npm test
+cd tray-app && ./mvnw test
+cd tray-app/frontend && npm test
 ```
 
 PowerShell:
 
 ```powershell
 cd registry; .\mvnw.cmd test
-cd ..\TrayApplication; .\mvnw.cmd test
+cd ..\tray-app; .\mvnw.cmd test
 cd frontend; npm test
 ```
 
@@ -209,7 +209,7 @@ Before opening or merging a pull request, it is recommended to run:
 
 ```bash
 mvn -f registry/pom.xml verify
-mvn -f TrayApplication/pom.xml verify
+mvn -f tray-app/pom.xml verify
 ```
 
 The `test` command runs the test suite, while `verify` runs a more complete Maven lifecycle check.
@@ -220,12 +220,12 @@ Maven generates test reports under each application's `target` directory:
 
 ```text
 registry/target/surefire-reports/
-TrayApplication/target/surefire-reports/
+tray-app/target/surefire-reports/
 ```
 
 ## Benchmarking & Performance Instrumentation
 
-The `TrayApplication` has built-in timing instrumentation for measuring where time
+The Tray Application has built-in timing instrumentation for measuring where time
 goes during distributed query execution. It is **off by default** and produces zero
 extra output during normal operation. Use it to find bottlenecks and validate
 optimizations.
@@ -250,14 +250,14 @@ When enabled, the app emits `[benchmark]` log lines:
 Pass the flags when starting the app (no code or properties changes needed):
 
 ```bash
-# from TrayApplication/
+# from tray-app/
 ./mvnw spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
 ```
 
 Or, if running a packaged jar:
 
 ```bash
-java -jar target/tray_app-0.0.1-SNAPSHOT.jar --benchmark.enabled=true --benchmark.baseline=true
+java -jar target/tray-app-0.0.1-SNAPSHOT.jar --benchmark.enabled=true --benchmark.baseline=true
 ```
 
 - `benchmark.enabled=true` — per-job and per-drain timing summaries.
@@ -267,7 +267,7 @@ To see the per-task DuckDB sub-phase breakdown, also raise the log level for the
 collector:
 
 ```bash
---logging.level.com.amazon.aws.tray_app.instrumentation.LoggingTaskMetricsCollector=DEBUG
+--logging.level.com.amazon.aws.trayapp.instrumentation.LoggingTaskMetricsCollector=DEBUG
 ```
 
 You can instead set these in `src/main/resources/application.properties` if you prefer
@@ -328,7 +328,7 @@ A standalone measurement of the per-task DuckDB connection cost (fresh connectio
 query vs. reusing one) is available as a disabled-by-default test:
 
 ```bash
-mvn -f TrayApplication/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuckDbBenchmark=true
+mvn -f tray-app/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuckDbBenchmark=true
 ```
 
 It prints total/avg/min/max for both strategies and the time saved by reuse.
