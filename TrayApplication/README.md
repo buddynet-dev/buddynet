@@ -14,12 +14,15 @@ started by other machines on the same network.
 
 ## Local Configuration
 
-TrayApplication requires a registry URL before it starts. User-specific runtime
-settings live outside the repository:
+User-specific runtime settings live outside the repository:
 
 ```text
 ~/.config/tray-app/application.properties
 ```
+
+On first run the app creates this file with a commented template. Until
+`registry.url` is set, the app runs but stays unregistered and cannot see other
+nodes.
 
 Minimal example:
 
@@ -27,9 +30,10 @@ Minimal example:
 registry.url=https://your-registry.example.com
 ```
 
-When the app is running, you can also update the registry URL, advertised
-network interface, and backend port from the frontend settings drawer. The app
-still needs to be restarted after saving.
+When the app is running, you can also update the registry URL, display name,
+advertised network interface, and backend port from the frontend settings
+drawer. The registry URL and display name apply immediately; interface and port
+changes require a restart.
 
 For the most important supported settings, see
 [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).

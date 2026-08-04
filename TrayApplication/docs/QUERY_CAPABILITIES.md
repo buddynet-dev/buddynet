@@ -29,7 +29,8 @@ The query planner transforms a single SQL query into two queries for distributed
 - **Range**: `BETWEEN`
 - **Membership**: `IN`
 - **Null checks**: `IS NULL`, `IS NOT NULL`
-- **Arithmetic**: `+`, `-`, `*`, `/` (in expressions and aggregations)
+- **Arithmetic**: `+`, `-`, `*`, `/` (in expressions and inside aggregate
+  arguments, e.g. `SUM(price * quantity)`)
 
 ## Not Supported
 
@@ -37,6 +38,8 @@ The query planner transforms a single SQL query into two queries for distributed
 - `STDDEV`, `VARIANCE`, `MEDIAN`, `MODE`, `PERCENTILE_*`
 - `STRING_AGG`, `ARRAY_AGG`
 - `COUNT(DISTINCT column)` - Requires global deduplication
+- Arithmetic on aggregate results (e.g. `SUM(x) * 2`) - Apply the arithmetic
+  after receiving the aggregated result instead
 
 ### Query Constructs
 - `LIMIT` / `OFFSET` - Breaks distributed correctness

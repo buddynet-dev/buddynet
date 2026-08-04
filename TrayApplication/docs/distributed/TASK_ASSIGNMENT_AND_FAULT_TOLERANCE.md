@@ -45,8 +45,11 @@ Assigned tasks can return to pending if:
 The source node has a local worker thread. It claims local work through
 `assignNextLocalTask`.
 
-Local assignment prefers source-owned tasks. With the default local-share
-strategy, this usually means the source processes the large tail chunk.
+Local assignment prefers source-owned tasks. With the default
+`source.prechunk.local-share=0.0` there are no source-owned chunks, so the
+source's local worker claims remote-eligible tasks through the fallback path
+below. With a nonzero local share, the source processes its large tail chunk
+first.
 
 The source can also claim some unassigned remote-eligible tasks as fallback.
 This prevents remote-eligible chunks from sitting forever when no worker is

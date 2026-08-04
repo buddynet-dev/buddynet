@@ -16,6 +16,9 @@ submit jobs through a local web UI.
   contributing machine runs: a system-tray app with an embedded React UI for
   building and submitting jobs, plus worker logic that executes chunks of a job
   locally or claims them from peers.
+- **`installer`** - a Go terminal UI (`buddynet`) that installs the registry as
+  a Docker container and manages it afterward (start/stop/restart, logs,
+  update, uninstall).
 
 ## Documentation
 
@@ -31,7 +34,7 @@ submit jobs through a local web UI.
 
 | To run... | You need |
 |---|---|
-| The registry, via the install script (recommended) | Docker |
+| The registry, via the installer TUI | Docker + Go |
 | The registry, without Docker | Java 21 + Git |
 | The Tray Application | Java 21 + Git |
 | The frontend dev server | Node/npm |
@@ -44,22 +47,17 @@ downloads Maven on first use.
 
 The registry only needs to run on one machine on the LAN.
 
-Linux/macOS:
+> **Note:** the hosted install script (`buddynet.selimhan.dev`) is no longer
+> available. Build the installer from source instead (requires Go), or skip the
+> installer entirely and run the registry directly (next section).
 
 ```bash
-curl -fsSL https://buddynet.selimhan.dev/install.sh | sh
+cd installer && go build -o buddynet ./cmd/installer
+./buddynet
 ```
 
-Windows PowerShell:
-
-```powershell
-irm https://buddynet.selimhan.dev/install.ps1 | iex
-```
-
-Either command downloads the right binary for your platform, verifies its
-checksum, installs it as `buddynet` on your `PATH`, and launches it. The first
-run walks you through a guided install: it checks for Docker, pulls the
-`sfirat/registry` image, and starts the container.
+The first run walks you through a guided install: it checks for Docker, pulls
+the `sfirat/registry` image, and starts the container.
 
 Run `buddynet` again any time afterward to manage it: start/stop/restart, view
 live logs, update to a new image, or uninstall. Note down the address it
@@ -111,7 +109,8 @@ PowerShell:
 cd TrayApplication; .\mvnw.cmd package
 ```
 
-Configure it by creating `~/.config/tray-app/application.properties`:
+On first run the app creates `~/.config/tray-app/application.properties` with a
+commented template. Set `registry.url` there:
 
 ```properties
 registry.url=https://your-registry-address
@@ -119,12 +118,14 @@ registry.url=https://your-registry-address
 # registry.heartbeat-interval-ms=1000
 # node.interface=wlan0
 # node.port=8080
+# node.display-name=Alice's Laptop
 ```
 
-The file is required. The app refuses to start without `registry.url` and will
-tell you where to put it if it is missing. After startup, the frontend settings
-drawer can update the registry URL, advertised network interface, and backend
-port; restart the app after saving.
+Until `registry.url` is set, the app runs but stays unregistered and cannot see
+other nodes. After startup, the frontend settings drawer can update the
+registry URL, display name, advertised network interface, and backend port; the
+registry URL and display name apply immediately, while interface and port
+changes require a restart.
 
 Run the packaged app:
 
@@ -151,7 +152,9 @@ cd TrayApplication; .\mvnw.cmd spring-boot:run
 ```
 
 The BuddyNet tray icon opens the job-submission UI in your browser. The backend
-starts at `node.port` and increments if that port is busy.
+starts at `node.port` and increments if that port is busy. If no system tray is
+available (headless session, unsupported desktop), the app still runs — open
+`http://localhost:8080` (or whichever port the log reports) directly.
 
 ## Running The Frontend Dev Server
 
@@ -176,6 +179,7 @@ cd TrayApplication\frontend; npm install; npm run dev
 registry/                   Spring Boot discovery service
 TrayApplication/             Spring Boot tray app, workers, jobs, REST API
 TrayApplication/frontend/    React UI embedded in the TrayApplication jar
+installer/                   Go TUI that installs/manages the registry container
 ```
 
 ## Development
@@ -201,7 +205,7 @@ cd frontend; npm test
 
 ## Full Verification
 
-Before opening or merging a merge request, it is recommended to run:
+Before opening or merging a pull request, it is recommended to run:
 
 ```bash
 mvn -f registry/pom.xml verify
@@ -247,7 +251,7 @@ Pass the flags when starting the app (no code or properties changes needed):
 
 ```bash
 # from TrayApplication/
-mvn spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
+./mvnw spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
 ```
 
 Or, if running a packaged jar:
@@ -273,9 +277,9 @@ quiet.
 ### Running a benchmark
 
 1. Start the app with benchmarking enabled (see above).
-2. Open the GUI (served at `http://localhost:8081/`), select a CSV file, build a
-   pipeline, and submit the job. The chunk size can be tuned in the job request; larger
-   chunks mean fewer tasks and less per-task overhead.
+2. Open the GUI (served at `http://localhost:8080/` by default), select a CSV file,
+   build a pipeline, and submit the job. The chunk size can be tuned in the job request;
+   larger chunks mean fewer tasks and less per-task overhead.
 3. Watch the application console for the `[benchmark]` lines.
 
 Example output for an aggregation query over a 2.5 GB CSV with 256 MB chunks:
@@ -328,3 +332,12 @@ mvn -f TrayApplication/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuc
 ```
 
 It prints total/avg/min/max for both strategies and the time saved by reuse.
+
+## Team
+
+BuddyNet was built by Derin Aksan, Ali Bakir, Selimhan Fırat, Eren Meric, and
+Kutay Ozbagci, with the mentorship of Amazon Web Services (AWS).
+
+## License
+
+Released under the MIT License — see [`LICENSE`](LICENSE).

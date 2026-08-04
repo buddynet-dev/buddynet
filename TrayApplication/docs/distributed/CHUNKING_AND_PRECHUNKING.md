@@ -63,7 +63,9 @@ replaced, old generations become stale and workers discard stale staged data.
 
 ## Source Local Share
 
-The current config is:
+The default is `0.0`: every chunk is remote-eligible and the source claims
+tasks through the same local fallback path as any other work. A nonzero share
+reserves part of the file for the source:
 
 ```properties
 source.prechunk.local-share=0.8

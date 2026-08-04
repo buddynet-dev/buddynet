@@ -460,4 +460,3 @@ eq ne lt lte gt gte = != < <= > >=
 | `useActiveNodes()` | `GET /nodes` | 2s | Component unmount. |
 | `useWorkerStatus()` | `GET /worker/status` | 2s | Component unmount. |
 | `useNodeStatus()` | `GET /node/status` | Once on mount | Component unmount. |
-| `useRegistryStatus()` | `GET /registry/status` | Once on mount | Component unmount. |

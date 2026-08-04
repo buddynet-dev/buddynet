@@ -81,7 +81,6 @@ TrayApplication/frontend/src/
 |   |-- useLocalFileSelection.js
 |   |-- useNodeStatus.js
 |   |-- usePolling.js
-|   |-- useRegistryStatus.js
 |   `-- useWorkerStatus.js
 |-- utils/
 |   |-- formatDate.js
@@ -108,17 +107,9 @@ TrayApplication/frontend/src/
 |   |           `-- SelectConfig.jsx
 |   |-- mesh/
 |   |   `-- MeshPanel.jsx
-|   |-- settings/
-|   |   |-- SettingsGear.jsx
-|   |   `-- SettingsPanel.jsx
-|   `-- sidebar/
-|       |-- nodes/
-|       |   `-- ActiveNodesTable.jsx
-|       |-- status/
-|       |   |-- LocalNodeStatus.jsx
-|       |   `-- RegistryStatus.jsx
-|       `-- worker/
-|           `-- WorkerActivityPanel.jsx
+|   `-- settings/
+|       |-- SettingsGear.jsx
+|       `-- SettingsPanel.jsx
 `-- css/
     |-- App.css
     |-- index.css
@@ -129,15 +120,9 @@ TrayApplication/frontend/src/
     |       `-- StepBuilder.css
     |-- mesh/
     |   `-- MeshPanel.css
-    |-- settings/
-    |   `-- SettingsPanel.css
-    `-- sidebar/
-        `-- nodes/
-            `-- ActiveNodesTable.css
+    `-- settings/
+        `-- SettingsPanel.css
 ```
-
-The `components/sidebar` panels still exist and have tests, but the current
-top-level dashboard renders `MeshPanel` rather than a collapsible right sidebar.
 
 ## Component Responsibilities
 
@@ -244,7 +229,6 @@ top-level dashboard renders `MeshPanel` rather than a collapsible right sidebar.
 | `useJobProgress` | Polls progress every second and stops on terminal job states. |
 | `useActiveNodes` | Polls active nodes every two seconds and preserves stale data on transient failures. |
 | `useNodeStatus` | Fetches local node status once on mount. |
-| `useRegistryStatus` | Fetches registry reachability once on mount. |
 | `useWorkerStatus` | Polls worker status every two seconds. |
 
 ## Pipeline State Model

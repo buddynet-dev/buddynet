@@ -12,7 +12,9 @@ Runtime user settings are read from:
 ~/.config/tray-app/application.properties
 ```
 
-TrayApplication exits at startup if this file does not contain `registry.url`.
+On first run TrayApplication creates this file with a commented template of the
+most useful settings. Until `registry.url` is set, the app runs but stays
+unregistered and cannot see other nodes.
 
 Minimal config:
 
@@ -20,9 +22,10 @@ Minimal config:
 registry.url=https://your-registry.example.com
 ```
 
-The frontend settings drawer can update `registry.url`, `node.interface`, and
-`node.port` once the app is running. Restart the app after saving settings so
-the new values are used.
+The frontend settings drawer can update `registry.url`, `node.display-name`,
+`node.interface`, and `node.port` once the app is running. The registry URL and
+display name take effect immediately; interface and port changes require a
+restart.
 
 ## Required Registry Setting
 
@@ -62,6 +65,15 @@ node.port=8080
 ```
 
 This can also be edited from the frontend settings drawer.
+
+`node.display-name`
+
+Optional human-readable name shown to other nodes. A name is generated from the
+node id when this is empty.
+
+```properties
+node.display-name=Alice's Laptop
+```
 
 ## Chunking And Assignment
 
@@ -156,17 +168,9 @@ completion for comparison.
 `tray.enabled`
 
 Controls whether the system tray integration is enabled. It is enabled by
-default and disabled in tests.
+default and disabled in tests. Even when enabled, the app starts without a tray
+icon (and logs a warning) if no system tray is actually available.
 
 ```properties
 tray.enabled=true
-```
-
-`tray.frontend-url`
-
-Frontend URL used by tray-related configuration. The current tray menu opens
-the local backend dashboard port.
-
-```properties
-tray.frontend-url=http://localhost:5173
 ```

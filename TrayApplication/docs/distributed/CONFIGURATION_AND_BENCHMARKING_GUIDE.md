@@ -57,9 +57,10 @@ Number of source-side copy threads used to materialize prepared chunks.
 
 `source.prechunk.local-share`
 
-Fraction of the file assigned to the source-owned chunk. With `0.8`, about 80
-percent of the file becomes one large source-owned tail chunk, while the
-remaining 20 percent is split into remote-eligible chunks.
+Fraction of the file assigned to the source-owned chunk. The default is `0.0`
+(all chunks remote-eligible). With `0.8`, about 80 percent of the file becomes
+one large source-owned tail chunk, while the remaining 20 percent is split into
+remote-eligible chunks.
 
 ## Staging Properties
 
