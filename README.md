@@ -12,31 +12,34 @@ submit jobs through a local web UI.
   register with and discover each other through. Distributed as a Docker image
   (`sfirat/registry`). This is the one piece of infrastructure someone on the
   network needs to run.
-- **`TrayApplication`** and **`TrayApplication/frontend`** - the app every
+- **`tray-app`** and **`tray-app/frontend`** - the app every
   contributing machine runs: a system-tray app with an embedded React UI for
   building and submitting jobs, plus worker logic that executes chunks of a job
   locally or claims them from peers.
+- **`installer`** - a Go terminal UI (`buddynet`) that installs the registry as
+  a Docker container and manages it afterward (start/stop/restart, logs,
+  update, uninstall).
 
 ## Documentation
 
 - Registry overview and docs: [`registry/README.md`](registry/README.md)
 - Registry API contract: [`registry/docs/API_CONTRACT.md`](registry/docs/API_CONTRACT.md)
 - Registry configuration: [`registry/docs/CONFIGURATION.md`](registry/docs/CONFIGURATION.md)
-- TrayApplication overview and backend docs: [`TrayApplication/README.md`](TrayApplication/README.md)
-- Frontend setup and docs: [`TrayApplication/frontend/README.md`](TrayApplication/frontend/README.md)
-- Frontend API contract: [`TrayApplication/frontend/docs/API_CONTRACT.md`](TrayApplication/frontend/docs/API_CONTRACT.md)
-- Frontend structure: [`TrayApplication/frontend/docs/STRUCTURE.md`](TrayApplication/frontend/docs/STRUCTURE.md)
+- TrayApplication overview and backend docs: [`tray-app/README.md`](tray-app/README.md)
+- Frontend setup and docs: [`tray-app/frontend/README.md`](tray-app/frontend/README.md)
+- Frontend API contract: [`tray-app/frontend/docs/API_CONTRACT.md`](tray-app/frontend/docs/API_CONTRACT.md)
+- Frontend structure: [`tray-app/frontend/docs/STRUCTURE.md`](tray-app/frontend/docs/STRUCTURE.md)
 
 ## What You Need
 
 | To run... | You need |
 |---|---|
-| The registry, via the install script (recommended) | Docker |
+| The registry, via the installer TUI | Docker + Go |
 | The registry, without Docker | Java 21 + Git |
 | The Tray Application | Java 21 + Git |
 | The frontend dev server | Node/npm |
 
-Both `registry/` and `TrayApplication/` ship a Maven wrapper
+Both `registry/` and `tray-app/` ship a Maven wrapper
 (`mvnw` / `mvnw.cmd`), so you do not need Maven installed globally. The wrapper
 downloads Maven on first use.
 
@@ -44,22 +47,17 @@ downloads Maven on first use.
 
 The registry only needs to run on one machine on the LAN.
 
-Linux/macOS:
+> **Note:** the hosted install script (`buddynet.selimhan.dev`) is no longer
+> available. Build the installer from source instead (requires Go), or skip the
+> installer entirely and run the registry directly (next section).
 
 ```bash
-curl -fsSL https://buddynet.selimhan.dev/install.sh | sh
+cd installer && go build -o buddynet ./cmd/installer
+./buddynet
 ```
 
-Windows PowerShell:
-
-```powershell
-irm https://buddynet.selimhan.dev/install.ps1 | iex
-```
-
-Either command downloads the right binary for your platform, verifies its
-checksum, installs it as `buddynet` on your `PATH`, and launches it. The first
-run walks you through a guided install: it checks for Docker, pulls the
-`sfirat/registry` image, and starts the container.
+The first run walks you through a guided install: it checks for Docker, pulls
+the `sfirat/registry` image, and starts the container.
 
 Run `buddynet` again any time afterward to manage it: start/stop/restart, view
 live logs, update to a new image, or uninstall. Note down the address it
@@ -102,16 +100,17 @@ Every machine that should contribute compute or submit jobs runs this app.
 Build it:
 
 ```bash
-cd TrayApplication && ./mvnw package
+cd tray-app && ./mvnw package
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; .\mvnw.cmd package
+cd tray-app; .\mvnw.cmd package
 ```
 
-Configure it by creating `~/.config/tray-app/application.properties`:
+On first run the app creates `~/.config/tray-app/application.properties` with a
+commented template. Set `registry.url` there:
 
 ```properties
 registry.url=https://your-registry-address
@@ -119,39 +118,43 @@ registry.url=https://your-registry-address
 # registry.heartbeat-interval-ms=1000
 # node.interface=wlan0
 # node.port=8080
+# node.display-name=Alice's Laptop
 ```
 
-The file is required. The app refuses to start without `registry.url` and will
-tell you where to put it if it is missing. After startup, the frontend settings
-drawer can update the registry URL, advertised network interface, and backend
-port; restart the app after saving.
+Until `registry.url` is set, the app runs but stays unregistered and cannot see
+other nodes. After startup, the frontend settings drawer can update the
+registry URL, display name, advertised network interface, and backend port; the
+registry URL and display name apply immediately, while interface and port
+changes require a restart.
 
 Run the packaged app:
 
 ```bash
-cd TrayApplication && java -jar target/tray_app-0.0.1-SNAPSHOT.jar
+cd tray-app && java -jar target/tray-app-0.0.1-SNAPSHOT.jar
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; java -jar target\tray_app-0.0.1-SNAPSHOT.jar
+cd tray-app; java -jar target\tray-app-0.0.1-SNAPSHOT.jar
 ```
 
 During development:
 
 ```bash
-cd TrayApplication && ./mvnw spring-boot:run
+cd tray-app && ./mvnw spring-boot:run
 ```
 
 PowerShell:
 
 ```powershell
-cd TrayApplication; .\mvnw.cmd spring-boot:run
+cd tray-app; .\mvnw.cmd spring-boot:run
 ```
 
 The BuddyNet tray icon opens the job-submission UI in your browser. The backend
-starts at `node.port` and increments if that port is busy.
+starts at `node.port` and increments if that port is busy. If no system tray is
+available (headless session, unsupported desktop), the app still runs — open
+`http://localhost:8080` (or whichever port the log reports) directly.
 
 ## Running The Frontend Dev Server
 
@@ -161,21 +164,22 @@ the standalone frontend dev server when working on the React UI.
 Linux/macOS:
 
 ```bash
-cd TrayApplication/frontend && npm install && npm run dev
+cd tray-app/frontend && npm install && npm run dev
 ```
 
 Windows PowerShell:
 
 ```powershell
-cd TrayApplication\frontend; npm install; npm run dev
+cd tray-app\frontend; npm install; npm run dev
 ```
 
 ## Repository Layout
 
 ```text
-registry/                   Spring Boot discovery service
-TrayApplication/             Spring Boot tray app, workers, jobs, REST API
-TrayApplication/frontend/    React UI embedded in the TrayApplication jar
+registry/            Spring Boot discovery service
+tray-app/            Spring Boot tray app, workers, jobs, REST API
+tray-app/frontend/   React UI embedded in the tray-app jar
+installer/           Go TUI that installs/manages the registry container
 ```
 
 ## Development
@@ -187,25 +191,25 @@ Quick test reference:
 
 ```bash
 cd registry && ./mvnw test
-cd TrayApplication && ./mvnw test
-cd TrayApplication/frontend && npm test
+cd tray-app && ./mvnw test
+cd tray-app/frontend && npm test
 ```
 
 PowerShell:
 
 ```powershell
 cd registry; .\mvnw.cmd test
-cd ..\TrayApplication; .\mvnw.cmd test
+cd ..\tray-app; .\mvnw.cmd test
 cd frontend; npm test
 ```
 
 ## Full Verification
 
-Before opening or merging a merge request, it is recommended to run:
+Before opening or merging a pull request, it is recommended to run:
 
 ```bash
 mvn -f registry/pom.xml verify
-mvn -f TrayApplication/pom.xml verify
+mvn -f tray-app/pom.xml verify
 ```
 
 The `test` command runs the test suite, while `verify` runs a more complete Maven lifecycle check.
@@ -216,12 +220,12 @@ Maven generates test reports under each application's `target` directory:
 
 ```text
 registry/target/surefire-reports/
-TrayApplication/target/surefire-reports/
+tray-app/target/surefire-reports/
 ```
 
 ## Benchmarking & Performance Instrumentation
 
-The `TrayApplication` has built-in timing instrumentation for measuring where time
+The Tray Application has built-in timing instrumentation for measuring where time
 goes during distributed query execution. It is **off by default** and produces zero
 extra output during normal operation. Use it to find bottlenecks and validate
 optimizations.
@@ -246,14 +250,14 @@ When enabled, the app emits `[benchmark]` log lines:
 Pass the flags when starting the app (no code or properties changes needed):
 
 ```bash
-# from TrayApplication/
-mvn spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
+# from tray-app/
+./mvnw spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
 ```
 
 Or, if running a packaged jar:
 
 ```bash
-java -jar target/tray_app-0.0.1-SNAPSHOT.jar --benchmark.enabled=true --benchmark.baseline=true
+java -jar target/tray-app-0.0.1-SNAPSHOT.jar --benchmark.enabled=true --benchmark.baseline=true
 ```
 
 - `benchmark.enabled=true` — per-job and per-drain timing summaries.
@@ -263,7 +267,7 @@ To see the per-task DuckDB sub-phase breakdown, also raise the log level for the
 collector:
 
 ```bash
---logging.level.com.amazon.aws.tray_app.instrumentation.LoggingTaskMetricsCollector=DEBUG
+--logging.level.com.amazon.aws.trayapp.instrumentation.LoggingTaskMetricsCollector=DEBUG
 ```
 
 You can instead set these in `src/main/resources/application.properties` if you prefer
@@ -273,9 +277,9 @@ quiet.
 ### Running a benchmark
 
 1. Start the app with benchmarking enabled (see above).
-2. Open the GUI (served at `http://localhost:8081/`), select a CSV file, build a
-   pipeline, and submit the job. The chunk size can be tuned in the job request; larger
-   chunks mean fewer tasks and less per-task overhead.
+2. Open the GUI (served at `http://localhost:8080/` by default), select a CSV file,
+   build a pipeline, and submit the job. The chunk size can be tuned in the job request;
+   larger chunks mean fewer tasks and less per-task overhead.
 3. Watch the application console for the `[benchmark]` lines.
 
 Example output for an aggregation query over a 2.5 GB CSV with 256 MB chunks:
@@ -324,7 +328,16 @@ A standalone measurement of the per-task DuckDB connection cost (fresh connectio
 query vs. reusing one) is available as a disabled-by-default test:
 
 ```bash
-mvn -f TrayApplication/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuckDbBenchmark=true
+mvn -f tray-app/pom.xml test -Dtest=DuckDbColdStartBenchmarkTest -DrunDuckDbBenchmark=true
 ```
 
 It prints total/avg/min/max for both strategies and the time saved by reuse.
+
+## Team
+
+BuddyNet was built by Derin Aksan, Ali Bakir, Selimhan Fırat, Eren Meric, and
+Kutay Ozbagci, with the mentorship of Amazon Web Services (AWS).
+
+## License
+
+Released under the MIT License — see [`LICENSE`](LICENSE).

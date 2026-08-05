@@ -149,6 +149,26 @@ class NodeControllerTest {
                                 .andExpect(status().isBadRequest());
         }
 
+        @Test
+        void register_portAtLowerBoundary_returns200() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                                {"nodeId": "%s", "ip": "192.168.1.5", "port": 1}
+                                                """.formatted(NODE_ID)))
+                                .andExpect(status().isOk());
+        }
+
+        @Test
+        void register_portAtUpperBoundary_returns200() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                                {"nodeId": "%s", "ip": "192.168.1.5", "port": 65535}
+                                                """.formatted(NODE_ID)))
+                                .andExpect(status().isOk());
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"/nodes/register", "/nodes/heartbeat"})
         void displayNameAboveLimit_returns400(String endpoint) throws Exception {
@@ -174,6 +194,7 @@ class NodeControllerTest {
                                 .content(HEARTBEAT_WITHOUT_JOB_BODY))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.acknowledged").value(true))
+                                .andExpect(jsonPath("$.nodeId").value(NODE_ID))
                                 .andExpect(jsonPath("$.jobsAvailable").doesNotExist())
                                 .andExpect(jsonPath("$.jobNodeUrls").isArray())
                                 .andExpect(jsonPath("$.jobNodeUrls").isEmpty());
@@ -341,6 +362,42 @@ class NodeControllerTest {
                 mockMvc.perform(get("/nodes"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$").isEmpty());
+        }
+
+        @Test
+        void getActiveNodes_twoDistinctNodes_bothAppear() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(WORKER_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(get("/nodes"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.length()").value(2));
+        }
+
+        @Test
+        void getActiveNodes_oneStaleOneActive_onlyActiveNodeAppears() throws Exception {
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(NODE_BODY))
+                                .andExpect(status().isOk());
+
+                Thread.sleep(75);
+
+                mockMvc.perform(put("/nodes/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(WORKER_BODY))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(get("/nodes"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.length()").value(1))
+                                .andExpect(jsonPath("$[0].nodeId").value(WORKER_ID));
         }
 
         @Test

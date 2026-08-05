@@ -52,10 +52,10 @@ run-short-test.cmd
 **/src/main/resources/static/
 
 ### Node identity (machine-local, must not be shared) ###
-TrayApplication/node-id
+tray-app/node-id
 
 ### Frontend Node ###
-TrayApplication/frontend/node
+tray-app/frontend/node
 
-TrayApplication/logs/
+tray-app/logs/
 node-id
