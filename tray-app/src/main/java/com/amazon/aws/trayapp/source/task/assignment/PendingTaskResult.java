@@ -1,0 +1,19 @@
+package com.amazon.aws.trayapp.source.task.assignment;
+
+import com.amazon.aws.trayapp.source.task.model.Task;
+import com.amazon.aws.trayapp.worker.result.TaskResult;
+
+import java.util.UUID;
+
+/**
+ * Immutable hand-off from assignment handling to the asynchronous result
+ * recorder.
+ *
+ * <p>The job id is captured separately from the mutable {@link Task} so the
+ * recorder can reject a delayed result after another job has become active.
+ * The worker id is retained for diagnostics, while the task and query result
+ * contain the state needed to store the partial result and mark that task
+ * completed.</p>
+ */
+record PendingTaskResult(UUID jobId, Task task, UUID workerId, TaskResult result) {
+}
