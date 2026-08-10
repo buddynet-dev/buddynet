@@ -6,6 +6,20 @@ machine runs a lightweight registry that lets the others discover each other;
 everyone else runs the Tray Application, which contributes compute and lets you
 submit jobs through a local web UI.
 
+## Development Approach
+
+BuddyNet was developed using a spec-driven development workflow with
+[Kiro](https://kiro.dev/docs/specs/), an agentic development environment by AWS.
+
+For key features, we used structured specifications to define requirements,
+technical design decisions, and implementation tasks before development.
+This helped us keep the implementation aligned across the team and provided
+clear documentation for both development and review.
+
+Kiro was used as a development tool throughout the project, while architecture,
+implementation decisions, testing, and validation remained part of the team's
+engineering process.
+
 ## Components
 
 - **`registry`** - a small Spring Boot service that machines on the LAN
