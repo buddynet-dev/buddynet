@@ -57,7 +57,7 @@ class ComputedColumnValidator {
                 // Register this computed column's alias so subsequent expressions can reference it.
                 // DuckDB allows referencing earlier aliases in the same SELECT clause.
                 if (item.getAlias() != null && item.getAlias().getName() != null) {
-                    String alias = SqlIdentifierUtils.normalizeColumnName(item.getAlias().getName())
+                    String alias = SqlIdentifierUtils.unquote(item.getAlias().getName())
                             .toLowerCase(Locale.ROOT);
                     columnsByName.put(alias, new ColumnDefinition(item.getAlias().getName(), "DOUBLE"));
                 }
@@ -87,7 +87,7 @@ class ComputedColumnValidator {
     private void validateOperand(Expression expr, Map<String, ColumnDefinition> columnsByName)
             throws SchemaValidationException {
         if (expr instanceof Column column) {
-            String columnName = SqlIdentifierUtils.normalizeColumnName(column.getColumnName());
+            String columnName = SqlIdentifierUtils.unquote(column.getColumnName());
             String normalizedName = columnName.toLowerCase(Locale.ROOT);
 
             ColumnDefinition colDef = columnsByName.get(normalizedName);
@@ -117,7 +117,7 @@ class ComputedColumnValidator {
         if (item.getAlias() == null) return;
 
         String aliasName = item.getAlias().getName();
-        String normalizedAlias = SqlIdentifierUtils.normalizeColumnName(aliasName).toLowerCase(Locale.ROOT);
+        String normalizedAlias = SqlIdentifierUtils.unquote(aliasName).toLowerCase(Locale.ROOT);
 
         if (schemaColumnNames.contains(normalizedAlias)) {
             throw new SchemaValidationException(

@@ -77,7 +77,7 @@ class AggregationTypeValidator {
             return;
         }
 
-        String columnName = SqlIdentifierUtils.normalizeColumnName(column.getColumnName());
+        String columnName = SqlIdentifierUtils.unquote(column.getColumnName());
         ColumnDefinition columnDefinition = columnsByName.get(columnName.toLowerCase(Locale.ROOT));
         if (columnDefinition == null || isNumericType(columnDefinition.type())) {
             return;

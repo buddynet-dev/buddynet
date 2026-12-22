@@ -41,7 +41,7 @@ class AggregationRewriterTest {
         assertThat(result).hasSize(1);
         Function output = (Function) result.get(0).getExpression();
         assertThat(output.getName()).isEqualToIgnoringCase(funcName);
-        assertThat(result.get(0).getAlias().getName()).isEqualTo("total");
+        assertThat(result.get(0).getAlias().getName()).isEqualTo("\"total\"");
         assertThat(((Column) output.getParameters().get(0)).getColumnName()).isEqualTo("sales");
     }
 
@@ -52,8 +52,8 @@ class AggregationRewriterTest {
 
         Function combined = (Function) result.getExpression();
         assertThat(combined.getName()).isEqualToIgnoringCase("SUM");
-        assertThat(result.getAlias().getName()).isEqualTo("total");
-        assertThat(((Column) combined.getParameters().get(0)).getColumnName()).isEqualTo("total");
+        assertThat(result.getAlias().getName()).isEqualTo("\"total\"");
+        assertThat(((Column) combined.getParameters().get(0)).getColumnName()).isEqualTo("\"total\"");
     }
 
     @ParameterizedTest
@@ -63,8 +63,8 @@ class AggregationRewriterTest {
 
         Function combined = (Function) result.getExpression();
         assertThat(combined.getName()).isEqualToIgnoringCase(funcName);
-        assertThat(result.getAlias().getName()).isEqualTo("total");
-        assertThat(((Column) combined.getParameters().get(0)).getColumnName()).isEqualTo("total");
+        assertThat(result.getAlias().getName()).isEqualTo("\"total\"");
+        assertThat(((Column) combined.getParameters().get(0)).getColumnName()).isEqualTo("\"total\"");
     }
 
     @Test
@@ -78,13 +78,13 @@ class AggregationRewriterTest {
         Function perChunkFunc = (Function) perChunk.get(0).getExpression();
         assertThat(perChunkFunc.getName()).isEqualToIgnoringCase("COUNT");
         assertThat(perChunkFunc.isAllColumns()).isTrue();
-        assertThat(perChunk.get(0).getAlias().getName()).isEqualTo("total");
+        assertThat(perChunk.get(0).getAlias().getName()).isEqualTo("\"total\"");
 
         SelectItem<?> combine = rewriter.rewriteForCombine(countStar, "total");
         Function combineFunc = (Function) combine.getExpression();
         assertThat(combineFunc.getName()).isEqualToIgnoringCase("SUM");
-        assertThat(((Column) combineFunc.getParameters().get(0)).getColumnName()).isEqualTo("total");
-        assertThat(combine.getAlias().getName()).isEqualTo("total");
+        assertThat(((Column) combineFunc.getParameters().get(0)).getColumnName()).isEqualTo("\"total\"");
+        assertThat(combine.getAlias().getName()).isEqualTo("\"total\"");
     }
 
     @Test
@@ -96,8 +96,8 @@ class AggregationRewriterTest {
         Function count = (Function) result.get(1).getExpression();
         assertThat(sum.getName()).isEqualToIgnoringCase("SUM");
         assertThat(count.getName()).isEqualToIgnoringCase("COUNT");
-        assertThat(result.get(0).getAlias().getName()).isEqualTo("avg_sales_sum");
-        assertThat(result.get(1).getAlias().getName()).isEqualTo("avg_sales_count");
+        assertThat(result.get(0).getAlias().getName()).isEqualTo("\"avg_sales_sum\"");
+        assertThat(result.get(1).getAlias().getName()).isEqualTo("\"avg_sales_count\"");
         assertThat(((Column) sum.getParameters().get(0)).getColumnName()).isEqualTo("sales");
         assertThat(((Column) count.getParameters().get(0)).getColumnName()).isEqualTo("sales");
     }
@@ -107,15 +107,15 @@ class AggregationRewriterTest {
         SelectItem<?> result = rewriter.rewriteForCombine(functionOf("AVG", "col"), "avg_sales");
 
         assertThat(result.getExpression()).isInstanceOf(Division.class);
-        assertThat(result.getAlias().getName()).isEqualTo("avg_sales");
+        assertThat(result.getAlias().getName()).isEqualTo("\"avg_sales\"");
         Division division = (Division) result.getExpression();
 
         Function numerator = (Function) division.getLeftExpression();
         Function denominator = (Function) division.getRightExpression();
         assertThat(numerator.getName()).isEqualToIgnoringCase("SUM");
         assertThat(denominator.getName()).isEqualToIgnoringCase("SUM");
-        assertThat(((Column) numerator.getParameters().get(0)).getColumnName()).isEqualTo("avg_sales_sum");
-        assertThat(((Column) denominator.getParameters().get(0)).getColumnName()).isEqualTo("avg_sales_count");
+        assertThat(((Column) numerator.getParameters().get(0)).getColumnName()).isEqualTo("\"avg_sales_sum\"");
+        assertThat(((Column) denominator.getParameters().get(0)).getColumnName()).isEqualTo("\"avg_sales_count\"");
     }
 
     @Test
@@ -123,8 +123,8 @@ class AggregationRewriterTest {
         List<SelectItem<?>> resultA = rewriter.rewriteForPerChunk(functionOf("SUM", "price"), "total_price");
         List<SelectItem<?>> resultB = rewriter.rewriteForPerChunk(functionOf("MAX", "quantity"), "max_quantity");
 
-        assertThat(resultA.get(0).getAlias().getName()).isEqualTo("total_price");
-        assertThat(resultB.get(0).getAlias().getName()).isEqualTo("max_quantity");
+        assertThat(resultA.get(0).getAlias().getName()).isEqualTo("\"total_price\"");
+        assertThat(resultB.get(0).getAlias().getName()).isEqualTo("\"max_quantity\"");
         Column columnA = (Column) ((Function) resultA.get(0).getExpression()).getParameters().get(0);
         Column columnB = (Column) ((Function) resultB.get(0).getExpression()).getParameters().get(0);
         assertThat(columnA.getColumnName()).isEqualTo("price");
@@ -136,15 +136,15 @@ class AggregationRewriterTest {
         List<SelectItem<?>> resultA = rewriter.rewriteForPerChunk(functionOf("AVG", "price"), "avg_price");
         List<SelectItem<?>> resultB = rewriter.rewriteForPerChunk(functionOf("AVG", "quantity"), "avg_quantity");
 
-        assertThat(resultA.get(0).getAlias().getName()).isEqualTo("avg_price_sum");
-        assertThat(resultA.get(1).getAlias().getName()).isEqualTo("avg_price_count");
-        assertThat(resultB.get(0).getAlias().getName()).isEqualTo("avg_quantity_sum");
-        assertThat(resultB.get(1).getAlias().getName()).isEqualTo("avg_quantity_count");
+        assertThat(resultA.get(0).getAlias().getName()).isEqualTo("\"avg_price_sum\"");
+        assertThat(resultA.get(1).getAlias().getName()).isEqualTo("\"avg_price_count\"");
+        assertThat(resultB.get(0).getAlias().getName()).isEqualTo("\"avg_quantity_sum\"");
+        assertThat(resultB.get(1).getAlias().getName()).isEqualTo("\"avg_quantity_count\"");
 
         SelectItem<?> combineA = rewriter.rewriteForCombine(functionOf("AVG", "price"), "avg_price");
         SelectItem<?> combineB = rewriter.rewriteForCombine(functionOf("AVG", "quantity"), "avg_quantity");
-        assertThat(combineA.getAlias().getName()).isEqualTo("avg_price");
-        assertThat(combineB.getAlias().getName()).isEqualTo("avg_quantity");
+        assertThat(combineA.getAlias().getName()).isEqualTo("\"avg_price\"");
+        assertThat(combineB.getAlias().getName()).isEqualTo("\"avg_quantity\"");
     }
 
     private Function functionOf(String name, String columnName) {

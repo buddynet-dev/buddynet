@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.amazon.aws.trayapp.source.query.validation.SqlIdentifierUtils.quote;
+
 /**
  * Rewrites aggregate functions so partial worker results can be merged into
  * the same result a single-node SQL query would produce.
@@ -31,7 +33,7 @@ public class AggregationRewriter {
                 perChunkFunc.setParameters(function.getParameters());
                 perChunkFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> item = new SelectItem<>(perChunkFunc);
-                item.setAlias(new Alias(alias, true));
+                item.setAlias(new Alias(quote(alias), true));
                 result.add(item);
                 break;
             case "AVG":
@@ -40,14 +42,14 @@ public class AggregationRewriter {
                 sumFunc.setParameters(function.getParameters());
                 sumFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> sumItem = new SelectItem<>(sumFunc);
-                sumItem.setAlias(new Alias(alias + "_sum", true));
+                sumItem.setAlias(new Alias(quote(alias + "_sum"), true));
                 result.add(sumItem);
                 Function countFunc = new Function();
                 countFunc.setName("COUNT");
                 countFunc.setParameters(function.getParameters());
                 countFunc.setAllColumns(function.isAllColumns());
                 SelectItem<?> countItem = new SelectItem<>(countFunc);
-                countItem.setAlias(new Alias(alias + "_count", true));
+                countItem.setAlias(new Alias(quote(alias + "_count"), true));
                 result.add(countItem);
                 break;
             default:
@@ -63,30 +65,30 @@ public class AggregationRewriter {
             case "SUM":
                 Function sumFunc = new Function();
                 sumFunc.setName("SUM");
-                sumFunc.withParameters(new Column(alias));
+                sumFunc.withParameters(new Column(quote(alias)));
                 SelectItem<?> item = new SelectItem<>(sumFunc);
-                item.setAlias(new Alias(alias, true));
+                item.setAlias(new Alias(quote(alias), true));
                 return item;
             case "MIN":
             case "MAX":
                 Function minMaxFunc = new Function();
                 minMaxFunc.setName(funcName);
-                minMaxFunc.withParameters(new Column(alias));
+                minMaxFunc.withParameters(new Column(quote(alias)));
                 SelectItem<?> minMaxItem = new SelectItem<>(minMaxFunc);
-                minMaxItem.setAlias(new Alias(alias, true));
+                minMaxItem.setAlias(new Alias(quote(alias), true));
                 return minMaxItem;
             case "AVG":
                 Function sumOfSum = new Function();
                 sumOfSum.setName("SUM");
-                sumOfSum.withParameters(new Column(alias + "_sum"));
+                sumOfSum.withParameters(new Column(quote(alias + "_sum")));
                 Function sumOfCount = new Function();
                 sumOfCount.setName("SUM");
-                sumOfCount.withParameters(new Column(alias + "_count"));
+                sumOfCount.withParameters(new Column(quote(alias + "_count")));
                 Division division = new Division();
                 division.setLeftExpression(sumOfSum);
                 division.setRightExpression(sumOfCount);
                 SelectItem<?> avgItem = new SelectItem<>(division);
-                avgItem.setAlias(new Alias(alias, true));
+                avgItem.setAlias(new Alias(quote(alias), true));
                 return avgItem;
             default:
                 throw new IllegalArgumentException("Unsupported: " + funcName);
