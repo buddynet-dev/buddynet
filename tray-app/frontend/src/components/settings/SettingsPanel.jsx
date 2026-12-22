@@ -45,11 +45,10 @@ export default function SettingsPanel({ open, onClose }) {
   useEffect(() => {
     if (!open) return;
 
-    const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 
     Promise.all([
-      fetch(`${baseUrl}/settings`).then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch(`${baseUrl}/settings/interfaces`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/settings').then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/settings/interfaces').then(r => r.ok ? r.json() : null).catch(() => null),
     ]).then(([settings, ifaces]) => {
       if (settings) {
         setRegistryUrl(settings.registryUrl ?? '');
@@ -73,8 +72,7 @@ export default function SettingsPanel({ open, onClose }) {
     setSaving(true);
     setSaveResult(null);
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
-      const res = await fetch(`${baseUrl}/settings`, {
+      const res = await fetch('/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

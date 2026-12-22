@@ -201,7 +201,6 @@ tray-app/frontend/src/
 
 ### `apiClient.js`
 
-- Defines `BASE_URL` from `import.meta.env.VITE_API_BASE_URL ?? ""`.
 - Provides `apiGet`, `apiPost`, and `apiPut`.
 - Sends JSON for plain objects and leaves `FormData` untouched.
 - Parses JSON only when the response content type is JSON.

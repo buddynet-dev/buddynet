@@ -1,7 +1,5 @@
 // Base API client. All fetch calls go through here.
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
-
 /**
  * Handles the response from a fetch call, parsing JSON and throwing on error.
  * - 4xx: throws Error with body.message/detail/error ?? response.statusText
@@ -74,7 +72,7 @@ function isJsonResponse(response) {
 }
 
 /**
- * Performs a GET request to BASE_URL + path.
+ * Performs a GET request to path.
  * Returns parsed JSON on success.
  * Throws Error on 4xx/5xx; TypeError propagates naturally on network failure.
  *
@@ -82,12 +80,12 @@ function isJsonResponse(response) {
  * @returns {Promise<any>} Parsed JSON response body
  */
 export async function apiGet(path) {
-  const response = await fetch(BASE_URL + path);
+  const response = await fetch(path);
   return handleResponse(response);
 }
 
 /**
- * Performs a POST request to BASE_URL + path.
+ * Performs a POST request to path.
  * - If body is FormData: sends as-is (browser sets multipart/form-data + boundary).
  * - If body is a plain object: JSON-stringifies and sets Content-Type: application/json.
  * Returns parsed JSON on success.
@@ -106,7 +104,7 @@ export async function apiPost(path, body) {
     ...(isFormData ? {} : { headers: { "Content-Type": "application/json" } }),
   };
 
-  const response = await fetch(BASE_URL + path, options);
+  const response = await fetch(path, options);
   return handleResponse(response);
 }
 
@@ -119,9 +117,8 @@ export async function apiPut(path, body) {
     ...(isFormData ? {} : { headers: { "Content-Type": "application/json" } }),
   };
 
-  const response = await fetch(BASE_URL + path, options);
+  const response = await fetch(path, options);
   return handleResponse(response);
 }
 
 export default { apiGet, apiPost, apiPut };
-export { BASE_URL };

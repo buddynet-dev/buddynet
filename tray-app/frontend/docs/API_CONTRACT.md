@@ -3,12 +3,9 @@
 The React frontend talks to the local TrayApplication backend. The browser
 does not call the registry service or remote worker nodes directly.
 
-```text
-VITE_API_BASE_URL=http://localhost:8080
-```
-
-If `VITE_API_BASE_URL` is not set, requests are made relative to the current
-origin. The shared `apiClient` parses JSON responses, returns text for
+Requests are made relative to the current origin. During development, the Vite
+dev server forwards them to the backend at `BACKEND_URL` (default
+`http://localhost:8080`). The shared `apiClient` parses JSON responses, returns text for
 non-JSON successful responses, returns `null` for `204 No Content`, and throws
 an `Error` for HTTP failures.
 
@@ -349,7 +346,7 @@ Response shape is the same as `GET /worker/status`.
 ## Settings Endpoints
 
 The settings drawer uses `fetch` directly instead of the shared API wrappers.
-It still uses the same `VITE_API_BASE_URL` value. It can update the registry
+It can update the registry
 URL, display name, advertised network interface, and preferred backend port. The
 registry URL and display name apply immediately; interface and port changes
 require a restart.
