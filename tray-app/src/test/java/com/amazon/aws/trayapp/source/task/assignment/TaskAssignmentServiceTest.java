@@ -6,6 +6,8 @@ import com.amazon.aws.trayapp.source.chunking.preparation.PreparedCsvChunkServic
 import com.amazon.aws.trayapp.source.chunking.staging.StagingAssignmentService;
 import com.amazon.aws.trayapp.source.job.Job;
 import com.amazon.aws.trayapp.source.job.JobCanceledEvent;
+import com.amazon.aws.trayapp.source.task.dto.LocalTaskAssignment;
+import com.amazon.aws.trayapp.source.job.JobFailedEvent;
 import com.amazon.aws.trayapp.source.job.JobStatus;
 import com.amazon.aws.trayapp.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.trayapp.source.schema.ColumnDefinition;
@@ -238,7 +240,7 @@ class TaskAssignmentServiceTest {
     }
 
     @Test
-    void assignNextLocalTask_skipsRemoteTaskAssignedForStaging() {
+    void assignNextLocalTask_takesStagedTaskWhenNothingElseIsLeft() {
         WorkerStatusTracker workerStatusTracker = new WorkerStatusTracker();
         TaskAssignmentService reservingService = newTaskAssignmentService(
                 eventPublisher,
@@ -270,8 +272,83 @@ class TaskAssignmentServiceTest {
         when(stagingAssignmentService.isAssigned(chunkId)).thenReturn(true);
 
         assertThat(reservingService.assignNextLocalTask(UUID.randomUUID()))
-                .isEmpty();
-        assertThat(remoteTask.status()).isEqualTo(TaskStatus.PENDING);
+                .get()
+                .extracting(LocalTaskAssignment::taskId)
+                .isEqualTo(remoteTask.taskId());
+        assertThat(remoteTask.assignedLocally()).isTrue();
+    }
+
+    @Test
+    void failLocalTask_failsTheJobWithTheReason() {
+        LocalTaskAssignment task =
+                taskAssignmentService.assignNextLocalTask(UUID.randomUUID()).orElseThrow();
+
+        taskAssignmentService.failLocalTask(
+                job.jobId(), task.taskId(), "could not convert 'n/a'");
+
+        assertThat(job.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.failureReason()).isEqualTo("could not convert 'n/a'");
+        verify(eventPublisher).publishEvent(any(JobFailedEvent.class));
+    }
+
+    @Test
+    void failLocalTask_ignoresAJobThatIsNoLongerActive() {
+        taskAssignmentService.failLocalTask(
+                UUID.randomUUID(), UUID.randomUUID(), "late");
+
+        assertThat(job.status()).isEqualTo(JobStatus.RUNNING);
+    }
+
+    @Test
+    void releaseTask_failsTheJobAfterRepeatedAttempts() {
+        Task onlyTask = new Task(
+                UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false);
+        Job retriedJob = jobWith(onlyTask, false);
+        taskAssignmentService.start(retriedJob);
+        UUID workerId = UUID.randomUUID();
+
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            assertThat(retriedJob.status()).isEqualTo(JobStatus.RUNNING);
+            taskAssignmentService.assignNextRemoteTask(workerId).orElseThrow();
+            taskAssignmentService.releaseTask(onlyTask.taskId(), workerId);
+        }
+
+        assertThat(retriedJob.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(retriedJob.failureReason()).contains("failed after 5 attempts");
+    }
+
+    @Test
+    void localTasks_neverTimeOut() {
+        LocalTaskAssignment task =
+                taskAssignmentService.assignNextLocalTask(UUID.randomUUID()).orElseThrow();
+
+        assertThat(taskAssignmentService.requeueTasksAssignedBefore(
+                Instant.now().plusSeconds(3600))).isZero();
+        assertThat(taskById(task.taskId()).status()).isEqualTo(TaskStatus.ASSIGNED);
+    }
+
+    @Test
+    void localOnlyJobs_areNeverOfferedToRemoteWorkers() {
+        Task task = new Task(
+                UUID.randomUUID(), new ChunkBoundary(1, 10), "SELECT * FROM data", null, null, false);
+        taskAssignmentService.start(jobWith(task, true));
+
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        assertThat(taskAssignmentService.assignNextLocalTask(UUID.randomUUID())).isPresent();
+    }
+
+    private static Job jobWith(Task task, boolean localOnly) {
+        return new Job(
+                UUID.randomUUID(),
+                Path.of("data.csv"),
+                new ChunkBoundary(0, 1),
+                schema(),
+                "SELECT * FROM partial_results",
+                ResultTransportFormat.QUERY_RESULT_JSON,
+                JobStatus.RUNNING,
+                List.of(task),
+                0,
+                localOnly);
     }
 
     @Test
@@ -745,7 +822,7 @@ class TaskAssignmentServiceTest {
 
     @Test
     void cancel_whenJobIsNotRunning_returnsFalse() {
-        job.markFailed();
+        job.markFailed("boom");
 
         assertThat(taskAssignmentService.cancel(job)).isFalse();
 

@@ -54,6 +54,8 @@ public class TaskAssignmentService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskAssignmentService.class);
 
+    private static final int MAX_TASK_ATTEMPTS = 5;
+
     private final InMemoryTaskQueue taskQueue = new InMemoryTaskQueue();
     private final TaskResultRecorder taskResultRecorder;
     private final ApplicationEventPublisher eventPublisher;
@@ -133,7 +135,7 @@ public class TaskAssignmentService {
                 .map(assignedTask -> {
                     Task task = assignedTask.task();
                     if (!task.sourceOwned()) {
-                        log.info("[assignment] source claimed unassigned remote-eligible task {} chunk={}",
+                        log.info("[assignment] source claimed remote-eligible task {} chunk={}",
                                 shortId(task.taskId()), shortChunkId(task.stagingChunkId()));
                     }
                     return toLocalAssignment(assignedTask.job(), task);
@@ -230,6 +232,7 @@ public class TaskAssignmentService {
         }
 
         taskQueue.requeueReleasedTask(releasedTask.get());
+        failJobIfExhausted(releasedTask.get());
         eventPublisher.publishEvent(new LocalWorkAvailableEvent());
         return true;
     }
@@ -248,6 +251,7 @@ public class TaskAssignmentService {
             boolean stagingOwnershipReleased =
                     stagingAssignmentService.evictTimedOutTask(task.stagingChunkId());
             log.warn("Requeued timed-out task {} assigned before {}", shortId(task.taskId()), assignedBefore);
+            failJobIfExhausted(task);
             if (stagingOwnershipReleased) {
                 log.warn("[assignment] released staging ownership for timed-out task {} chunk={}",
                         shortId(task.taskId()), shortChunkId(task.stagingChunkId()));
@@ -263,30 +267,20 @@ public class TaskAssignmentService {
             return Optional.empty();
         }
 
-        Optional<AssignedTask> assignment = taskQueue.reserveNextLocalTask(
-                workerId,
-                Instant.now(),
-                task -> !task.sourceOwned()
-                        && !stagingAssignmentService.isAssigned(task.stagingChunkId()));
-        if (assignment.isEmpty() && log.isDebugEnabled()) {
-            long protectedTasks = taskQueue.activeJob().stream()
-                    .flatMap(job -> job.tasks().stream())
-                    .filter(task -> task.status() == TaskStatus.PENDING)
-                    .filter(task -> !task.sourceOwned())
-                    .filter(task -> stagingAssignmentService.isAssigned(
-                            task.stagingChunkId()))
-                    .count();
-            if (protectedTasks > 0) {
-                log.debug("[assignment] source paused local fallback; {} pending task(s) remain assigned to staging workers",
-                        protectedTasks);
-            }
-        }
-        return assignment;
+        // Prefer work no worker has staged. When only staged work is left, take that
+        // too: the source must not sit idle, and the worker holding the chunk may
+        // be gone.
+        Instant now = Instant.now();
+        return taskQueue.reserveNextLocalTask(
+                        workerId,
+                        now,
+                        task -> !stagingAssignmentService.isAssigned(task.stagingChunkId()))
+                .or(() -> taskQueue.reserveNextLocalTask(workerId, now, task -> true));
     }
 
     private Optional<AssignedTask> reserveRemoteTask(UUID workerId) {
         if (taskQueue.activeJob()
-                .map(job -> job.status() != JobStatus.RUNNING)
+                .map(job -> job.status() != JobStatus.RUNNING || job.localOnly())
                 .orElse(false)) {
             return Optional.empty();
         }
@@ -406,6 +400,27 @@ public class TaskAssignmentService {
         }
     }
 
+    /**
+     * Fails the job as soon as a task fails on the source. A bad cell or an invalid
+     * cast fails the same way on every retry, so the user should see it now.
+     */
+    public synchronized void failLocalTask(UUID jobId, UUID taskId, String reason) {
+        boolean active = taskQueue.activeJob()
+                .filter(job -> job.jobId().equals(jobId))
+                .isPresent();
+        if (active) {
+            log.warn("Local task {} failed the job", shortId(taskId));
+            failActiveJob(reason);
+        }
+    }
+
+    private void failJobIfExhausted(Task task) {
+        if (task.attempts() >= MAX_TASK_ATTEMPTS) {
+            failActiveJob("task " + shortId(task.taskId()) + " failed after "
+                    + task.attempts() + " attempts");
+        }
+    }
+
     private void failActiveJob(String reason) {
         Optional<Job> activeJob = taskQueue.activeJob();
         if (activeJob.isEmpty() || activeJob.get().status() != JobStatus.RUNNING) {
@@ -413,7 +428,7 @@ public class TaskAssignmentService {
         }
 
         Job job = activeJob.get();
-        job.markFailed();
+        job.markFailed(reason);
         log.warn("Job {} marked failed: {}", shortId(job.jobId()), reason);
         eventPublisher.publishEvent(new JobFailedEvent(job.jobId()));
     }

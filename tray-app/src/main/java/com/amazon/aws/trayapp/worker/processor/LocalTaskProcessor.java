@@ -3,6 +3,7 @@ package com.amazon.aws.trayapp.worker.processor;
 import com.amazon.aws.trayapp.instrumentation.PhaseStats;
 import com.amazon.aws.trayapp.instrumentation.TaskMetricsCollector;
 import com.amazon.aws.trayapp.registration.client.NodeIdentityService;
+import com.amazon.aws.trayapp.source.chunking.boundary.ChunkLineNumbers;
 import com.amazon.aws.trayapp.source.job.JobService;
 import com.amazon.aws.trayapp.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.trayapp.source.task.assignment.TaskAssignmentService;
@@ -81,6 +82,13 @@ public class LocalTaskProcessor {
             } else {
                 executeAndCompleteJson(task, stats);
             }
+        } catch (RuntimeException e) {
+            log.warn("Local task {} failed: {}", shortId(task.taskId()), e.getMessage());
+            String error = e.getMessage() == null ? e.toString() : e.getMessage();
+            taskAssignmentService.failLocalTask(
+                    task.jobId(),
+                    task.taskId(),
+                    ChunkLineNumbers.toFileLines(error, task.sourceFile(), task.chunkBoundary()));
         } finally {
             workerStatusTracker.finishTask();
         }

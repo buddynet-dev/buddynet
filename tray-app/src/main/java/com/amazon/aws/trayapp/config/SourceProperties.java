@@ -8,11 +8,15 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "source")
 public class SourceProperties {
 
-    private DataSize chunkSize = DataSize.ofMegabytes(256);
+    // False runs each job as one DuckDB query on this machine.
+    private boolean distribute = true;
+    private DataSize chunkSize = DataSize.ofMegabytes(32);
     private Task task = new Task();
     private Staging staging = new Staging();
     private Results results = new Results();
 
+    public boolean isDistribute() { return distribute; }
+    public void setDistribute(boolean distribute) { this.distribute = distribute; }
     public DataSize getChunkSize() { return chunkSize; }
     public void setChunkSize(DataSize chunkSize) { this.chunkSize = chunkSize; }
     public Task getTask() { return task; }

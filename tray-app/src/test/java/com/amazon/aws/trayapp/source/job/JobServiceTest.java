@@ -49,6 +49,7 @@ import static org.mockito.Mockito.when;
 class JobServiceTest {
 
     private UUID fileId;
+    private LocalFileRegistry localFileRegistry;
     private CsvChunkerService csvChunkerService;
     private PreparedCsvChunkService preparedCsvChunkService;
     private QueryPlannerService queryPlannerService;
@@ -59,7 +60,7 @@ class JobServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        LocalFileRegistry localFileRegistry = mock(LocalFileRegistry.class);
+        localFileRegistry = mock(LocalFileRegistry.class);
         csvChunkerService = mock(CsvChunkerService.class);
         preparedCsvChunkService = mock(PreparedCsvChunkService.class);
         queryPlannerService = mock(QueryPlannerService.class);
@@ -80,10 +81,7 @@ class JobServiceTest {
                 preparedCsvChunkService,
                 workerStatusTracker,
                 Duration.ofSeconds(10));
-        jobService = new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
-                queryPlannerService, resultTransportStrategyService,
-                taskAssignmentService, eventPublisher,
-                DataSize.ofBytes(10));
+        jobService = newJobService(true);
 
         fileId = UUID.randomUUID();
         Path filePath = Path.of("data.csv");
@@ -251,6 +249,34 @@ class JobServiceTest {
 
         assertThat(job.status()).isEqualTo(JobStatus.RUNNING);
         assertThat(jobService.hasRunningJob()).isTrue();
+    }
+
+    @Test
+    void createJob_withoutDistribution_runsOneLocalTaskOverTheOriginalFile() {
+        Path filePath = Path.of("data.csv");
+        when(csvChunkerService.computeBoundaries(eq(filePath), eq(20L)))
+                .thenReturn(new ChunkingResult(
+                        new ChunkBoundary(0, 1), List.of(new ChunkBoundary(1, 20))));
+        JobService localJobService = newJobService(false);
+
+        Job job = localJobService.createJob(fileId, "SELECT * FROM data");
+
+        assertThat(job.localOnly()).isTrue();
+        assertThat(localJobService.hasRunningLocalOnlyJob()).isTrue();
+        assertThat(job.tasks()).singleElement().satisfies(task -> {
+            assertThat(task.sourceOwned()).isTrue();
+            assertThat(task.preparedChunkFile()).isEqualTo(filePath);
+        });
+        assertThat(taskAssignmentService.assignNextRemoteTask(UUID.randomUUID())).isEmpty();
+        verify(resultTransportStrategyService, org.mockito.Mockito.never())
+                .choose(any(), any(), any());
+    }
+
+    private JobService newJobService(boolean distribute) {
+        return new JobService(localFileRegistry, csvChunkerService, preparedCsvChunkService,
+                queryPlannerService, resultTransportStrategyService,
+                taskAssignmentService, eventPublisher,
+                DataSize.ofBytes(10), distribute);
     }
 
     private Job createJob() {

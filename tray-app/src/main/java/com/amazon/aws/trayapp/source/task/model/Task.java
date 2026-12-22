@@ -25,6 +25,7 @@ public class Task {
     private volatile UUID assignedWorkerId;
     private volatile Instant assignedAt;
     private volatile boolean assignedLocally;
+    private volatile int attempts;
 
     public Task(UUID taskId,
                 ChunkBoundary chunkBoundary,
@@ -54,8 +55,10 @@ public class Task {
     public UUID assignedWorkerId() { return assignedWorkerId; }
     public Instant assignedAt() { return assignedAt; }
     public boolean assignedLocally() { return assignedLocally; }
+    public int attempts() { return attempts; }
 
     public void markAssigned(UUID workerId, Instant assignedAt, boolean local) {
+        this.attempts++;
         this.status = TaskStatus.ASSIGNED;
         this.assignedWorkerId = workerId;
         this.assignedAt = assignedAt;

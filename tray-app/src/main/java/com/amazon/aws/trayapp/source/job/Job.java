@@ -23,9 +23,11 @@ public class Job {
     private final ResultTransportFormat resultTransportFormat;
     private final List<Task> tasks;
     private final long chunkSizeBytes;
+    private final boolean localOnly;
     private final Instant startedAt;
 
     private volatile JobStatus status;
+    private volatile String failureReason;
 
     public Job(UUID jobId,
                Path filePath,
@@ -36,6 +38,20 @@ public class Job {
                JobStatus status,
                List<Task> tasks,
                long chunkSizeBytes) {
+        this(jobId, filePath, headerBoundary, schema, combineSql, resultTransportFormat,
+                status, tasks, chunkSizeBytes, false);
+    }
+
+    public Job(UUID jobId,
+               Path filePath,
+               ChunkBoundary headerBoundary,
+               CsvSchema schema,
+               String combineSql,
+               ResultTransportFormat resultTransportFormat,
+               JobStatus status,
+               List<Task> tasks,
+               long chunkSizeBytes,
+               boolean localOnly) {
         this.jobId = jobId;
         this.filePath = filePath;
         this.headerBoundary = headerBoundary;
@@ -45,6 +61,7 @@ public class Job {
         this.status = status;
         this.tasks = List.copyOf(tasks);
         this.chunkSizeBytes = chunkSizeBytes;
+        this.localOnly = localOnly;
         this.startedAt = Instant.now();
     }
 
@@ -56,6 +73,8 @@ public class Job {
     public ResultTransportFormat resultTransportFormat() { return resultTransportFormat; }
     public List<Task> tasks() { return tasks; }
     public long chunkSizeBytes() { return chunkSizeBytes; }
+    /** Whether the job must never leave this machine. */
+    public boolean localOnly() { return localOnly; }
     public Instant startedAt() { return startedAt; }
     public JobStatus status() { return status; }
 
@@ -63,7 +82,10 @@ public class Job {
         this.status = JobStatus.COMPLETED;
     }
 
-    public void markFailed() {
+    public String failureReason() { return failureReason; }
+
+    public void markFailed(String reason) {
+        this.failureReason = reason;
         this.status = JobStatus.FAILED;
     }
 

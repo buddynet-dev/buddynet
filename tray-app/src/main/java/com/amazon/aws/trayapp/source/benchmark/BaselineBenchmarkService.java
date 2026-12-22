@@ -42,8 +42,8 @@ public class BaselineBenchmarkService {
              Statement stmt = conn.createStatement()) {
             String path = escapePath(filePath);
             stmt.execute("CREATE TEMP VIEW input_table AS SELECT * FROM read_csv('"
-                    + path + "', HEADER=true, AUTO_DETECT=false, columns="
-                    + DuckDbCsvSchemaFormatter.columnsMap(schema) + ")");
+                    + path + "', "
+                    + DuckDbCsvSchemaFormatter.readCsvOptions(schema) + ")");
             try (ResultSet rs = stmt.executeQuery(perChunkSql)) {
                 consumeFully(rs);
             }

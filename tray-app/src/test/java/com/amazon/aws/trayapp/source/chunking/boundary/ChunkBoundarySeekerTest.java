@@ -24,6 +24,34 @@ class ChunkBoundarySeekerTest {
 
     private final CsvChunkerService seeker = new CsvChunkerService();
 
+    @TempDir
+    Path quotedDir;
+
+    @Test
+    void computeBoundaries_splitsFilesWithQuotedFields() throws IOException {
+        Path csv = quotedDir.resolve("quoted.csv");
+        String row = "1,\"Smith, John\"\n";
+        Files.writeString(csv, "id,name\n" + row.repeat(100));
+
+        List<ChunkBoundary> chunks = seeker.computeBoundaries(csv, row.length() * 10L).chunks();
+
+        assertThat(chunks).hasSize(10);
+    }
+
+    @Test
+    void computeBoundaries_neverSplitsInsideAQuotedNewline() throws IOException {
+        Path csv = quotedDir.resolve("multiline.csv");
+        String row = "1,\"first line\nsecond line\"\n";
+        String header = "id,note\n";
+        Files.writeString(csv, header + row.repeat(50));
+
+        // A target of 15 bytes lands inside the quoted field of every record.
+        List<ChunkBoundary> chunks = seeker.computeBoundaries(csv, 15).chunks();
+
+        assertThat(chunks).hasSize(50).allSatisfy(chunk ->
+                assertThat((chunk.startByte() - header.length()) % row.length()).isZero());
+    }
+
     // ========== ChunkBoundary record contract tests ==========
 
     @Test
@@ -71,6 +99,19 @@ class ChunkBoundarySeekerTest {
 
         assertThatThrownBy(() -> result.chunks().add(new ChunkBoundary(20, 30)))
             .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void computeBoundaries_isRememberedUntilTheFileChanges(@TempDir Path directory) throws IOException {
+        Path csv = Files.writeString(directory.resolve("data.csv"), "id\n1\n2\n3\n");
+
+        ChunkingResult first = seeker.computeBoundaries(csv, 4);
+        assertThat(seeker.computeBoundaries(csv, 4)).isSameAs(first);
+        assertThat(seeker.computeBoundaries(csv, 100).chunks()).hasSize(1);
+
+        Files.writeString(csv, "id\n1\n2\n3\n4\n5\n");
+        List<ChunkBoundary> chunks = seeker.computeBoundaries(csv, 4).chunks();
+        assertThat(chunks.get(chunks.size() - 1).endByte()).isEqualTo(Files.size(csv));
     }
 
     // ========== computeBoundaries input validation tests ==========

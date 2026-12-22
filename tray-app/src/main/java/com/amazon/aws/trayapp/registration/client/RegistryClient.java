@@ -156,7 +156,9 @@ public class RegistryClient implements ApplicationListener<ApplicationReadyEvent
 
     private void sendHeartbeat() {
         try {
-            boolean hasWorkerVisibleWork = jobService.hasRunningJob()
+            boolean hasSharedJob = jobService.hasRunningJob()
+                    && !jobService.hasRunningLocalOnlyJob();
+            boolean hasWorkerVisibleWork = hasSharedJob
                     || preparedCsvChunkService.hasWorkerVisibleWork();
             if (registryClientState.advertisedJobStateChanged(hasWorkerVisibleWork)) {
                 log.info("Heartbeat will advertise workerVisibleWork={} for node {}",

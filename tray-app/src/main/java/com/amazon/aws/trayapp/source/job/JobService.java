@@ -10,6 +10,7 @@ import com.amazon.aws.trayapp.source.file.local.RegisteredLocalFile;
 import com.amazon.aws.trayapp.source.query.ResultTransportStrategyService;
 import com.amazon.aws.trayapp.source.query.dto.PlanningRequest;
 import com.amazon.aws.trayapp.source.query.dto.PlanningResult;
+import com.amazon.aws.trayapp.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.trayapp.source.query.QueryPlannerService;
 import com.amazon.aws.trayapp.source.query.exception.InvalidSqlException;
 import com.amazon.aws.trayapp.source.query.exception.NonParallelizableException;
@@ -49,6 +50,7 @@ public class JobService {
     private final TaskAssignmentService taskAssignmentService;
     private final ApplicationEventPublisher eventPublisher;
     private final long chunkSizeBytes;
+    private final boolean distribute;
 
     @Autowired
     public JobService(LocalFileRegistry localFileRegistry,
@@ -61,7 +63,7 @@ public class JobService {
                       SourceProperties sourceProperties) {
         this(localFileRegistry, csvChunkerService, preparedCsvChunkService, queryPlannerService,
                 resultTransportStrategyService, taskAssignmentService, eventPublisher,
-                sourceProperties.getChunkSize());
+                sourceProperties.getChunkSize(), sourceProperties.isDistribute());
     }
 
     JobService(LocalFileRegistry localFileRegistry,
@@ -71,7 +73,8 @@ public class JobService {
                ResultTransportStrategyService resultTransportStrategyService,
                TaskAssignmentService taskAssignmentService,
                ApplicationEventPublisher eventPublisher,
-               DataSize chunkSize) {
+               DataSize chunkSize,
+               boolean distribute) {
         this.localFileRegistry = localFileRegistry;
         this.csvChunkerService = csvChunkerService;
         this.preparedCsvChunkService = preparedCsvChunkService;
@@ -80,6 +83,7 @@ public class JobService {
         this.taskAssignmentService = taskAssignmentService;
         this.eventPublisher = eventPublisher;
         this.chunkSizeBytes = chunkSize.toBytes();
+        this.distribute = distribute;
     }
 
     public synchronized Job createJob(UUID fileId, String pipeline) {
@@ -97,10 +101,14 @@ public class JobService {
             long planningNanos = System.nanoTime() - planningStart;
 
             long transportStart = System.nanoTime();
-            var resultTransportFormat = resultTransportStrategyService.choose(
-                    pipeline,
-                    localFile.path(),
-                    localFile.schema());
+            // Choosing a format can scan the file, which only pays off when results
+            // have to cross the network.
+            var resultTransportFormat = distribute
+                    ? resultTransportStrategyService.choose(
+                            pipeline,
+                            localFile.path(),
+                            localFile.schema())
+                    : ResultTransportFormat.ARROW_IPC_STREAM;
             long transportNanos = System.nanoTime() - transportStart;
 
             long preparedPlanStart = System.nanoTime();
@@ -117,7 +125,7 @@ public class JobService {
                             preparation.headerBoundary(),
                             preparation.chunkBoundaries()))
                     .orElseGet(() -> csvChunkerService.computeBoundaries(
-                            localFile.path(), chunkSizeBytes));
+                            localFile.path(), distribute ? chunkSizeBytes : Math.max(1, localFile.sizeBytes())));
             long chunkingNanos = System.nanoTime() - chunkingStart;
 
             if (chunkingResult.chunks().isEmpty()) {
@@ -151,9 +159,10 @@ public class JobService {
                                     UUID.randomUUID(),
                                     chunkingResult.chunks().get(index),
                                     plan.perChunkSql(),
+                                    // A local job reads the original file directly.
+                                    distribute ? null : localFile.path(),
                                     null,
-                                    null,
-                                    false))
+                                    !distribute))
                             .toList());
             long taskBuildNanos = System.nanoTime() - taskBuildStart;
 
@@ -166,7 +175,8 @@ public class JobService {
                     resultTransportFormat,
                     JobStatus.RUNNING,
                     tasks,
-                    chunkSizeBytes);
+                    chunkSizeBytes,
+                    !distribute);
             taskAssignmentService.start(job);
             activeJob = job;
             eventPublisher.publishEvent(new LocalWorkAvailableEvent());
@@ -203,6 +213,12 @@ public class JobService {
     public boolean hasRunningJob() {
         return activeJob != null
                 && activeJob.status() == JobStatus.RUNNING;
+    }
+
+    /** Local-only jobs run here even when this node has stopped helping others. */
+    public boolean hasRunningLocalOnlyJob() {
+        Job job = activeJob;
+        return job != null && job.localOnly() && job.status() == JobStatus.RUNNING;
     }
 
     public Job activeJob() {
@@ -242,7 +258,9 @@ public class JobService {
                 countTasks(job, TaskStatus.PENDING),
                 countTasks(job, TaskStatus.ASSIGNED),
                 countTasks(job, TaskStatus.COMPLETED),
-                countTasks(job, TaskStatus.FAILED)
+                countTasks(job, TaskStatus.FAILED),
+                job.failureReason(),
+                job.localOnly()
         ));
     }
 

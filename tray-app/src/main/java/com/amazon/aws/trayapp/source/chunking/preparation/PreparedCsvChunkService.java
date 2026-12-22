@@ -61,6 +61,7 @@ public class PreparedCsvChunkService implements DisposableBean {
     private final PrechunkProperties properties;
     private final BenchmarkProperties benchmarkProperties;
     private final long chunkSizeBytes;
+    private final boolean distribute;
     private final ExecutorService preparationExecutor;
     private final ExecutorService copyExecutor;
     private final Map<UUID, PreparedCsvPreparation> preparations = new ConcurrentHashMap<>();
@@ -73,19 +74,21 @@ public class PreparedCsvChunkService implements DisposableBean {
                                    BenchmarkProperties benchmarkProperties,
                                    SourceProperties sourceProperties) {
         this(csvChunkerService, csvChunkStreamWriter, properties, benchmarkProperties,
-                sourceProperties.getChunkSize());
+                sourceProperties.getChunkSize(), sourceProperties.isDistribute());
     }
 
     PreparedCsvChunkService(CsvChunkerService csvChunkerService,
                             CsvChunkStreamWriter csvChunkStreamWriter,
                             PrechunkProperties properties,
                             BenchmarkProperties benchmarkProperties,
-                            DataSize chunkSize) {
+                            DataSize chunkSize,
+                            boolean distribute) {
         this.csvChunkerService = csvChunkerService;
         this.csvChunkStreamWriter = csvChunkStreamWriter;
         this.properties = properties;
         this.benchmarkProperties = benchmarkProperties;
         this.chunkSizeBytes = chunkSize.toBytes();
+        this.distribute = distribute;
         this.preparationExecutor = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("csv-prechunk").daemon().factory());
         this.copyExecutor = Executors.newFixedThreadPool(
@@ -94,7 +97,7 @@ public class PreparedCsvChunkService implements DisposableBean {
     }
 
     public void prepareAsync(RegisteredLocalFile file) {
-        if (!properties.isEnabled()) {
+        if (!distribute || !properties.isEnabled()) {
             return;
         }
 

@@ -58,7 +58,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 properties,
                 benchmarkProperties,
-                DataSize.ofMegabytes(2));
+                DataSize.ofMegabytes(2),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -170,7 +171,8 @@ class PreparedCsvChunkServiceTest {
                 controlledWriter,
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -220,7 +222,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -255,7 +258,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         StagingAssignmentService assignmentService =
                 new StagingAssignmentService(
                         service,
@@ -311,7 +315,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 new PrechunkProperties(),
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -370,7 +375,8 @@ class PreparedCsvChunkServiceTest {
                 failingWriter,
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -425,7 +431,8 @@ class PreparedCsvChunkServiceTest {
                 blockingWriter,
                 new PrechunkProperties(),
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -472,7 +479,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {
@@ -503,7 +511,8 @@ class PreparedCsvChunkServiceTest {
                 new CsvChunkStreamWriter(),
                 properties,
                 new BenchmarkProperties(),
-                DataSize.ofMegabytes(1));
+                DataSize.ofMegabytes(1),
+                true);
         RegisteredLocalFile file = registeredFile(csv);
 
         try {

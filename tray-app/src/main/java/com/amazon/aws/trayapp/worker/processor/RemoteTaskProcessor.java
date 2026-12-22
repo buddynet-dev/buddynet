@@ -258,6 +258,9 @@ public class RemoteTaskProcessor implements DisposableBean {
             long enqueueStart = System.nanoTime();
             resultReporter.execute(() -> reportResult(sourceUrl, task, result));
             recordEnqueue(task, stats, enqueueStart);
+        } catch (RuntimeException e) {
+            log.warn("Remote task {} failed, handing it back: {}", shortId(task.taskId()), e.getMessage());
+            releaseRemoteTask(sourceUrl, task);
         } finally {
             workerStatusTracker.finishTask();
         }
