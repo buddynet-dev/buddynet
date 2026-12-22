@@ -44,7 +44,7 @@ describe('StepBuilder - configuration validation', () => {
     }),
     fc.record({
       id: fc.uuid(),
-      type: fc.constantFrom('min', 'max', 'average'),
+      type: fc.constantFrom('min', 'max', 'sum', 'average'),
       config: fc.constantFrom({}, { column: '' }, { column: '   ' }, { column: undefined }),
     }),
     fc.record({
@@ -72,7 +72,7 @@ describe('StepBuilder - configuration validation', () => {
     fc.record({ id: fc.uuid(), type: fc.constant('count'), config: fc.constant({}) }),
     fc.record({
       id: fc.uuid(),
-      type: fc.constantFrom('min', 'max', 'average'),
+      type: fc.constantFrom('min', 'max', 'sum', 'average'),
       config: fc.record({ column: fc.constantFrom('age', 'salary') }),
     }),
     fc.record({

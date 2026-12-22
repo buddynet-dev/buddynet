@@ -9,6 +9,7 @@ export const OPERATION_TYPES = [
   { type: 'count', label: 'Count' },
   { type: 'min', label: 'Min' },
   { type: 'max', label: 'Max' },
+  { type: 'sum', label: 'Sum' },
   { type: 'average', label: 'Average' },
   { type: 'orderBy', label: 'Sort' },
   { type: 'computedColumn', label: 'Create Column' },
@@ -27,6 +28,7 @@ export function configSummary(op) {
     case 'count': return config.column ? `count(${config.column})` : 'count(*)';
     case 'min': return config.column ? `min(${config.column})` : '';
     case 'max': return config.column ? `max(${config.column})` : '';
+    case 'sum': return config.column ? `sum(${config.column})` : '';
     case 'average': return config.column ? `avg(${config.column})` : '';
     case 'orderBy':
       return config.column && config.direction ? `${config.column} ${config.direction}` : '';
@@ -51,7 +53,7 @@ export function isConfigured(op) {
       return !!(config.column && isSupportedOperator(config.operator) &&
         config.value !== undefined && config.value !== null && config.value !== '');
     case 'count': return true;
-    case 'min': case 'max': case 'average': return !!(config.column && config.column.trim() !== '');
+    case 'min': case 'max': case 'sum': case 'average': return !!(config.column && config.column.trim() !== '');
     case 'orderBy': return !!(config.column && config.column.trim() !== '' && config.direction);
     case 'computedColumn':
       return !!(
@@ -71,7 +73,7 @@ export function isConfigured(op) {
 
 // Aggregate steps' summaries already name the function (e.g. "avg(revenue)"),
 // so prefixing them with their label would read as "average avg(revenue)".
-const AGGREGATE_TYPES = new Set(['count', 'min', 'max', 'average']);
+const AGGREGATE_TYPES = new Set(['count', 'min', 'max', 'sum', 'average']);
 
 // Lowercase descriptive labels used in pipeline summaries.
 const DESCRIPTION_LABELS = {

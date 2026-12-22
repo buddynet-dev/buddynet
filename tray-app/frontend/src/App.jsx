@@ -12,12 +12,13 @@ const ACTIVE_JOB_STATE_KEY = "tray-app.activeJobState";
 
 export default function App() {
   // Persisting both jobId and appState means a reload can restore the exact
-  // state the job was in (including 'done') instead of guessing 'running'
+  // state the job was in (including 'done' and 'failed') instead of guessing 'running'
   // and flashing the progress UI until the next poll corrects it.
   const [jobId, setJobId] = useState(() => localStorage.getItem(ACTIVE_JOB_ID_KEY));
   const [appState, setAppState] = useState(() => {
     if (!localStorage.getItem(ACTIVE_JOB_ID_KEY)) return 'idle';
-    return localStorage.getItem(ACTIVE_JOB_STATE_KEY) === 'done' ? 'done' : 'running';
+    const saved = localStorage.getItem(ACTIVE_JOB_STATE_KEY);
+    return saved === 'done' || saved === 'failed' ? saved : 'running';
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [jobSummary, setJobSummary] = useState(null);
@@ -47,8 +48,8 @@ export default function App() {
     setProgressPct(null);
   }, []);
 
-  const handleJobComplete = useCallback(() => {
-    setAppState('done');
+  const handleJobFinished = useCallback((status) => {
+    setAppState(status === 'FAILED' ? 'failed' : 'done');
     setProgressPct(null);
   }, []);
 
@@ -63,6 +64,8 @@ export default function App() {
   const handleProgress = useCallback((pct) => {
     setProgressPct(pct);
   }, []);
+
+  const finished = appState === 'done' || appState === 'failed';
 
   return (
     <div className="app-shell">
@@ -80,7 +83,7 @@ export default function App() {
           <div className={`builder-wrap${appState !== 'idle' ? ' builder-wrap--collapsed' : ''}`}>
             <CreateJobForm key={formResetKey} onJobCreated={handleJobCreated} />
           </div>
-          <div className={`run-another${appState === 'done' ? ' run-another--visible' : ''}`}>
+          <div className={`run-another${finished ? ' run-another--visible' : ''}`}>
             <button type="button" onClick={resetToIdle}>
               ↺ run another query
             </button>
@@ -91,7 +94,7 @@ export default function App() {
           appState={appState}
           jobId={jobId}
           jobSummary={jobSummary}
-          onComplete={handleJobComplete}
+          onFinished={handleJobFinished}
           onCanceled={resetToIdle}
           onNotFound={resetToIdle}
           onProgress={handleProgress}

@@ -131,6 +131,12 @@ function FlowLine({ angle, length, phase }) {
   );
 }
 
+function progressLabel(progress) {
+  if (!progress?.totalTasks) return 'preparing…';
+  if (progress.localOnly) return 'running on this machine';
+  return `${progress.totalTasks} chunk${progress.totalTasks === 1 ? '' : 's'}`;
+}
+
 function JobSummaryCard({ summary, visible }) {
   if (!summary) return null;
 
@@ -143,8 +149,24 @@ function JobSummaryCard({ summary, visible }) {
   );
 }
 
-function ResultsPanel({ jobId, visible }) {
+// DuckDB follows the actual problem with a blank line and a list of read_csv
+// settings that nobody can change from this page.
+function failureSummary(error) {
+  const reason = error?.replace(/^Task execution failed: /, '').split('\n\n')[0].trim();
+  return reason || 'The job stopped before it finished.';
+}
+
+function ResultsPanel({ jobId, visible, failed, error }) {
   const resultUrl = jobId ? getJobResultUrl(jobId) : null;
+
+  if (failed) {
+    return (
+      <div className={`results-panel results-panel--failed${visible ? ' results-panel--visible' : ''}`} role="alert">
+        <span className="results-panel__msg">job failed — no results were produced</span>
+        <p className="results-panel__reason">{failureSummary(error)}</p>
+      </div>
+    );
+  }
 
   return (
     <div className={`results-panel${visible ? ' results-panel--visible' : ''}`}>
@@ -160,7 +182,7 @@ function ResultsPanel({ jobId, visible }) {
 
 // ── MeshPanel ─────────────────────────────────────────────────────────────────
 
-export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onCanceled, onNotFound, onProgress }) {
+export default function MeshPanel({ appState, jobId, jobSummary, onFinished, onCanceled, onNotFound, onProgress }) {
   const { nodes } = useActiveNodes();
   const { status: localStatus } = useNodeStatus();
   const { status: workerStatus } = useWorkerStatus();
@@ -217,9 +239,9 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
       appState === 'running' &&
       (progress?.status === 'COMPLETED' || progress?.status === 'FAILED')
     ) {
-      onComplete?.();
+      onFinished?.(progress.status);
     }
-  }, [appState, progress?.status, onComplete]);
+  }, [appState, progress?.status, onFinished]);
 
   useEffect(() => {
     if (appState === 'running' && progress?.status === 'CANCELED') {
@@ -247,7 +269,8 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
   };
 
   const myJobRunning = appState === 'running';
-  const myJobDone = appState === 'done';
+  const myJobFailed = appState === 'failed';
+  const myJobDone = appState === 'done' || myJobFailed;
 
   // A source is either my own running job, or whoever I'm currently pulling chunks from as a worker.
   const remoteSourceId =
@@ -266,6 +289,8 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
     (sourceIds.has(n.nodeId) ? sourceNodes : workerNodes).push(n);
   }
   const hasHub = sourceNodes.length > 0;
+  // A local-only job never leaves this machine, so the other nodes stay idle.
+  const nodesAreHelping = Boolean(remoteSourceId) || !progress?.localOnly;
 
   const meshPhase = myJobRunning || remoteSourceId ? 'running' : myJobDone ? 'done' : 'idle';
   const meshActive = meshPhase !== 'idle';
@@ -288,7 +313,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
           <p className="mesh-empty">no nodes online</p>
         ) : hasHub ? (
           <div className="mesh-wheel">
-            {workerPositions.map(({ node, angle }) => (
+            {nodesAreHelping && workerPositions.map(({ node, angle }) => (
               <FlowLine key={node.nodeId} angle={angle} length={RADIUS_PCT} phase={meshPhase} />
             ))}
 
@@ -307,7 +332,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
                     isLocal={node.nodeId === localNodeId}
                     localDisplayName={localDisplayName}
                     phase={meshPhase}
-                    isDone={myJobDone && node.nodeId === localNodeId}
+                    isDone={myJobDone && !myJobFailed && node.nodeId === localNodeId}
                   />
                 </div>
               ))}
@@ -317,7 +342,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
               <div key={node.nodeId} className="mesh-spoke" style={{ left: `${x}%`, top: `${y}%` }}>
                 <NodeMonitor
                   node={node}
-                  role="working"
+                  role={nodesAreHelping ? 'working' : 'idle'}
                   isLocal={node.nodeId === localNodeId}
                   localDisplayName={localDisplayName}
                   phase={meshPhase}
@@ -347,7 +372,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
       <div className={`mesh-idle-hint${meshPhase === 'idle' ? ' mesh-idle-hint--visible' : ''}`}>
         {nodes.length} node{nodes.length !== 1 ? 's' : ''} ready
         <span className="mesh-idle-hint__sep">·</span>
-        submit query to distribute
+        submit a query to start
       </div>
 
       {/* ── Running progress bar ── */}
@@ -360,7 +385,7 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
           <div className="mesh-progress__fill" style={{ width: `${pct}%` }} />
         </div>
         <div className="mesh-progress__ft">
-          <span>{totalTasks > 0 ? `${totalTasks} chunks` : 'preparing…'}</span>
+          <span>{progressLabel(progress)}</span>
           <span>{etaStr}</span>
         </div>
         <div className="mesh-progress__actions">
@@ -377,7 +402,12 @@ export default function MeshPanel({ appState, jobId, jobSummary, onComplete, onC
       </div>
 
       {/* ── Done results ── */}
-      <ResultsPanel jobId={jobId} visible={myJobDone} />
+      <ResultsPanel
+        jobId={jobId}
+        visible={myJobDone}
+        failed={myJobFailed}
+        error={progress?.error}
+      />
     </aside>
   );
 }

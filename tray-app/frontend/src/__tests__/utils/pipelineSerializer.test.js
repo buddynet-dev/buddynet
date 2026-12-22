@@ -112,6 +112,17 @@ describe('pipelineSerializer', () => {
       );
     });
 
+    it('compiles sum into a grouped SQL query', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['region'] } },
+        { id: 'op-2', type: 'sum', config: { column: 'sales' } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "region", SUM("sales") AS "sum_sales" FROM data GROUP BY "region"'
+      );
+    });
+
     it('compiles filters with semantic operator codes', () => {
       const operations = [
         { id: 'op-1', type: 'select', config: { columns: ['name', 'age'] } },

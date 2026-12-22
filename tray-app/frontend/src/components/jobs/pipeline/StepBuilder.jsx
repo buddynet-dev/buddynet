@@ -4,6 +4,7 @@ import FilterConfig from './config/FilterConfig.jsx';
 import CountConfig from './config/CountConfig.jsx';
 import MinConfig from './config/MinConfig.jsx';
 import MaxConfig from './config/MaxConfig.jsx';
+import SumConfig from './config/SumConfig.jsx';
 import AverageConfig from './config/AverageConfig.jsx';
 import OrderByConfig from './config/OrderByConfig.jsx';
 import ComputedColumnConfig from './config/ComputedColumnConfig.jsx';
@@ -64,6 +65,7 @@ function ConfigPanel({ operation, onUpdateConfig, columnOptions, numericColumnOp
     case 'count':          return <CountConfig {...props} />;
     case 'min':            return <MinConfig {...props} />;
     case 'max':            return <MaxConfig {...props} />;
+    case 'sum':            return <SumConfig {...props} columnOptions={numericColumnOptions} />;
     case 'average':        return <AverageConfig {...props} columnOptions={numericColumnOptions} />;
     case 'orderBy':        return <OrderByConfig {...props} />;
     case 'computedColumn': return <ComputedColumnConfig {...props} columnOptions={numericColumnOptions} />;

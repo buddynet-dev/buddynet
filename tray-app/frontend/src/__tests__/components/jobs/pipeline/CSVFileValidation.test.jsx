@@ -44,7 +44,7 @@ describe('CSV File Validation', () => {
 
   const validAggregationOperation = fc.record({
     id: fc.uuid(),
-    type: fc.constantFrom('min', 'max', 'average'),
+    type: fc.constantFrom('min', 'max', 'sum', 'average'),
     config: fc.record({
       column: fc.constantFrom('name', 'age', 'salary', 'email', 'id', 'date')
     })

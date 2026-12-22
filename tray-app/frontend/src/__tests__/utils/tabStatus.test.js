@@ -31,4 +31,8 @@ describe('tabTitle', () => {
   it('shows a checkmark when done', () => {
     expect(tabTitle('done', null)).toBe('✓ BuddyNet');
   });
+
+  it('shows a cross when the job failed', () => {
+    expect(tabTitle('failed', null)).toBe('✗ BuddyNet');
+  });
 });
