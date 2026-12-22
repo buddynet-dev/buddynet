@@ -18,7 +18,7 @@ Thumbs.db
 *.swo
 *~
 
-# Go build cache (shouldn't be here but just in case)
+# Vendored dependencies
 vendor/
 
 # Test artifacts

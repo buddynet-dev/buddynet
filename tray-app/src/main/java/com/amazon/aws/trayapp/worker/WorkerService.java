@@ -205,9 +205,13 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
         }
     }
 
+    private boolean canRunWork() {
+        return workerStatusTracker.isEnabled() || jobService.hasRunningLocalOnlyJob();
+    }
+
     private void drainLoop(PhaseStats stats) {
         while (!stopping.get() && !Thread.currentThread().isInterrupted()) {
-            if (!workerStatusTracker.isEnabled()) {
+            if (!canRunWork()) {
                 return;
             }
 
@@ -246,7 +250,7 @@ public class WorkerService implements ApplicationListener<ApplicationReadyEvent>
             try {
                 workSignal.acquire();
                 workSignal.drainPermits();
-                if (!stopping.get() && workerStatusTracker.isEnabled()) {
+                if (!stopping.get() && canRunWork()) {
                     drainAvailableWork();
                 }
             } catch (InterruptedException e) {

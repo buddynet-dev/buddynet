@@ -1,104 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { 
-  serializeOperation, 
-  serializePipeline, 
-  isOperationConfigured, 
-  validatePipeline 
-} from '../../utils/pipelineSerializer';
+import { isConfigured } from '../../utils/pipelineDescription';
+import { validatePipeline } from '../../utils/pipelineSerializer';
 import { operatorToSql, pipelineToSql } from '../../utils/pipelineToSql';
 
 describe('pipelineSerializer', () => {
-  describe('serializeOperation', () => {
-    it('removes id field and flattens config', () => {
-      const operation = {
-        id: 'op-1234',
-        type: 'select',
-        config: { columns: ['name', 'age'] }
-      };
-
-      const result = serializeOperation(operation);
-
-      expect(result).toEqual({
-        type: 'select',
-        columns: ['name', 'age']
-      });
-      expect(result).not.toHaveProperty('id');
-    });
-
-    it('handles operations with empty config', () => {
-      const operation = {
-        id: 'op-5678',
-        type: 'count',
-        config: {}
-      };
-
-      const result = serializeOperation(operation);
-
-      expect(result).toEqual({
-        type: 'count'
-      });
-    });
-
-    it('handles filter operations', () => {
-      const operation = {
-        id: 'op-9999',
-        type: 'filter',
-        config: { column: 'age', operator: 'gt', value: 18 }
-      };
-
-      const result = serializeOperation(operation);
-
-      expect(result).toEqual({
-        type: 'filter',
-        column: 'age',
-        operator: 'gt',
-        value: 18
-      });
-    });
-  });
-
-  describe('serializePipeline', () => {
-    it('serializes array of operations to backend format', () => {
-      const operations = [
-        { id: 'op-1', type: 'select', config: { columns: ['name', 'age'] } },
-        { id: 'op-2', type: 'filter', config: { column: 'age', operator: 'gt', value: 18 } },
-        { id: 'op-3', type: 'count', config: {} }
-      ];
-
-      const result = serializePipeline(operations);
-
-      expect(result).toEqual({
-        operations: [
-          { type: 'select', columns: ['name', 'age'] },
-          { type: 'filter', column: 'age', operator: 'gt', value: 18 },
-          { type: 'count' }
-        ]
-      });
-    });
-
-    it('handles empty operations array', () => {
-      const result = serializePipeline([]);
-
-      expect(result).toEqual({
-        operations: []
-      });
-    });
-
-    it('handles single operation', () => {
-      const operations = [
-        { id: 'op-1', type: 'orderBy', config: { column: 'name', direction: 'asc' } }
-      ];
-
-      const result = serializePipeline(operations);
-
-      expect(result).toEqual({
-        operations: [
-          { type: 'orderBy', column: 'name', direction: 'asc' }
-        ]
-      });
-    });
-  });
-
   describe('pipelineToSql', () => {
     it('compiles select, average, and min into a grouped SQL query', () => {
       const operations = [
@@ -109,6 +14,17 @@ describe('pipelineSerializer', () => {
 
       expect(pipelineToSql(operations)).toBe(
         'SELECT "region", AVG("sales") AS "avg_sales", MIN("age") AS "min_age" FROM data GROUP BY "region"'
+      );
+    });
+
+    it('compiles sum into a grouped SQL query', () => {
+      const operations = [
+        { id: 'op-1', type: 'select', config: { columns: ['region'] } },
+        { id: 'op-2', type: 'sum', config: { column: 'sales' } }
+      ];
+
+      expect(pipelineToSql(operations)).toBe(
+        'SELECT "region", SUM("sales") AS "sum_sales" FROM data GROUP BY "region"'
       );
     });
 
@@ -165,14 +81,14 @@ describe('pipelineSerializer', () => {
     });
   });
 
-  describe('isOperationConfigured', () => {
+  describe('isConfigured', () => {
     describe('select operations', () => {
       it('returns true when columns array is non-empty', () => {
         const operation = {
           type: 'select',
           config: { columns: ['name', 'age'] }
         };
-        expect(isOperationConfigured(operation)).toBe(true);
+        expect(isConfigured(operation)).toBe(true);
       });
 
       it('returns false when columns array is empty', () => {
@@ -180,7 +96,7 @@ describe('pipelineSerializer', () => {
           type: 'select',
           config: { columns: [] }
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
 
       it('returns false when columns is missing', () => {
@@ -188,7 +104,7 @@ describe('pipelineSerializer', () => {
           type: 'select',
           config: {}
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
     });
 
@@ -198,7 +114,7 @@ describe('pipelineSerializer', () => {
           type: 'filter',
           config: { column: 'age', operator: 'gt', value: 18 }
         };
-        expect(isOperationConfigured(operation)).toBe(true);
+        expect(isConfigured(operation)).toBe(true);
       });
 
       it('returns false when value is empty string', () => {
@@ -206,7 +122,7 @@ describe('pipelineSerializer', () => {
           type: 'filter',
           config: { column: 'age', operator: 'gt', value: '' }
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
 
       it('returns false when column is missing', () => {
@@ -214,7 +130,7 @@ describe('pipelineSerializer', () => {
           type: 'filter',
           config: { operator: 'gt', value: 18 }
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
     });
 
@@ -224,7 +140,7 @@ describe('pipelineSerializer', () => {
           type: 'count',
           config: {}
         };
-        expect(isOperationConfigured(operation)).toBe(true);
+        expect(isConfigured(operation)).toBe(true);
       });
 
       it('returns true with optional column', () => {
@@ -232,7 +148,7 @@ describe('pipelineSerializer', () => {
           type: 'count',
           config: { column: 'id' }
         };
-        expect(isOperationConfigured(operation)).toBe(true);
+        expect(isConfigured(operation)).toBe(true);
       });
     });
 
@@ -244,7 +160,7 @@ describe('pipelineSerializer', () => {
           { type: 'average', config: { column: 'salary' } }
         ];
         operations.forEach(op => {
-          expect(isOperationConfigured(op)).toBe(true);
+          expect(isConfigured(op)).toBe(true);
         });
       });
 
@@ -255,7 +171,7 @@ describe('pipelineSerializer', () => {
           { type: 'average', config: {} }
         ];
         operations.forEach(op => {
-          expect(isOperationConfigured(op)).toBe(false);
+          expect(isConfigured(op)).toBe(false);
         });
       });
     });
@@ -266,7 +182,7 @@ describe('pipelineSerializer', () => {
           type: 'orderBy',
           config: { column: 'name', direction: 'asc' }
         };
-        expect(isOperationConfigured(operation)).toBe(true);
+        expect(isConfigured(operation)).toBe(true);
       });
 
       it('returns false when direction is missing', () => {
@@ -274,7 +190,7 @@ describe('pipelineSerializer', () => {
           type: 'orderBy',
           config: { column: 'name' }
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
 
       it('returns false when column is empty', () => {
@@ -282,13 +198,13 @@ describe('pipelineSerializer', () => {
           type: 'orderBy',
           config: { column: '', direction: 'asc' }
         };
-        expect(isOperationConfigured(operation)).toBe(false);
+        expect(isConfigured(operation)).toBe(false);
       });
     });
 
     it('returns false when config is missing', () => {
       const operation = { type: 'select' };
-      expect(isOperationConfigured(operation)).toBe(false);
+      expect(isConfigured(operation)).toBe(false);
     });
 
     it('returns false for unknown operation types', () => {
@@ -296,7 +212,7 @@ describe('pipelineSerializer', () => {
         type: 'unknown',
         config: { foo: 'bar' }
       };
-      expect(isOperationConfigured(operation)).toBe(false);
+      expect(isConfigured(operation)).toBe(false);
     });
   });
 

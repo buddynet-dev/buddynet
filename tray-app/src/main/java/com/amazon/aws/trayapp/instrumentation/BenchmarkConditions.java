@@ -3,8 +3,8 @@ package com.amazon.aws.trayapp.instrumentation;
 import java.nio.file.Path;
 
 /**
- * Snapshot of the conditions under which a job ran. Populated on the source
- * side at job completion (CP5) and passed to the collector for logging.
+ * Conditions under which a job ran, captured on the source node when the job
+ * completes and logged with its timings.
  */
 public record BenchmarkConditions(
         Path filePath,

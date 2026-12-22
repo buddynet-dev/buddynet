@@ -7,8 +7,8 @@ This directory contains the React frontend for the Tray Application.
 - When the user wants to submit a job, the tray application opens this frontend in the browser.
 - The frontend communicates with the local backend through REST APIs.
 - The user can create jobs and monitor their progress.
-- The user can update registry URL, network interface, and port settings.
-- The TrayApplication overview lives in `../README.md`.
+- The user can update registry URL, display name, network interface, and port settings.
+- The tray app overview lives in `../README.md`.
 
 ## Setup
 

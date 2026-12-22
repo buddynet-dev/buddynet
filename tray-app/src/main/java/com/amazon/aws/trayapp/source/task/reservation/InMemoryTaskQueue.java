@@ -132,7 +132,11 @@ public class InMemoryTaskQueue {
             return Optional.empty();
         }
 
-        assignedTasksByTime.offer(task);
+        if (!local) {
+            // Only remote workers can disappear. Timing out a task the source is still
+            // running would discard its result and start the same query again.
+            assignedTasksByTime.offer(task);
+        }
         assignedTasksById.put(task.taskId(), task);
         return Optional.of(new AssignedTask(activeJob, task));
     }

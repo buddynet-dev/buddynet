@@ -1,5 +1,5 @@
 // Jobs API — POST /jobs, GET /jobs/{id}
-import { apiGet, apiPost, BASE_URL } from "./apiClient";
+import { apiGet, apiPost } from "./apiClient";
 
 export async function createJob({ fileId, pipeline }) {
   const formData = new FormData();
@@ -18,5 +18,5 @@ export async function cancelJob(jobId) {
 }
 
 export function getJobResultUrl(jobId) {
-  return `${BASE_URL}/jobs/${jobId}/result`;
+  return `/jobs/${jobId}/result`;
 }

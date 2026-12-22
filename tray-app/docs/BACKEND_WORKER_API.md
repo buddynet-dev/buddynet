@@ -16,9 +16,22 @@ Accept-Encoding: zstd, lz4, gzip
 
 `workerId` is the UUID of the worker node.
 
+Optional request headers describe the worker's staging cache:
+
+| Header | Meaning |
+|---|---|
+| `X-Tray-Accept-Staging` | `false` when the worker cannot cache more chunks. |
+| `X-Tray-Max-Staging-Chunk-Bytes` | Largest chunk the worker can cache. |
+| `X-Tray-Cached-Chunk` | Chunk cached since the last poll, as `fileId:generationId:chunkIndex`. |
+| `X-Tray-Evicted-Chunk` | Chunk no longer cached, in the same format. |
+| `X-Tray-Evicted-Bundle` | Bundle no longer cached, as `fileId:generationId`. Can repeat. |
+| `X-Tray-Reset-Staged-Chunks` | `true` when the worker dropped everything it had cached from this source. |
+
 ### `200 OK`
 
-The source assigned a task and streams the CSV chunk as the response body.
+The source either assigned a task (`X-Tray-Work-Type: EXECUTION`) or, while no job is
+running, sends a chunk for the worker to cache (`STAGING`). The CSV chunk is the response
+body. The body is empty when the worker already has the chunk of an assigned task.
 
 Response headers:
 
@@ -28,17 +41,34 @@ Response headers:
 | `Content-Encoding` | Optional. One of `zstd`, `lz4`, or `gzip`. Missing means uncompressed CSV. |
 | `Vary: Accept-Encoding` | Present when compressed. |
 | `Content-Length` | Present only for uncompressed responses. |
+| `X-Tray-Work-Type` | `EXECUTION` or `STAGING`. |
+| `X-Tray-Source-Node-Id` | UUID of the source node. |
+| `X-Tray-Chunk-Included` | `false` when the worker should use its cached chunk. |
+| `X-Tray-Staging-File-Id`, `X-Tray-Staging-Generation-Id`, `X-Tray-Staging-Chunk-Index` | Identity of the chunk. Always sent for staging, and for tasks that match a staged chunk. |
+| `X-Tray-Staging-Size-Bytes` | Uncompressed size. Staging only. |
+
+Execution responses also have:
+
+| Header | Meaning |
+|---|---|
 | `X-Tray-Task-Id` | Assigned task UUID. |
 | `X-Tray-Job-Id` | Source job UUID. |
 | `X-Tray-Per-Chunk-Sql` | Base64-url encoded SQL that the worker runs against this chunk. |
 | `X-Tray-Schema` | Base64-url encoded CSV schema metadata. |
+| `X-Tray-Csv-Dialect` | Delimiter, quote, escape, date format and timestamp format, each base64-url encoded and joined with `.`. The two formats are empty when undetected. |
+| `X-Tray-Result-Format` | `QUERY_RESULT_JSON` or `ARROW_IPC_STREAM`. |
 
 Encoding preference is server-side: `zstd`, then `lz4`, then `gzip`, then
 uncompressed.
 
+### `202 Accepted`
+
+The source has work, but nothing for this worker right now. The worker polls again after
+`X-Tray-Retry-After-Millis` (250).
+
 ### `204 No Content`
 
-The source currently has no worker-visible task for this worker.
+The source has no work to share. The response carries `X-Tray-Source-Available: false`.
 
 ### `404 Not Found`
 
@@ -50,10 +80,11 @@ and can poll again later.
 
 ```http
 POST /jobs/tasks/{taskId}/complete?workerId={workerId}
-Content-Type: application/json
+Content-Type: application/vnd.apache.arrow.stream
 ```
 
-Request body:
+The body is the task result as an Arrow IPC stream. When `X-Tray-Result-Format` is
+`QUERY_RESULT_JSON`, the worker sends `Content-Type: application/json` instead:
 
 ```json
 {
@@ -65,7 +96,7 @@ Request body:
 }
 ```
 
-The body is a `QueryResult`, the tabular result produced by DuckDB for one
+The JSON body is a `QueryResult`, the tabular result produced by DuckDB for one
 task.
 
 Responses:
@@ -101,13 +132,15 @@ are treated as retryable.
 ## Worker Behavior Summary
 
 1. Discover active source URLs from the registry.
-2. Poll `GET /jobs/tasks/claim-chunk`.
-3. Decode the streamed CSV chunk using `Content-Encoding` or frame signature.
+2. Poll `GET /jobs/tasks/claim-chunk`. Chunks sent for staging are cached, and the
+   steps below apply to assigned tasks.
+3. Decode the streamed CSV chunk using `Content-Encoding` or frame signature, unless it
+   is already cached.
 4. Write the chunk to a local temp file.
-5. Execute `X-Tray-Per-Chunk-Sql` with DuckDB.
-6. Submit the `QueryResult` to `/complete`.
+5. Execute `X-Tray-Per-Chunk-Sql` in a DuckDB connection that can only read that file.
+6. Submit the result to `/complete`.
 7. Release claimed work through `/release` if the worker yields before
-   execution.
+   execution or the query fails.
 
 The source owns task assignment state. Workers pull work; the source never
 opens connections to push work to workers.

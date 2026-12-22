@@ -1,32 +1,16 @@
-import { useState, useEffect } from 'react';
 import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 export default function OrderByConfig({ config, onChange, columnOptions = [] }) {
-  const [column, setColumn] = useState(config.column || '');
-  const [direction, setDirection] = useState(config.direction || 'asc');
-
-  useEffect(() => {
-    setColumn(config.column || '');
-    setDirection(config.direction || 'asc');
-  }, [config]);
-
-  const handleColumnChange = (newColumn) => {
-    setColumn(newColumn);
-    onChange({ column: newColumn, direction });
-  };
-
-  const handleDirectionChange = (newDirection) => {
-    setDirection(newDirection);
-    onChange({ column, direction: newDirection });
-  };
+  const { column = '', direction = 'asc' } = config;
+  const update = (changes) => onChange({ column, direction, ...changes });
 
   return (
     <div className="config-card">
       <ColumnSelect
         label="Column"
         value={column}
-        onChange={handleColumnChange}
+        onChange={(newColumn) => update({ column: newColumn })}
         columnOptions={columnOptions}
         placeholder="e.g., name"
         required
@@ -40,7 +24,7 @@ export default function OrderByConfig({ config, onChange, columnOptions = [] }) 
               key={d.value}
               type="button"
               className={`config-chip${direction === d.value ? ' config-chip--selected' : ''}`}
-              onClick={() => handleDirectionChange(d.value)}
+              onClick={() => update({ direction: d.value })}
             >
               {d.label}
             </button>

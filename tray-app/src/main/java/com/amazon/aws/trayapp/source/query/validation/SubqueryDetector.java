@@ -1,9 +1,9 @@
 package com.amazon.aws.trayapp.source.query.validation;
 
-import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.AnyComparisonExpression;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
-import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
+import net.sf.jsqlparser.statement.select.Select;
 
 /**
  * Visitor that detects subqueries in an expression AST.
@@ -11,20 +11,22 @@ import net.sf.jsqlparser.statement.select.ParenthesedSelect;
  */
 class SubqueryDetector extends ExpressionVisitorAdapter {
     private boolean foundSubquery = false;
-    
+
+    @Override
+    public void visit(Select select) {
+        foundSubquery = true;
+    }
+
     @Override
     public void visit(ParenthesedSelect parenthesedSelect) {
         foundSubquery = true;
     }
-    
+
     @Override
-    public void visit(InExpression inExpression) {
-        Expression rightExpr = inExpression.getRightExpression();
-        if (rightExpr instanceof ParenthesedSelect) {
-            foundSubquery = true;
-        }
+    public void visit(AnyComparisonExpression comparison) {
+        foundSubquery = true;
     }
-    
+
     /**
      * Returns true if a subquery was detected during traversal.
      */

@@ -3,13 +3,8 @@ package com.amazon.aws.trayapp.instrumentation;
 import java.util.UUID;
 
 /**
- * Extension point for task timing collection. Callers record phases
- * unconditionally — implementations decide whether to log, store, or ignore.
- *
- * <p>DEBUG per-task: {@link #recordTaskPhase} — off by default.
- * INFO per-drain:  {@link #recordDrainComplete} — always on when enabled.
- * INFO per-job:    {@link #recordJobComplete} — wired in CP5.
- * INFO baseline:   {@link #recordBaseline} — wired in CP6.
+ * Extension point for timing collection. Callers record phases unconditionally;
+ * the implementation decides whether to log, store, or ignore them.
  */
 public interface TaskMetricsCollector {
 

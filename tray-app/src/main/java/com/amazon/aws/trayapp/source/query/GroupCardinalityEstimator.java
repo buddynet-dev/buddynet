@@ -71,8 +71,8 @@ public class GroupCardinalityEstimator {
     private String inputTableSql(Path sourceFile, CsvSchema schema) {
         return "CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                 + escapeSqlPath(sourceFile)
-                + "', HEADER=true, AUTO_DETECT=false, columns="
-                + DuckDbCsvSchemaFormatter.columnsMap(schema)
+                + "', "
+                + DuckDbCsvSchemaFormatter.readCsvOptions(schema)
                 + ")";
     }
 

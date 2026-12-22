@@ -127,7 +127,8 @@ faster.
 
 Useful experiments:
 
-- compare zstd, lz4, gzip, and none for 32 MB chunks;
+- compare zstd, lz4, gzip, and none for 32 MB chunks (the preference order is
+  fixed in `ChunkTransferEncoding`);
 - test larger chunks such as 64 MB or 128 MB;
 - measure source transfer time and worker download time separately;
 - compare Wi-Fi and wired LAN;

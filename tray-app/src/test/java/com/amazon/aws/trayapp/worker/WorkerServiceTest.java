@@ -43,7 +43,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
@@ -199,16 +198,23 @@ class WorkerServiceTest {
     }
 
     @Test
-    void drainAvailableWork_whenLocalExecutionFails_throws() {
+    void drainAvailableWork_whenLocalExecutionFails_failsTheJob() {
         LocalTaskAssignment task = localTaskAssignment();
-        when(jobService.hasRunningJob()).thenReturn(true);
+        IllegalStateException failure = new IllegalStateException("boom");
+        AtomicBoolean jobRunning = new AtomicBoolean(true);
+        when(jobService.hasRunningJob()).thenAnswer(invocation -> jobRunning.get());
         when(taskAssignmentService.assignNextLocalTask(workerId)).thenReturn(Optional.of(task));
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        org.mockito.Mockito.doThrow(failure)
                 .when(taskExecutionService).executeLocal(eq(task), any());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            jobRunning.set(false);
+            return null;
+        }).when(taskAssignmentService).failLocalTask(any(), any(), any());
 
-        assertThatThrownBy(() -> workerService.drainAvailableWork())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("boom");
+        workerService.drainAvailableWork();
+
+        verify(taskAssignmentService).failLocalTask(task.jobId(), task.taskId(), "boom");
+        assertThat(workerStatusTracker.isRunningTask()).isFalse();
     }
 
     @Test

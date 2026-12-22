@@ -33,8 +33,8 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The processor keeps a single prefetched claim in flight while the current
  * task executes. This overlaps network download with DuckDB work but still
- * executes only one task at a time. Result reporting uses a separate serial
- * executor so the worker can continue with the already downloaded task.</p>
+ * executes only one task at a time. Results are uploaded by a separate thread
+ * pool so the worker can continue with the already downloaded task.</p>
  */
 @Component
 public class RemoteTaskProcessor implements DisposableBean {
@@ -258,6 +258,9 @@ public class RemoteTaskProcessor implements DisposableBean {
             long enqueueStart = System.nanoTime();
             resultReporter.execute(() -> reportResult(sourceUrl, task, result));
             recordEnqueue(task, stats, enqueueStart);
+        } catch (RuntimeException e) {
+            log.warn("Remote task {} failed, handing it back: {}", shortId(task.taskId()), e.getMessage());
+            releaseRemoteTask(sourceUrl, task);
         } finally {
             workerStatusTracker.finishTask();
         }

@@ -18,28 +18,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Tests for {@link QueryPlannerService} covering identifier and literal
- * handling that neither the hand-written {@link QueryPlannerServiceTest}
- * nor {@link DistributedExecutionCorrectnessTest} exercise: column names that
- * need quoting (spaces, reserved words) and string literals containing quotes
- * in WHERE clauses. Both are verified by actually running the planner's
- * generated SQL against DuckDB and checking the real result, not by
- * string-matching the generated SQL text.
- *
- * <p>Each case below picks from a small, fixed list of tricky identifiers/
- * literals rather than generating arbitrary strings - the column/literal
- * content doesn't otherwise vary the behavior under test, so plain
- * {@code @ParameterizedTest} cases are exactly as strong as property-based
- * generation here and far easier to read.
- *
- * <p>Structural properties (SELECT/GROUP BY/WHERE/ORDER BY placement,
- * aggregation independence, column ordering) are covered end-to-end by
- * {@link DistributedExecutionCorrectnessTest}'s execute-and-compare
- * properties and by {@link QueryPlannerServiceTest}'s hand-written examples -
- * duplicating them here as weaker SQL-substring assertions added no real
- * coverage. Error-message behavior for invalid SQL/unsupported constructs/
- * invalid columns is covered in {@link QueryValidatorServicePropertyTest},
- * which owns that validation.
+ * Tests that {@link QueryPlannerService} handles column names that need quoting
+ * (spaces, reserved words) and string literals containing quotes. The generated
+ * SQL is run against DuckDB and the result is checked, not the SQL text.
  */
 class QueryPlannerIdentifierHandlingTest {
 
@@ -65,10 +46,7 @@ class QueryPlannerIdentifierHandlingTest {
             }
         }
 
-        // This planner has no GROUP BY/aggregation here, so combine is a
-        // trivial "SELECT * FROM partial_results" pass-through - confirm
-        // that's actually what got generated, since that's the contract
-        // the per-chunk result above relies on to reach the final output.
+        // Without aggregation the combine query only passes the rows through.
         assertThat(result.combineSql()).isEqualToIgnoringCase("SELECT * FROM partial_results");
     }
 

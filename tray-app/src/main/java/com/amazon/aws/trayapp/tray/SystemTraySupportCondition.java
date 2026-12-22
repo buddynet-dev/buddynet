@@ -15,14 +15,10 @@ import java.awt.GraphicsEnvironment;
  * is actually available - not just on the {@code tray.enabled} property.
  *
  * <p>{@code SystemTray.get()} can fail for reasons that have nothing to do
- * with whether the platform "supports" a tray: a headless environment, or -
- * confirmed independently - a broken native-library lookup when this app
- * runs from a repackaged Spring Boot jar rather than a flat classpath. Either
- * way, that failure used to be fatal to the entire application context (web
- * server, worker, everything) because {@link TrayManager} required a
- * {@code SystemTray} bean via constructor injection with no fallback. Gating
- * both beans on the same up-front check means the rest of the app starts
- * normally without a tray icon instead of refusing to start at all.
+ * with whether the platform "supports" a tray: a headless environment, or a
+ * broken native-library lookup when this app runs from a repackaged Spring
+ * Boot jar rather than a flat classpath. Gating both beans on the same
+ * up-front check lets the rest of the app start without a tray icon.
  */
 public class SystemTraySupportCondition implements Condition {
 
@@ -56,10 +52,9 @@ public class SystemTraySupportCondition implements Condition {
 
     /**
      * Dorkbox's own "headless environment" message is just
-     * {@code java.awt.GraphicsEnvironment.isHeadless()} (confirmed by
-     * disassembling its bytecode) - it gives no detail on *why* that's true,
-     * which matters because "true" doesn't always mean what it says. Logging
-     * the env vars alongside it distinguishes a genuinely display-less
+     * {@code java.awt.GraphicsEnvironment.isHeadless()} - it gives no
+     * detail on why that's true, which matters because "true" doesn't
+     * always mean what it says. Logging the env vars alongside it distinguishes a genuinely display-less
      * session (server, CI) from one that has a display the JVM still
      * couldn't reach - the latter is most often a sandboxed launcher (snap/
      * flatpak IDEs are the common case on Linux) not bind-mounting the real

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("../../../src/api/apiClient", () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
-  BASE_URL: "",
 }));
 
 import { apiPost } from "../../../src/api/apiClient";

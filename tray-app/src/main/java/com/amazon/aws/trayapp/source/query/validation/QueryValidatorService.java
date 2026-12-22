@@ -6,13 +6,13 @@ import com.amazon.aws.trayapp.source.schema.ColumnDefinition;
 import com.amazon.aws.trayapp.source.schema.CsvSchema;
 import com.amazon.aws.trayapp.source.schema.SchemaValidationException;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.expression.BinaryExpression;
+import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
-import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.*;
 import org.slf4j.Logger;
@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.sql.*;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -31,6 +32,7 @@ import java.util.Set;
 public class QueryValidatorService {
 
     private static final Logger log = LoggerFactory.getLogger(QueryValidatorService.class);
+    private static final Set<String> SPLITTABLE_AGGREGATES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX");
     private final AggregationTypeValidator aggregationTypeValidator = new AggregationTypeValidator();
     private final ComputedColumnValidator computedColumnValidator = new ComputedColumnValidator();
     private final ConcatColumnValidator concatColumnValidator = new ConcatColumnValidator();
@@ -71,14 +73,13 @@ public class QueryValidatorService {
         computedColumnValidator.validate(select, schema);
         concatColumnValidator.validate(select, schema);
         validateWithDuckDB(sql, schema);
+        rejectAnythingThePlannerWouldDrop(select.getPlainSelect());
 
         log.debug("SQL validation passed");
     }
 
     /**
-     * Detects SQL constructs that cannot be safely split across workers.
-     * In anticipation of a possible future local-only workflow extension, the error messages
-     * contain 'in distributed mode' explicitly.
+     * Rejects SQL constructs that cannot be split into per-chunk queries.
      */
     private void detectNonParallelizable(Select select) throws NonParallelizableException {
         PlainSelect plainSelect;
@@ -88,11 +89,17 @@ public class QueryValidatorService {
             throw new NonParallelizableException("Only simple SELECT queries are supported (no UNION, INTERSECT, EXCEPT)");
         }
 
+        if (plainSelect.getWithItemsList() != null) {
+            throw new NonParallelizableException("WITH clauses (CTEs) are not supported in distributed mode");
+        }
         if (plainSelect.getLimit() != null) {
             throw new NonParallelizableException("LIMIT is not supported in distributed mode");
         }
         if (plainSelect.getOffset() != null) {
             throw new NonParallelizableException("OFFSET is not supported in distributed mode");
+        }
+        if (plainSelect.getFetch() != null) {
+            throw new NonParallelizableException("FETCH FIRST is not supported in distributed mode");
         }
         if (containsWindowFunction(plainSelect)) {
             throw new NonParallelizableException("Window functions (OVER clause) are not supported in distributed mode");
@@ -100,8 +107,14 @@ public class QueryValidatorService {
         if (plainSelect.getDistinct() != null && plainSelect.getGroupBy() == null) {
             throw new NonParallelizableException("DISTINCT without GROUP BY is not supported in distributed mode");
         }
+        if (plainSelect.getDistinct() != null && plainSelect.getDistinct().getOnSelectItems() != null) {
+            throw new NonParallelizableException("DISTINCT ON is not supported in distributed mode");
+        }
         if (containsSubquery(plainSelect)) {
             throw new NonParallelizableException("Subqueries are not supported in distributed mode");
+        }
+        if (plainSelect.getJoins() != null) {
+            throw new NonParallelizableException("Joins are not supported in distributed mode");
         }
         if (plainSelect.getHaving() != null) {
             throw new NonParallelizableException("HAVING clause is not supported in distributed mode.");
@@ -115,28 +128,88 @@ public class QueryValidatorService {
             }
         }
         for (SelectItem<?> item : plainSelect.getSelectItems()) {
-            Expression expr = item.getExpression();
-            if (!(expr instanceof Function) && containsAggregate(expr)) {
-                throw new NonParallelizableException(
-                        "Arithmetic on aggregate functions (e.g. SUM(x) * 2) is not supported in distributed mode. "
-                        + "Apply the arithmetic in your application after receiving the aggregated result.");
-            }
+            validateAggregates(item.getExpression());
         }
     }
 
-    private boolean containsAggregate(Expression expr) {
-        if (expr == null) return false;
-        if (expr instanceof Function) {
-            String name = ((Function) expr).getName().toUpperCase();
-            return name.equals("COUNT") || name.equals("SUM")
-                    || name.equals("AVG") || name.equals("MIN") || name.equals("MAX");
+    /**
+     * An aggregate has to be a select item of its own, and one that can be
+     * merged from partial results.
+     */
+    private void validateAggregates(Expression expr) throws NonParallelizableException {
+        if (expr instanceof AnalyticExpression) {
+            throw new NonParallelizableException("FILTER on an aggregate is not supported in distributed mode: " + expr);
         }
-        if (expr instanceof BinaryExpression) {
-            BinaryExpression bin = (BinaryExpression) expr;
-            return containsAggregate(bin.getLeftExpression())
-                    || containsAggregate(bin.getRightExpression());
+        if (!ExpressionReferences.isAggregate(expr)) {
+            if (ExpressionReferences.of(expr).hasAggregate()) {
+                throw new NonParallelizableException(
+                        "Arithmetic on aggregate functions and other expressions around them "
+                        + "(e.g. SUM(x) * 2 or ROUND(SUM(x))) is not supported in distributed mode. "
+                        + "Apply them in your application after receiving the aggregated result.");
+            }
+            return;
         }
-        return false;
+
+        Function function = (Function) expr;
+        String name = function.getName().toUpperCase(Locale.ROOT);
+        if (!SPLITTABLE_AGGREGATES.contains(name)) {
+            throw new NonParallelizableException(
+                    name + " is not supported in distributed mode. Use COUNT, SUM, AVG, MIN or MAX.");
+        }
+        if (function.isDistinct()) {
+            throw new NonParallelizableException("DISTINCT inside an aggregate is not supported in distributed mode, "
+                    + "because values have to be compared across chunks: " + function);
+        }
+        if (!isPlainCall(function, name)) {
+            throw new NonParallelizableException("This form of " + name
+                    + " is not supported in distributed mode: " + function);
+        }
+    }
+
+    /** True for {@code COUNT(*)} and {@code NAME(expression)} without any modifiers. */
+    private boolean isPlainCall(Function function, String name) {
+        Function plain = new Function();
+        plain.setName(function.getName());
+        plain.setParameters(function.getParameters());
+        plain.setAllColumns(function.isAllColumns());
+        if (!plain.toString().equals(function.toString())) {
+            return false;
+        }
+
+        ExpressionList<?> parameters = function.getParameters();
+        if (parameters == null || parameters.isEmpty() || parameters.get(0).toString().equals("*")) {
+            return name.equals("COUNT");
+        }
+        return parameters.size() == 1 && !ExpressionReferences.of(parameters.get(0)).hasStar();
+    }
+
+    /**
+     * The planner builds new queries from the parts it knows. If those parts do
+     * not add up to the original query, something in it would be ignored and the
+     * result would be wrong, so it is rejected here.
+     */
+    private void rejectAnythingThePlannerWouldDrop(PlainSelect original) throws NonParallelizableException {
+        if (!(original.getFromItem() instanceof Table table)
+                || !"data".equalsIgnoreCase(SqlIdentifierUtils.unquote(table.getFullyQualifiedName()))
+                || (table.getAlias() != null && table.getAlias().getAliasColumns() != null)) {
+            throw new NonParallelizableException("FROM has to be the table \"data\"");
+        }
+
+        PlainSelect known = new PlainSelect();
+        known.setDistinct(original.getDistinct());
+        known.setSelectItems(original.getSelectItems());
+        known.setFromItem(new Table(table.getName()).withAlias(table.getAlias()));
+        known.setWhere(original.getWhere());
+        if (original.getGroupBy() != null) {
+            known.setGroupByElement(new GroupByElement()
+                    .withGroupByExpressions(original.getGroupBy().getGroupByExpressionList()));
+        }
+        known.setOrderByElements(original.getOrderByElements());
+
+        if (!known.toString().equals(original.toString())) {
+            throw new NonParallelizableException("Only SELECT, FROM data, WHERE, GROUP BY and ORDER BY "
+                    + "are supported in distributed mode");
+        }
     }
 
     /**
@@ -167,7 +240,7 @@ public class QueryValidatorService {
     }
 
     /**
-     * Checks FROM, JOIN, WHERE, and SELECT clauses for subqueries.
+     * Checks FROM, JOIN, WHERE, ORDER BY and SELECT clauses for subqueries.
      */
     private boolean containsSubquery(PlainSelect plainSelect) {
         if (plainSelect.getFromItem() instanceof ParenthesedSelect) return true;
@@ -177,6 +250,11 @@ public class QueryValidatorService {
             }
         }
         if (containsSubqueryInExpression(plainSelect.getWhere())) return true;
+        if (plainSelect.getOrderByElements() != null) {
+            for (OrderByElement element : plainSelect.getOrderByElements()) {
+                if (containsSubqueryInExpression(element.getExpression())) return true;
+            }
+        }
         for (SelectItem<?> item : plainSelect.getSelectItems()) {
             if (item instanceof SelectItem) {
                 if (containsSubqueryInExpression(((SelectItem<?>) item).getExpression())) return true;
@@ -190,23 +268,6 @@ public class QueryValidatorService {
      */
     private boolean containsSubqueryInExpression(Expression expr) {
         if (expr == null) return false;
-        if (expr instanceof ParenthesedSelect) return true;
-        if (expr instanceof InExpression) {
-            InExpression inExpr = (InExpression) expr;
-            Expression rightExpr = inExpr.getRightExpression();
-            if (rightExpr instanceof ParenthesedSelect) return true;
-        }
-        if (expr instanceof Function) {
-            Function func = (Function) expr;
-            if (func.getParameters() != null) {
-                ExpressionList<?> params = func.getParameters();
-                if (params != null && params.getExpressions() != null) {
-                    for (Expression param : params.getExpressions()) {
-                        if (containsSubqueryInExpression(param)) return true;
-                    }
-                }
-            }
-        }
         SubqueryDetector detector = new SubqueryDetector();
         expr.accept(detector);
         return detector.hasSubquery();

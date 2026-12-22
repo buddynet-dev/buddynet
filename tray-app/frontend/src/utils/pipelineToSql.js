@@ -75,6 +75,11 @@ export function pipelineToSql(operations) {
         aggregateItems.push(buildAggregateItem('max', config.column, derivedColumnExprs));
         break;
 
+      case 'sum':
+        requireColumn(config.column, 'sum');
+        aggregateItems.push(buildAggregateItem('sum', config.column, derivedColumnExprs));
+        break;
+
       case 'average':
         requireColumn(config.column, 'average');
         aggregateItems.push(buildAggregateItem('average', config.column, derivedColumnExprs));

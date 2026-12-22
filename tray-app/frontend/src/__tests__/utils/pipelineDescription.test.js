@@ -9,6 +9,7 @@ describe('describePipeline', () => {
   it('describes a bare aggregate without a redundant label prefix', () => {
     expect(describePipeline([op('count')])).toBe('count(*)');
     expect(describePipeline([op('average', { column: 'revenue' })])).toBe('avg(revenue)');
+    expect(describePipeline([op('sum', { column: 'revenue' })])).toBe('sum(revenue)');
     expect(describePipeline([op('min', { column: 'price' })])).toBe('min(price)');
     expect(describePipeline([op('max', { column: 'price' })])).toBe('max(price)');
   });

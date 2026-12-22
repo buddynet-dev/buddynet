@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.*;
 class ComputedColumnExecutionCorrectnessTest {
 
     @Property(tries = 100)
-    @Label("Feature: computed-column-step, Property 8: Execution correctness for +,-,* operators")
+    @Label("+, - and * give the correct value")
     void computedColumnArithmeticIsCorrect(
             @ForAll("numericDataset") NumericDataset dataset,
             @ForAll("nonDivisionOperator") String operator) throws SQLException {
@@ -39,7 +39,7 @@ class ComputedColumnExecutionCorrectnessTest {
     }
 
     @Property(tries = 100)
-    @Label("Feature: computed-column-step, Property 8b: Division produces NULL for zero divisor")
+    @Label("Dividing by zero gives NULL")
     void divisionByZeroProducesNull(
             @ForAll("datasetWithZeroDivisor") NumericDataset dataset) throws SQLException {
 

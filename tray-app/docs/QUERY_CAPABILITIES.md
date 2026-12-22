@@ -15,6 +15,8 @@ The query planner transforms a single SQL query into two queries for distributed
 - `MIN(column)` - Minimum value
 - `MAX(column)` - Maximum value
 
+`SUM`, `AVG`, `MIN` and `MAX` need a numeric column.
+
 ### Query Clauses
 - `SELECT` - Column selection (including `SELECT *`)
 - `WHERE` - Row filtering with all standard conditions
@@ -31,24 +33,34 @@ The query planner transforms a single SQL query into two queries for distributed
 - **Null checks**: `IS NULL`, `IS NOT NULL`
 - **Arithmetic**: `+`, `-`, `*`, `/` (in expressions and inside aggregate
   arguments, e.g. `SUM(price * quantity)`)
+- **Concatenation**: `CONCAT_WS` on string columns
 
 ## Not Supported
 
 ### Aggregations
 - `STDDEV`, `VARIANCE`, `MEDIAN`, `MODE`, `PERCENTILE_*`
 - `STRING_AGG`, `ARRAY_AGG`
-- `COUNT(DISTINCT column)` - Requires global deduplication
-- Arithmetic on aggregate results (e.g. `SUM(x) * 2`) - Apply the arithmetic
-  after receiving the aggregated result instead
+- `COUNT(DISTINCT column)`, or `DISTINCT` in any other aggregate - Requires global
+  deduplication
+- `FILTER (WHERE ...)` on an aggregate
+- Expressions around aggregates (e.g. `SUM(x) * 2` or `ROUND(SUM(x))`) - Apply
+  them after receiving the aggregated result instead
 
 ### Query Constructs
-- `LIMIT` / `OFFSET` - Breaks distributed correctness
+- `LIMIT` / `OFFSET` / `FETCH FIRST` - Breaks distributed correctness
 - `DISTINCT` without `GROUP BY` - Requires global deduplication
 - **Window functions** - Any `OVER` clause (`ROW_NUMBER`, `RANK`, `LAG`, `LEAD`, etc.)
 - **Subqueries** - In SELECT, FROM, or WHERE clauses
 - **Set operations** - `UNION`, `INTERSECT`, `EXCEPT`
 - **Joins** - `INNER JOIN`, `LEFT/RIGHT/FULL OUTER JOIN`, `CROSS JOIN`
 - **CTEs** - `WITH` clauses
+- `HAVING`, `QUALIFY`, `DISTINCT ON`, `GROUPING SETS`, `ROLLUP` and `CUBE`
+- `GROUP BY` on an alias or an expression - Only columns of the file work
+- `ORDER BY` on something that is not in `SELECT`
+
+Queries that use any of these are rejected with an error message. The planner also
+rejects a query if it contains anything else that the two generated queries would
+leave out, so an unsupported query never returns a wrong result.
 
 ## Example Transformations
 
@@ -56,7 +68,7 @@ The query planner transforms a single SQL query into two queries for distributed
 ```sql
 -- Original
 SELECT name, age, salary 
-FROM employees 
+FROM data 
 WHERE age > 30 
 ORDER BY salary DESC
 

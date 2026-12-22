@@ -3,11 +3,6 @@ import { render, screen } from '@testing-library/react';
 import fc from 'fast-check';
 import StepBuilder from '../../../../components/jobs/pipeline/StepBuilder';
 
-// Feature: visual-pipeline-builder
-// These properties used to be validated against the now-removed PipelineCanvas/
-// OperationBlock components. StepBuilder is what the app actually renders today,
-// so the same properties are re-validated against it here.
-
 const noop = () => {};
 const baseHandlers = {
   onAddOperation: noop,
@@ -29,10 +24,9 @@ function renderSteps(operations, overrides = {}) {
 }
 
 describe('StepBuilder - configuration validation', () => {
-  // Property: a step with incomplete required config is flagged as incomplete
+  // A step with incomplete required config is flagged as incomplete
   // (rendered with the "!" warning and the step-row--incomplete class), and a
   // step with complete config is not.
-  // Validates: Requirements 3.1-3.5, 4.5, 4.6
 
   const incompleteOperation = fc.oneof(
     fc.record({ id: fc.uuid(), type: fc.constant('select'), config: fc.constant({}) }),
@@ -44,7 +38,7 @@ describe('StepBuilder - configuration validation', () => {
     }),
     fc.record({
       id: fc.uuid(),
-      type: fc.constantFrom('min', 'max', 'average'),
+      type: fc.constantFrom('min', 'max', 'sum', 'average'),
       config: fc.constantFrom({}, { column: '' }, { column: '   ' }, { column: undefined }),
     }),
     fc.record({
@@ -72,7 +66,7 @@ describe('StepBuilder - configuration validation', () => {
     fc.record({ id: fc.uuid(), type: fc.constant('count'), config: fc.constant({}) }),
     fc.record({
       id: fc.uuid(),
-      type: fc.constantFrom('min', 'max', 'average'),
+      type: fc.constantFrom('min', 'max', 'sum', 'average'),
       config: fc.record({ column: fc.constantFrom('age', 'salary') }),
     }),
     fc.record({
@@ -110,9 +104,8 @@ describe('StepBuilder - configuration validation', () => {
 });
 
 describe('StepBuilder - state consistency after removal', () => {
-  // Property: removing an operation leaves the remaining operations in their
+  // Removing an operation leaves the remaining operations in their
   // original relative order, each still rendered with its (renumbered) position.
-  // Validates: Requirements 2.4, 2.5
 
   const operation = fc.record({
     id: fc.uuid(),

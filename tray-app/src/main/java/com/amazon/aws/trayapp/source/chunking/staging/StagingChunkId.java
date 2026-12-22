@@ -4,11 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Stable identity of one logical chunk within a selected file generation.
- *
- * <p>The identity does not describe how the chunk is stored. A future worker
- * cache may map it to an individual file, a shared file range, or another
- * storage layout without changing task identity.</p>
+ * Stable identity of one logical chunk within a selected file generation. It says
+ * nothing about where or how a node stores the chunk.
  */
 public record StagingChunkId(
         UUID fileId,

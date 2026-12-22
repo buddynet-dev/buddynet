@@ -13,19 +13,13 @@
     <version>0.0.1-SNAPSHOT</version>
     <name>tray-app</name>
     <description>BuddyNet tray application: source and worker node with embedded UI</description>
-    <url/>
+    <url>https://github.com/buddynet-dev/buddynet</url>
     <licenses>
-        <license/>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
     </licenses>
-    <developers>
-        <developer/>
-    </developers>
-    <scm>
-        <connection/>
-        <developerConnection/>
-        <tag/>
-        <url/>
-    </scm>
     <properties>
         <java.version>21</java.version>
         <mockito.version>5.20.0</mockito.version>

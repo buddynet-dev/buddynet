@@ -8,7 +8,7 @@ import (
 	"buddynet.dev/installer/internal/domain"
 )
 
-// TestGuidedInstall_LabelHygiene asserts that the Standard_Mode guided-flow
+// TestGuidedInstall_LabelHygiene asserts that the guided install
 // labels contain no Docker CLI syntax and no Spring Boot property keys.
 func TestGuidedInstall_LabelHygiene(t *testing.T) {
 	state := &app.AppState{

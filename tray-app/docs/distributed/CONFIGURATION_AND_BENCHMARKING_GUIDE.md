@@ -38,7 +38,15 @@ worker.results.reporter-threads=4
 source.results.spool-directory=
 ```
 
+This block overrides some defaults: local share, presorting and automatic transport
+selection are all off in a normal run.
+
 ## Chunking Properties
+
+`source.distribute`
+
+Shares jobs with other nodes, which is the default. With `false`, nothing else in this
+section applies.
 
 `source.chunk-size`
 
@@ -94,14 +102,14 @@ retry.
 
 `source.task.assignment.retry-delay-ms`
 
-Base retry delay used when a worker should poll again later.
+How often the source checks for timed-out assignments and requeues them.
 
 ## Result Transport Properties
 
 `query.result.transport`
 
-Can force a format or keep auto mode. Auto mode chooses JSON for small partials
-and Arrow IPC for detail/high-cardinality partials.
+Defaults to `ARROW_IPC_STREAM`. `auto` chooses JSON for small partials
+and Arrow IPC for detail/high-cardinality partials, but samples the whole file first.
 
 `query.result.group-cardinality-sample-rows`
 
@@ -246,7 +254,7 @@ For JSON, the phase is `result-insert`. For Arrow, the phase is
 Example:
 
 ```text
-[benchmark] job complete - file=big_3gb.csv (2.5GB) | chunks=17 | chunkSize=32MB | local=1/17 | remote=16/17 | query="SELECT * FROM partial_results ORDER BY salary ASC" | wall=9803ms | merge=2177ms
+[benchmark] job complete — file=big_3gb.csv (2.5GB) | chunks=17 | chunkSize=32MB | local=1/17 | remote=16/17 | query="SELECT * FROM partial_results ORDER BY salary ASC" | wall=9803ms | merge=2177ms
 ```
 
 Meaning:
@@ -274,7 +282,7 @@ of the distributed wall time.
 This usually means:
 
 - partial results were small;
-- JSON transport was selected;
+- JSON transport was selected (only with `query.result.transport=auto`);
 - staging finished before submit or did not dominate;
 - merge was tiny.
 
@@ -304,7 +312,8 @@ back to the source.
 Good experiments for the current implementation:
 
 1. Increase `source.chunk-size` to `64MB` or `128MB`.
-2. Compare `zstd`, `lz4`, and no compression for staging.
+2. Compare `zstd`, `lz4`, and no compression for staging. This needs a code change:
+   the preference order is fixed in `ChunkTransferEncoding`.
 3. Try `worker.presorting.enabled=false` for detail `ORDER BY` queries.
 4. Keep `worker.results.reporter-threads=4` for Arrow detail queries.
 5. Disable baseline when measuring user-facing completion time:
@@ -327,5 +336,4 @@ The remaining bottlenecks are:
 - submit timing while staging is still in flight;
 - large worker-to-source Arrow result uploads for detail queries;
 - source-side final merge/order for high-cardinality results;
-- task scheduling overhead for cheap aggregates;
-- possible redundant per-chunk sorting.
+- task scheduling overhead for cheap aggregates.

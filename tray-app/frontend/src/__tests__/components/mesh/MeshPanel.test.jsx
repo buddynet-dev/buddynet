@@ -163,6 +163,19 @@ describe('MeshPanel - cancel job', () => {
     expect(screen.getByText('Cancel failed')).toBeTruthy();
   });
 
+  it('does not show the cancel error of one job on the next one', async () => {
+    vi.mocked(cancelJob).mockRejectedValue(new Error('Cancel failed'));
+    mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'RUNNING' } });
+    const user = userEvent.setup();
+
+    const { rerender } = render(<MeshPanel appState="running" jobId="job-1" />);
+    await user.click(screen.getByRole('button', { name: 'cancel job' }));
+    expect(screen.getByText('Cancel failed')).toBeTruthy();
+
+    rerender(<MeshPanel appState="running" jobId="job-2" />);
+    expect(screen.queryByText('Cancel failed')).toBeNull();
+  });
+
   it('resets the parent state when polling observes a canceled job', () => {
     mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'CANCELED' } });
     const onCanceled = vi.fn();
@@ -170,5 +183,57 @@ describe('MeshPanel - cancel job', () => {
     render(<MeshPanel appState="running" jobId="job-1" onCanceled={onCanceled} />);
 
     expect(onCanceled).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MeshPanel - finished job', () => {
+  it('offers the download when the job completed', () => {
+    mockHooks({ progress: { totalTasks: 1, completed: 1, status: 'COMPLETED' } });
+    render(<MeshPanel appState="done" jobId="job-1" />);
+
+    expect(screen.getByText(/your results are ready/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /download results/ })).toBeTruthy();
+  });
+
+  it('shows the reason and no download when the job failed', () => {
+    const error = 'Conversion Error: CSV Error on Line: 7\nCould not convert "n/a"\n\nPossible solutions: ...';
+    mockHooks({ progress: { totalTasks: 1, completed: 0, status: 'FAILED', error } });
+    render(<MeshPanel appState="failed" jobId="job-1" />);
+
+    expect(screen.getByRole('alert').textContent).toContain('CSV Error on Line: 7');
+    expect(screen.getByRole('alert').textContent).not.toContain('Possible solutions');
+    expect(screen.queryByText(/your results are ready/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /download results/ })).toBeNull();
+  });
+
+  it('tells the parent how the job ended', () => {
+    mockHooks({ progress: { totalTasks: 1, completed: 0, status: 'FAILED' } });
+    const onFinished = vi.fn();
+    render(<MeshPanel appState="running" jobId="job-1" onFinished={onFinished} />);
+
+    expect(onFinished).toHaveBeenCalledWith('FAILED');
+  });
+});
+
+describe('MeshPanel - local-only job', () => {
+  const nodes = [
+    { nodeId: 'local-1', displayName: 'Mine' },
+    { nodeId: 'other-1', displayName: 'Other' },
+  ];
+
+  it('does not show other nodes as working', () => {
+    mockHooks({ nodes, progress: { totalTasks: 1, completed: 0, status: 'RUNNING', localOnly: true } });
+    render(<MeshPanel appState="running" jobId="job-1" />);
+
+    expect(screen.queryByText('working')).toBeNull();
+    expect(screen.getByText('running on this machine')).toBeTruthy();
+  });
+
+  it('shows other nodes as working when the job is distributed', () => {
+    mockHooks({ nodes, progress: { totalTasks: 8, completed: 3, status: 'RUNNING', localOnly: false } });
+    render(<MeshPanel appState="running" jobId="job-1" />);
+
+    expect(screen.getByText('working')).toBeTruthy();
+    expect(screen.getByText('8 chunks')).toBeTruthy();
   });
 });

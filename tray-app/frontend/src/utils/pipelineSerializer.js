@@ -1,17 +1,5 @@
 import { isConfigured } from './pipelineDescription.js';
 
-export function serializeOperation(operation) {
-  const { type, config } = operation;
-  return { type, ...config };
-}
-
-export function serializePipeline(operations) {
-  return { operations: operations.map(serializeOperation) };
-}
-
-// Alias kept for callers that import from this module (e.g. tests).
-export { isConfigured as isOperationConfigured };
-
 export function validatePipeline(operations, csvSource) {
   if (!csvSource) {
     return { isValid: false, error: "Please select a CSV file." };

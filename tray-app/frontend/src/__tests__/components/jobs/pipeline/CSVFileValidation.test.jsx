@@ -3,10 +3,8 @@ import fc from 'fast-check';
 import { validatePipeline } from '../../../../utils/pipelineSerializer';
 
 describe('CSV File Validation', () => {
-  // Feature: visual-pipeline-builder, Property 6: CSV File Validation
   // For any job submission attempt, if no CSV file is selected or the pipeline is empty,
-  // the system SHALL prevent submission and display an appropriate error message.
-  // **Validates: Requirements 4.3, 4.4**
+  // the system prevents submission and displays an appropriate error message.
 
   // Generator for valid operations with complete configuration
   const validSelectOperation = fc.record({
@@ -44,7 +42,7 @@ describe('CSV File Validation', () => {
 
   const validAggregationOperation = fc.record({
     id: fc.uuid(),
-    type: fc.constantFrom('min', 'max', 'average'),
+    type: fc.constantFrom('min', 'max', 'sum', 'average'),
     config: fc.record({
       column: fc.constantFrom('name', 'age', 'salary', 'email', 'id', 'date')
     })
@@ -77,7 +75,7 @@ describe('CSV File Validation', () => {
     type: fc.constant('text/csv')
   });
 
-  // Property 6.1: Missing CSV file prevents submission
+  // Missing CSV file prevents submission
   it('rejects submission when CSV file is missing (null)', () => {
     fc.assert(
       fc.property(validPipeline, (operations) => {
@@ -96,7 +94,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.2: Missing CSV file prevents submission (undefined)
+  // Missing CSV file prevents submission (undefined)
   it('rejects submission when CSV file is undefined', () => {
     fc.assert(
       fc.property(validPipeline, (operations) => {
@@ -115,7 +113,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.3: Empty pipeline prevents submission
+  // Empty pipeline prevents submission
   it('rejects submission when pipeline is empty', () => {
     fc.assert(
       fc.property(mockCSVFile, (file) => {
@@ -134,7 +132,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.4: Both CSV file and non-empty pipeline required
+  // Both CSV file and non-empty pipeline required
   it('rejects submission when both CSV file is missing and pipeline is empty', () => {
     const validation = validatePipeline([], null);
     
@@ -146,7 +144,7 @@ describe('CSV File Validation', () => {
     expect(validation.error.toLowerCase()).toContain('csv');
   });
 
-  // Property 6.5: Valid CSV file and non-empty pipeline allows submission
+  // Valid CSV file and non-empty pipeline allows submission
   it('allows submission when CSV file is present and pipeline is non-empty', () => {
     fc.assert(
       fc.property(mockCSVFile, validPipeline, (file, operations) => {
@@ -162,7 +160,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.6: Validation error messages are descriptive
+  // Validation error messages are descriptive
   it('provides descriptive error messages for different validation failures', () => {
     fc.assert(
       fc.property(
@@ -198,7 +196,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.7: Validation is consistent across multiple calls
+  // Validation is consistent across multiple calls
   it('returns consistent validation results for the same inputs', () => {
     fc.assert(
       fc.property(
@@ -220,7 +218,7 @@ describe('CSV File Validation', () => {
     );
   });
 
-  // Property 6.8: Validation result structure is always correct
+  // Validation result structure is always correct
   it('always returns an object with isValid boolean and error string or null', () => {
     fc.assert(
       fc.property(

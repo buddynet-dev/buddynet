@@ -41,16 +41,10 @@ public class TrayApplication {
         // Must run before any AWT class is touched (headless-ness is
         // determined once, lazily, on first access). `mvn spring-boot:run`
         // forces this via pom.xml's jvmArguments; `java -jar` has no
-        // equivalent mechanism, so it has to happen here instead. Without
-        // it, Java's own headless auto-detection is unreliable on at least
-        // some Wayland sessions - confirmed: a real display was reachable
-        // (DISPLAY/WAYLAND_DISPLAY both set, an X11/Wayland session was
-        // genuinely running) but GraphicsEnvironment.isHeadless() still
-        // auto-detected true, breaking both the tray icon and the Swing
-        // local-file picker. Forcing it false here is exactly what
-        // SystemTraySupportCondition already protects against if it's ever
-        // wrong: any genuine display failure still degrades gracefully
-        // instead of crashing.
+        // equivalent mechanism, so it has to happen here instead. Java's own
+        // headless auto-detection is unreliable on some Wayland sessions,
+        // which breaks both the tray icon and the Swing local-file picker.
+        // SystemTraySupportCondition handles a display that is really missing.
         System.setProperty("java.awt.headless", "false");
 
         ensureConfigFileExists();
@@ -67,7 +61,7 @@ public class TrayApplication {
                     "# BuddyNet configuration",
                     "# Edit this file and restart the app for changes to take effect.",
                     "",
-                    "# Registry URL (required) — the address of the BuddyNet registry service.",
+                    "# Registry URL (needed to find other nodes) — the address of the BuddyNet registry service.",
                     "# registry.url=http://registry-host:1881",
                     "",
                     "# Network interface to advertise to other nodes (optional — auto-detected if blank).",
@@ -79,8 +73,11 @@ public class TrayApplication {
                     "# Port this node listens on. If it's in use the next free port is tried.",
                     "# node.port=8080",
                     "",
+                    "# Jobs are shared with other nodes. Set to false to run them on this machine only.",
+                    "# source.distribute=false",
+                    "",
                     "# CSV chunk size sent to each worker.",
-                    "# source.chunk-size=256MB",
+                    "# source.chunk-size=32MB",
                     "",
                     "# Directory for spooling incoming Arrow result files.",
                     "# Leave blank to use the system temp directory.",

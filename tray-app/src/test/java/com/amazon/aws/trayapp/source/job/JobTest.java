@@ -35,12 +35,13 @@ class JobTest {
     }
 
     @Test
-    void markFailed_updatesJobStatus() {
+    void markFailed_updatesJobStatusAndKeepsTheReason() {
         Job job = jobWithTasks(task(0, 10));
 
-        job.markFailed();
+        job.markFailed("bad cell on line 7");
 
         assertThat(job.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.failureReason()).isEqualTo("bad cell on line 7");
     }
 
     private static Job jobWithTasks(Task... tasks) {

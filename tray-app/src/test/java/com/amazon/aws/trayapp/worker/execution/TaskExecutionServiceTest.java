@@ -5,6 +5,7 @@ import com.amazon.aws.trayapp.instrumentation.NoOpTaskMetricsCollector;
 import com.amazon.aws.trayapp.source.chunking.ChunkBoundary;
 import com.amazon.aws.trayapp.source.query.dto.ResultTransportFormat;
 import com.amazon.aws.trayapp.source.schema.ColumnDefinition;
+import com.amazon.aws.trayapp.source.schema.CsvDialect;
 import com.amazon.aws.trayapp.source.schema.CsvSchema;
 import com.amazon.aws.trayapp.source.task.dto.LocalTaskAssignment;
 import com.amazon.aws.trayapp.source.task.dto.TaskExecutionPlan;
@@ -256,6 +257,74 @@ class TaskExecutionServiceTest {
 
         assertThat(prepared).exists();
         assertThat(chunkFileManager.deferredLocalFileCount(task.jobId())).isZero();
+    }
+
+    @Test
+    void executeRemote_cannotReadOrWriteOtherFiles() throws Exception {
+        Path secret = Files.writeString(tempDir.resolve("secret.txt"), "private");
+        Path target = tempDir.resolve("written.csv");
+
+        for (String sql : List.of(
+                "SELECT content FROM read_text('" + secret + "')",
+                "SELECT * FROM glob('" + tempDir + "/*')",
+                "COPY (SELECT 1) TO '" + target + "'",
+                "SET enable_external_access=true")) {
+            assertThatThrownBy(() -> taskExecutionService.executeRemote(remoteTask(sql), null))
+                    .as(sql)
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void executeRemote_readsTheChunkWithTheSourceDialect() throws Exception {
+        Path csv = Files.writeString(
+                tempDir.resolve("european.csv"), "id;hired\n1;03/04/2021\n");
+        CsvSchema schema = new CsvSchema(
+                List.of(new ColumnDefinition("id", "BIGINT"), new ColumnDefinition("hired", "DATE")),
+                new CsvDialect(";", "\"", "\"", "%d/%m/%Y", null));
+        WorkerTaskAssignment task = new WorkerTaskAssignment(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                new TaskExecutionPlan(
+                        "SELECT month(hired) AS m FROM input_table",
+                        schema,
+                        ResultTransportFormat.QUERY_RESULT_JSON),
+                csv,
+                null,
+                true);
+
+        QueryResult result = taskExecutionService.executeRemote(task, null);
+
+        assertThat(((Number) result.rows().getFirst().getFirst()).intValue()).isEqualTo(4);
+    }
+
+    @Test
+    void onJobCanceled_interruptsTheRunningLocalQuery() throws Exception {
+        Path csv = Files.writeString(tempDir.resolve("small.csv"), "name,sales\nA,10\n");
+        LocalTaskAssignment task = new LocalTaskAssignment(
+                UUID.randomUUID(), UUID.randomUUID(), csv,
+                new ChunkBoundary(0, 11), new ChunkBoundary(11, 16), csv,
+                executionPlan("SELECT count(*) FROM input_table, range(300000000) a(x), "
+                        + "range(1000) b(y) WHERE hash(x * y) % 7 = 3"));
+
+        var running = java.util.concurrent.CompletableFuture.runAsync(
+                () -> taskExecutionService.executeLocal(task, null));
+        // Canceling before the query starts does nothing, so keep asking until it stops.
+        await().atMost(Duration.ofSeconds(20)).until(() -> {
+            duckDbTaskExecutor.onJobCanceled(
+                    new com.amazon.aws.trayapp.source.job.JobCanceledEvent(task.jobId()));
+            return running.isDone();
+        });
+
+        assertThat(running).isCompletedExceptionally();
+    }
+
+    private WorkerTaskAssignment remoteTask(String sql) throws Exception {
+        Path csv = Files.createTempFile(tempDir, "chunk", ".csv");
+        Files.writeString(csv, "name,sales\nA,10\n");
+        return new WorkerTaskAssignment(
+                UUID.randomUUID(), UUID.randomUUID(), executionPlan(sql), csv, null, true);
     }
 
     private static TaskExecutionPlan executionPlan(String sql) {

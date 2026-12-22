@@ -7,6 +7,7 @@ export function tabIcon(appState) {
 
 export function tabTitle(appState, progressPct) {
   if (appState === 'running') return progressPct != null ? `(${progressPct}%) BuddyNet` : 'BuddyNet';
+  if (appState === 'failed') return '✗ BuddyNet';
   if (appState === 'done') return '✓ BuddyNet';
   return 'BuddyNet';
 }

@@ -27,15 +27,16 @@ The result has:
 
 The header boundary is the byte range for the CSV header line. Data chunk
 boundaries cover the rest of the file. Chunk sizes are approximate because the
-chunker adjusts boundaries to row endings.
+chunker adjusts boundaries to row endings. It tracks quotes from the start of each
+record, so a line break inside a quoted field never splits a row.
 
 The default target size in the current application properties is:
 
 ```properties
-source.chunk-size=256MB
+source.chunk-size=32MB
 ```
 
-Benchmark runs may override this value, for example to `32MB` or `128MB`.
+Benchmark runs may override this value, for example to `128MB` or `256MB`.
 For example, a 2.5 GB CSV produces data chunks based on the configured target
 before source partitioning is applied.
 
@@ -136,8 +137,8 @@ Remote-eligible chunks:
 
 - can be staged by workers before job submission;
 - can be assigned to remote workers after job submission;
-- can be executed by the source as fallback when they are unassigned and not
-  protected by active staging ownership.
+- are executed by the source when it has nothing else left to do, starting with
+  chunks that no worker has staged.
 
 ## Job Creation With Prechunking
 

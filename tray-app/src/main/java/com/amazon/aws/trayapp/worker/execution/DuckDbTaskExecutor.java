@@ -3,6 +3,7 @@ package com.amazon.aws.trayapp.worker.execution;
 import com.amazon.aws.trayapp.arrow.ArrowMemory;
 import com.amazon.aws.trayapp.instrumentation.PhaseStats;
 import com.amazon.aws.trayapp.instrumentation.TaskMetricsCollector;
+import com.amazon.aws.trayapp.source.job.JobCanceledEvent;
 import com.amazon.aws.trayapp.source.schema.CsvSchema;
 import com.amazon.aws.trayapp.source.schema.DuckDbCsvSchemaFormatter;
 import com.amazon.aws.trayapp.worker.result.QueryResult;
@@ -18,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -33,12 +35,11 @@ import java.util.Properties;
 import java.util.UUID;
 
 /**
- * Owns the worker's reusable DuckDB connection and executes SQL against one
- * materialized CSV chunk at a time.
+ * Executes task SQL with DuckDB, one task at a time.
  *
- * <p>The connection is shared by local and remote task execution. Access is
- * serialized because every query replaces the same temporary {@code input_table}
- * view before running its per-chunk SQL.</p>
+ * <p>Local tasks share one reusable connection. Access is serialized because
+ * every query replaces the same temporary {@code input_table} view. SQL that
+ * arrived from another node runs on a sandboxed connection instead.</p>
  */
 @Component
 public class DuckDbTaskExecutor implements DisposableBean {
@@ -49,6 +50,7 @@ public class DuckDbTaskExecutor implements DisposableBean {
     private final Object connectionLock = new Object();
     private RootAllocator arrowAllocator;
     private Connection connection;
+    private volatile Statement runningLocalStatement;
 
     @Autowired
     public DuckDbTaskExecutor(TaskMetricsCollector metricsCollector,
@@ -84,29 +86,11 @@ public class DuckDbTaskExecutor implements DisposableBean {
                             String sql,
                             boolean local,
                             PhaseStats stats) {
-        long initStart = System.nanoTime();
-        synchronized (connectionLock) {
-            try {
-                Connection duckDb = connection();
-                try (Statement statement = duckDb.createStatement()) {
-                    recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, local);
-
-                    long viewStart = System.nanoTime();
-                    prepareInputTable(statement, chunkFile, schema);
-                    recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
-
-                    long queryStart = System.nanoTime();
-                    try (ResultSet resultSet = statement.executeQuery(sql)) {
-                        QueryResult result = QueryResult.from(resultSet);
-                        recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
-                        return result;
-                    }
-                }
-            } catch (SQLException e) {
-                log.warn("Task SQL failed for chunk {}: {}", chunkFile, e.getMessage());
-                throw new IllegalStateException("Task execution failed: " + e.getMessage(), e);
-            }
-        }
+        return execute(taskId, chunkFile, schema, sql, local, stats, (resultSet, queryStart) -> {
+            QueryResult result = QueryResult.from(resultSet);
+            recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
+            return result;
+        });
     }
 
     QueryResultArtifact executeArrow(UUID taskId,
@@ -115,38 +99,81 @@ public class DuckDbTaskExecutor implements DisposableBean {
                                      String sql,
                                      boolean local,
                                      PhaseStats stats) {
-        long initStart = System.nanoTime();
+        return execute(taskId, chunkFile, schema, sql, local, stats, (resultSet, queryStart) -> {
+            recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
+            long exportStart = System.nanoTime();
+            QueryResultArtifact artifact = exportArrow(taskId, (DuckDBResultSet) resultSet);
+            recordPhase(taskId, stats, "arrow-export", System.nanoTime() - exportStart, local);
+            return artifact;
+        });
+    }
+
+    /**
+     * Interrupts the local query of a canceled job. A local job can be one long
+     * query, which would otherwise keep running and block the next job.
+     */
+    @EventListener
+    public void onJobCanceled(JobCanceledEvent event) {
+        Statement statement = runningLocalStatement;
+        if (statement == null) {
+            return;
+        }
+        try {
+            statement.cancel();
+        } catch (SQLException e) {
+            log.debug("Could not interrupt local query: {}", e.getMessage());
+        }
+    }
+
+    private <T> T execute(UUID taskId,
+                          Path chunkFile,
+                          CsvSchema schema,
+                          String sql,
+                          boolean local,
+                          PhaseStats stats,
+                          ResultReader<T> reader) {
         synchronized (connectionLock) {
-            Path artifactPath = null;
             try {
-                Connection duckDb = connection();
-                try (Statement statement = duckDb.createStatement()) {
+                long initStart = System.nanoTime();
+                Connection duckDb = local ? connection() : openSandbox(chunkFile);
+                try {
                     recordPhase(taskId, stats, "duckdb-init", System.nanoTime() - initStart, local);
-
-                    long viewStart = System.nanoTime();
-                    prepareInputTable(statement, chunkFile, schema);
-                    recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
-
-                    long queryStart = System.nanoTime();
-                    try (DuckDBResultSet resultSet =
-                                 (DuckDBResultSet) statement.executeQuery(sql)) {
-                        recordPhase(taskId, stats, "duckdb-query", System.nanoTime() - queryStart, local);
-
-                        artifactPath = Files.createTempFile(
-                                "tray-result-" + taskId.toString().substring(0, 8) + "-",
-                                ".arrow");
-                        long exportStart = System.nanoTime();
-                        writeArrowStream(resultSet, artifactPath);
-                        recordPhase(taskId, stats, "arrow-export", System.nanoTime() - exportStart, local);
-                        return new QueryResultArtifact(
-                                artifactPath,
-                                Files.size(artifactPath));
+                    return runTask(duckDb, taskId, chunkFile, schema, sql, local, stats, reader);
+                } finally {
+                    if (!local) {
+                        duckDb.close();
                     }
                 }
-            } catch (SQLException | IOException | RuntimeException e) {
-                deleteIncompleteArtifact(artifactPath);
-                log.warn("Task Arrow execution failed for chunk {}: {}", chunkFile, e.getMessage());
+            } catch (SQLException | IOException e) {
+                log.warn("Task SQL failed for chunk {}: {}", chunkFile, e.getMessage());
                 throw new IllegalStateException("Task execution failed: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private <T> T runTask(Connection duckDb,
+                          UUID taskId,
+                          Path chunkFile,
+                          CsvSchema schema,
+                          String sql,
+                          boolean local,
+                          PhaseStats stats,
+                          ResultReader<T> reader) throws SQLException, IOException {
+        try (Statement statement = duckDb.createStatement()) {
+            if (local) {
+                runningLocalStatement = statement;
+            }
+            long viewStart = System.nanoTime();
+            prepareInputTable(statement, chunkFile, schema);
+            recordPhase(taskId, stats, "duckdb-view", System.nanoTime() - viewStart, local);
+
+            long queryStart = System.nanoTime();
+            try (ResultSet resultSet = statement.executeQuery(sql)) {
+                return reader.read(resultSet, queryStart);
+            }
+        } finally {
+            if (local) {
+                runningLocalStatement = null;
             }
         }
     }
@@ -156,9 +183,23 @@ public class DuckDbTaskExecutor implements DisposableBean {
                                    CsvSchema schema) throws SQLException {
         statement.execute("CREATE OR REPLACE TEMP VIEW input_table AS SELECT * FROM read_csv('"
                 + escapeSqlPath(chunkFile)
-                + "', HEADER=true, AUTO_DETECT=false, columns="
-                + DuckDbCsvSchemaFormatter.columnsMap(schema)
+                + "', "
+                + DuckDbCsvSchemaFormatter.readCsvOptions(schema)
                 + ")");
+    }
+
+    private QueryResultArtifact exportArrow(UUID taskId,
+                                            DuckDBResultSet resultSet) throws SQLException, IOException {
+        Path artifactPath = Files.createTempFile(
+                "tray-result-" + taskId.toString().substring(0, 8) + "-",
+                ".arrow");
+        try {
+            writeArrowStream(resultSet, artifactPath);
+            return new QueryResultArtifact(artifactPath, Files.size(artifactPath));
+        } catch (SQLException | IOException | RuntimeException e) {
+            deleteIncompleteArtifact(artifactPath);
+            throw e;
+        }
     }
 
     private void writeArrowStream(DuckDBResultSet resultSet,
@@ -179,9 +220,6 @@ public class DuckDbTaskExecutor implements DisposableBean {
     }
 
     private void deleteIncompleteArtifact(Path artifactPath) {
-        if (artifactPath == null) {
-            return;
-        }
         try {
             Files.deleteIfExists(artifactPath);
         } catch (IOException cleanupError) {
@@ -192,11 +230,34 @@ public class DuckDbTaskExecutor implements DisposableBean {
 
     private Connection connection() throws SQLException {
         if (connection == null || connection.isClosed()) {
-            Properties properties = new Properties();
-            properties.setProperty(DuckDBDriver.JDBC_STREAM_RESULTS, "true");
-            connection = DriverManager.getConnection("jdbc:duckdb:", properties);
+            connection = open();
         }
         return connection;
+    }
+
+    /**
+     * Opens a throwaway connection for SQL written by another node. It can read
+     * the task's input file and nothing else: no other files, no network, no
+     * extensions, and no way to lift those limits.
+     */
+    private Connection openSandbox(Path chunkFile) throws SQLException {
+        Connection sandbox = open();
+        try (Statement statement = sandbox.createStatement()) {
+            statement.execute("SET allowed_paths=['" + escapeSqlPath(chunkFile) + "']");
+            statement.execute("SET temp_directory=''");
+            statement.execute("SET enable_external_access=false");
+            statement.execute("SET lock_configuration=true");
+            return sandbox;
+        } catch (SQLException e) {
+            sandbox.close();
+            throw e;
+        }
+    }
+
+    private Connection open() throws SQLException {
+        Properties properties = new Properties();
+        properties.setProperty(DuckDBDriver.JDBC_STREAM_RESULTS, "true");
+        return DriverManager.getConnection("jdbc:duckdb:", properties);
     }
 
     private RootAllocator arrowAllocator() {
@@ -240,5 +301,10 @@ public class DuckDbTaskExecutor implements DisposableBean {
                 arrowAllocator = null;
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface ResultReader<T> {
+        T read(ResultSet resultSet, long queryStart) throws SQLException, IOException;
     }
 }

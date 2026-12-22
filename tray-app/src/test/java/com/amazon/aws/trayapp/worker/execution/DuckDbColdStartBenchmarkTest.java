@@ -13,9 +13,8 @@ import java.util.LongSummaryStatistics;
  * Measures the cost of opening a fresh in-process DuckDB connection ("cold start")
  * versus reusing a single connection across queries.
  *
- * <p>This isolates the per-task connection overhead that the distributed executor pays
- * when it opens a new {@code jdbc:duckdb:} connection per chunk. It is the empirical
- * basis for deciding whether connection reuse is worth pursuing as an optimization.
+ * <p>Tasks claimed from other nodes open a new {@code jdbc:duckdb:} connection per
+ * chunk, while local tasks reuse one. This measures how much that costs per task.
  *
  * <p>Disabled by default — it is a measurement tool, not a correctness check. Run with:
  * <pre>

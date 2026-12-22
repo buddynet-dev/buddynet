@@ -1,6 +1,7 @@
 package com.amazon.aws.trayapp.source.file;
 
 import com.amazon.aws.trayapp.source.schema.ColumnDefinition;
+import com.amazon.aws.trayapp.source.schema.CsvDialect;
 import com.amazon.aws.trayapp.source.schema.CsvSchema;
 import org.springframework.stereotype.Service;
 
@@ -46,7 +47,7 @@ public class CsvSchemaService {
                 throw new IllegalArgumentException("CSV file has no columns");
             }
 
-            return new CsvSchema(columns);
+            return new CsvSchema(columns, detectDialect(connection, filePath));
         } catch (SQLException e) {
             if (isFileLocked(e)) {
                 throw new IllegalArgumentException(
@@ -55,6 +56,32 @@ public class CsvSchemaService {
 
             throw new IllegalArgumentException("Failed to derive CSV schema: " + e.getMessage(), e);
         }
+    }
+
+    private CsvDialect detectDialect(Connection connection, Path filePath) throws SQLException {
+        String sql = "SELECT Delimiter, Quote, Escape, DateFormat, TimestampFormat FROM sniff_csv('"
+                + escapeSqlPath(filePath) + "', HEADER=true)";
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(sql)) {
+            if (!resultSet.next()) {
+                return CsvDialect.DEFAULT;
+            }
+            // DuckDB reports "(empty)" when the sample contains no quotes. Later rows
+            // still might, so fall back to the standard double quote.
+            String quote = detectedOr(resultSet.getString(2), CsvDialect.DEFAULT.quote());
+            return new CsvDialect(
+                    detectedOr(resultSet.getString(1), CsvDialect.DEFAULT.delimiter()),
+                    quote,
+                    detectedOr(resultSet.getString(3), quote),
+                    detectedOr(resultSet.getString(4), null),
+                    detectedOr(resultSet.getString(5), null));
+        }
+    }
+
+    private String detectedOr(String detected, String fallback) {
+        return detected == null || detected.isEmpty() || detected.equals("(empty)")
+                ? fallback
+                : detected;
     }
 
     private boolean isFileLocked(SQLException e) {
