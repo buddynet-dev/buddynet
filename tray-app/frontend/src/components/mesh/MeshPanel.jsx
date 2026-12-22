@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useActiveNodes } from '../../hooks/useActiveNodes.js';
 import { useNodeStatus } from '../../hooks/useNodeStatus.js';
 import { useWorkerStatus } from '../../hooks/useWorkerStatus.js';
@@ -194,25 +194,25 @@ export default function MeshPanel({ appState, jobId, jobSummary, onFinished, onC
   const startRef = useRef(null);
   const cancelNotifiedRef = useRef(false);
   const [etaStr, setEtaStr] = useState('');
-  const [canceling, setCanceling] = useState(false);
-  const [cancelError, setCancelError] = useState(null);
+  // Both belong to one job, so they do not show up on the next one.
+  const [cancelingJobId, setCancelingJobId] = useState(null);
+  const [cancelFailure, setCancelFailure] = useState(null);
+  const canceling = jobId != null && cancelingJobId === jobId;
+  const cancelError = cancelFailure?.jobId === jobId ? cancelFailure?.message : null;
 
-  function notifyCanceled() {
+  const notifyCanceled = useCallback(() => {
     if (cancelNotifiedRef.current) {
       return;
     }
 
     cancelNotifiedRef.current = true;
     onCanceled?.();
-  }
+  }, [onCanceled]);
 
   useEffect(() => {
     if (appState === 'running') {
       startRef.current = Date.now();
       cancelNotifiedRef.current = false;
-    } else {
-      setCanceling(false);
-      setCancelError(null);
     }
   }, [appState, jobId]);
 
@@ -247,24 +247,27 @@ export default function MeshPanel({ appState, jobId, jobSummary, onFinished, onC
     if (appState === 'running' && progress?.status === 'CANCELED') {
       notifyCanceled();
     }
-  }, [appState, progress?.status, onCanceled]);
+  }, [appState, progress?.status, notifyCanceled]);
 
   const handleCancel = async () => {
     if (!jobId || canceling) {
       return;
     }
 
-    setCanceling(true);
-    setCancelError(null);
+    setCancelingJobId(jobId);
+    setCancelFailure(null);
     try {
       await cancelJob(jobId);
       notifyCanceled();
     } catch (err) {
-      setCancelError(err instanceof TypeError
-        ? 'Network error. Please check your connection.'
-        : formatError(err));
+      setCancelFailure({
+        jobId,
+        message: err instanceof TypeError
+          ? 'Network error. Please check your connection.'
+          : formatError(err),
+      });
     } finally {
-      setCanceling(false);
+      setCancelingJobId(null);
     }
   };
 

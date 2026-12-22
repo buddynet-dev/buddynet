@@ -16,8 +16,18 @@ export default function SettingsPanel({ open, onClose }) {
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [wasOpen, setWasOpen] = useState(false);
   const loadedValues = useRef({});
   const closeRef = useRef(null);
+
+  // Every time the panel opens it starts from a clean state and loads again
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setLoading(true);
+      setSaveResult(null);
+    }
+  }
 
   // Close on Escape, and move focus into the popover when it opens
   useEffect(() => {
@@ -34,8 +44,6 @@ export default function SettingsPanel({ open, onClose }) {
   // Load current settings from backend
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    setSaveResult(null);
 
     const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 

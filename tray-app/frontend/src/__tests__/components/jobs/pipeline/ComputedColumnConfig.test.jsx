@@ -1,6 +1,17 @@
+import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ComputedColumnConfig from '../../../../components/jobs/pipeline/config/ComputedColumnConfig.jsx';
+
+/** Keeps the config like the pipeline does, because the component has no state of its own. */
+function ComputedColumnStep({ onChange, columnOptions }) {
+  const [config, setConfig] = useState({});
+  const handleChange = (next) => {
+    setConfig(next);
+    onChange(next);
+  };
+  return <ComputedColumnConfig config={config} onChange={handleChange} columnOptions={columnOptions} />;
+}
 
 describe('ComputedColumnConfig', () => {
   const columnOptions = ['price', 'quantity', 'tax', 'discount'];
@@ -23,7 +34,7 @@ describe('ComputedColumnConfig', () => {
   it('emits complete DTO when all fields are filled via chip clicks', () => {
     const onChange = vi.fn();
     const { container } = render(
-      <ComputedColumnConfig config={{}} onChange={onChange} columnOptions={columnOptions} />
+      <ComputedColumnStep onChange={onChange} columnOptions={columnOptions} />
     );
 
     const chipRows = container.querySelectorAll('.config-chip-row');

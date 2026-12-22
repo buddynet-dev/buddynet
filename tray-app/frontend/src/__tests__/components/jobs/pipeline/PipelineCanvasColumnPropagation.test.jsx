@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getEffectiveColumnOptions } from '../../../../components/jobs/pipeline/StepBuilder';
+import { getEffectiveColumnOptions } from '../../../../utils/effectiveColumns.js';
 
 describe('getEffectiveColumnOptions', () => {
   const baseColumns = ['price', 'quantity', 'name'];

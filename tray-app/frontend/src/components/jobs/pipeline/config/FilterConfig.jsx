@@ -1,41 +1,17 @@
-import { useState, useEffect } from 'react';
 import ColumnSelect from './ColumnSelect.jsx';
 import { operatorLabel } from '../../../../utils/pipelineToSql.js';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 export default function FilterConfig({ config, onChange, columnOptions = [] }) {
-  const [column, setColumn] = useState(config.column || '');
-  const [operator, setOperator] = useState(config.operator || 'gt');
-  const [value, setValue] = useState(config.value || '');
-
-  useEffect(() => {
-    setColumn(config.column || '');
-    setOperator(config.operator || 'gt');
-    setValue(config.value || '');
-  }, [config]);
-
-  const handleColumnChange = (newColumn) => {
-    setColumn(newColumn);
-    onChange({ column: newColumn, operator, value });
-  };
-
-  const handleOperatorChange = (newOperator) => {
-    setOperator(newOperator);
-    onChange({ column, operator: newOperator, value });
-  };
-
-  const handleValueChange = (e) => {
-    const newValue = e.target.value;
-    setValue(newValue);
-    onChange({ column, operator, value: newValue });
-  };
+  const { column = '', operator = 'gt', value = '' } = config;
+  const update = (changes) => onChange({ column, operator, value, ...changes });
 
   return (
     <div className="config-card">
       <ColumnSelect
         label="Column"
         value={column}
-        onChange={handleColumnChange}
+        onChange={(newColumn) => update({ column: newColumn })}
         columnOptions={columnOptions}
         placeholder="e.g., age"
       />
@@ -55,7 +31,7 @@ export default function FilterConfig({ config, onChange, columnOptions = [] }) {
               key={op.value}
               type="button"
               className={`config-chip${operator === op.value ? ' config-chip--selected' : ''}`}
-              onClick={() => handleOperatorChange(op.value)}
+              onClick={() => update({ operator: op.value })}
             >
               {op.label}
             </button>
@@ -68,7 +44,7 @@ export default function FilterConfig({ config, onChange, columnOptions = [] }) {
         <input
           type="text"
           value={value}
-          onChange={handleValueChange}
+          onChange={(e) => update({ value: e.target.value })}
           placeholder="e.g., 18"
           className="config-input"
         />

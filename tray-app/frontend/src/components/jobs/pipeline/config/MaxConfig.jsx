@@ -1,25 +1,13 @@
-import { useState, useEffect } from 'react';
 import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 export default function MaxConfig({ config, onChange, columnOptions = [] }) {
-  const [column, setColumn] = useState(config.column || '');
-
-  useEffect(() => {
-    setColumn(config.column || '');
-  }, [config]);
-
-  const handleColumnChange = (newColumn) => {
-    setColumn(newColumn);
-    onChange({ column: newColumn });
-  };
-
   return (
     <div className="config-card">
       <ColumnSelect
         label="Column"
-        value={column}
-        onChange={handleColumnChange}
+        value={config.column || ''}
+        onChange={(column) => onChange({ column })}
         columnOptions={columnOptions}
         placeholder="e.g., salary"
         required

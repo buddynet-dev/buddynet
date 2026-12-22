@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react';
 import ColumnSelect from './ColumnSelect.jsx';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
@@ -14,53 +13,16 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * }} props
  */
 export default function ComputedColumnConfig({ config, onChange, columnOptions = [] }) {
-  const [leftColumn, setLeftColumn] = useState(config.leftColumn || '');
-  const [rightColumn, setRightColumn] = useState(config.rightColumn || '');
-  const [operator, setOperator] = useState(config.operator || '+');
-  const [outputColumn, setOutputColumn] = useState(config.outputColumn || '');
-
-  useEffect(() => {
-    setLeftColumn(config.leftColumn || '');
-    setRightColumn(config.rightColumn || '');
-    setOperator(config.operator || '+');
-    setOutputColumn(config.outputColumn || '');
-  }, [config]);
-
+  const { leftColumn = '', rightColumn = '', operator = '+', outputColumn = '' } = config;
   const isValid = leftColumn && rightColumn && operator && outputColumn;
-
-  const emitChange = (updates) => {
-    const newConfig = { leftColumn, rightColumn, operator, outputColumn, ...updates };
-    onChange(newConfig);
-  };
-
-  const handleLeftColumnChange = (value) => {
-    setLeftColumn(value);
-    emitChange({ leftColumn: value });
-  };
-
-  const handleRightColumnChange = (value) => {
-    setRightColumn(value);
-    emitChange({ rightColumn: value });
-  };
-
-  const handleOperatorChange = (e) => {
-    const value = e.target.value;
-    setOperator(value);
-    emitChange({ operator: value });
-  };
-
-  const handleOutputColumnChange = (e) => {
-    const value = e.target.value;
-    setOutputColumn(value);
-    emitChange({ outputColumn: value });
-  };
+  const update = (changes) => onChange({ leftColumn, rightColumn, operator, outputColumn, ...changes });
 
   return (
     <div className="config-card">
       <ColumnSelect
         label="Left Column"
         value={leftColumn}
-        onChange={handleLeftColumnChange}
+        onChange={(column) => update({ leftColumn: column })}
         columnOptions={columnOptions}
         placeholder="e.g., price"
         required
@@ -70,7 +32,7 @@ export default function ComputedColumnConfig({ config, onChange, columnOptions =
         Operator <span className="required">*</span>
         <select
           value={operator}
-          onChange={handleOperatorChange}
+          onChange={(e) => update({ operator: e.target.value })}
           className="config-select"
         >
           <option value="+">Add (+)</option>
@@ -83,7 +45,7 @@ export default function ComputedColumnConfig({ config, onChange, columnOptions =
       <ColumnSelect
         label="Right Column"
         value={rightColumn}
-        onChange={handleRightColumnChange}
+        onChange={(column) => update({ rightColumn: column })}
         columnOptions={columnOptions}
         placeholder="e.g., quantity"
         required
@@ -94,7 +56,7 @@ export default function ComputedColumnConfig({ config, onChange, columnOptions =
         <input
           type="text"
           value={outputColumn}
-          onChange={handleOutputColumnChange}
+          onChange={(e) => update({ outputColumn: e.target.value })}
           placeholder="e.g., total"
           className="config-input"
         />

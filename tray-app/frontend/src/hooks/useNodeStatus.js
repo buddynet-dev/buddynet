@@ -11,17 +11,17 @@ export function useNodeStatus() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchNodeStatus = useCallback(async () => {
-    try {
-      const data = await getNodeStatus();
-      setStatus(data);
-      setError(null);
-    } catch {
-      setError("Local node status unavailable");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchNodeStatus = useCallback(
+    () =>
+      getNodeStatus()
+        .then((data) => {
+          setStatus(data);
+          setError(null);
+        })
+        .catch(() => setError("Local node status unavailable"))
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
     fetchNodeStatus();

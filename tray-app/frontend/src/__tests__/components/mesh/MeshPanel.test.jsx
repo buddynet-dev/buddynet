@@ -163,6 +163,19 @@ describe('MeshPanel - cancel job', () => {
     expect(screen.getByText('Cancel failed')).toBeTruthy();
   });
 
+  it('does not show the cancel error of one job on the next one', async () => {
+    vi.mocked(cancelJob).mockRejectedValue(new Error('Cancel failed'));
+    mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'RUNNING' } });
+    const user = userEvent.setup();
+
+    const { rerender } = render(<MeshPanel appState="running" jobId="job-1" />);
+    await user.click(screen.getByRole('button', { name: 'cancel job' }));
+    expect(screen.getByText('Cancel failed')).toBeTruthy();
+
+    rerender(<MeshPanel appState="running" jobId="job-2" />);
+    expect(screen.queryByText('Cancel failed')).toBeNull();
+  });
+
   it('resets the parent state when polling observes a canceled job', () => {
     mockHooks({ progress: { totalTasks: 8, completed: 3, status: 'CANCELED' } });
     const onCanceled = vi.fn();

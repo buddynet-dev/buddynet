@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react';
 import '../../../../css/jobs/pipeline/ConfigStyles.css';
 
 /**
@@ -13,24 +12,15 @@ import '../../../../css/jobs/pipeline/ConfigStyles.css';
  * }} props
  */
 function ConcatColumnConfig({ config, onChange, columnOptions = [] }) {
-  const selectedColumns = config.columns || [];
-  const [outputColumn, setOutputColumn] = useState(config.outputColumn || '');
-
-  useEffect(() => {
-    setOutputColumn(config.outputColumn || '');
-  }, [config]);
+  const { columns: selectedColumns = [], outputColumn = '' } = config;
+  const update = (changes) => onChange({ columns: selectedColumns, separator: ' ', outputColumn, ...changes });
 
   const toggle = (col) => {
-    const next = selectedColumns.includes(col)
-      ? selectedColumns.filter((c) => c !== col)
-      : [...selectedColumns, col];
-    onChange({ columns: next, separator: ' ', outputColumn });
-  };
-
-  const handleOutputColumnChange = (e) => {
-    const value = e.target.value;
-    setOutputColumn(value);
-    onChange({ columns: selectedColumns, separator: ' ', outputColumn: value });
+    update({
+      columns: selectedColumns.includes(col)
+        ? selectedColumns.filter((c) => c !== col)
+        : [...selectedColumns, col],
+    });
   };
 
   const isValid = selectedColumns.length >= 2 && outputColumn.trim() !== '';
@@ -61,7 +51,7 @@ function ConcatColumnConfig({ config, onChange, columnOptions = [] }) {
         <input
           type="text"
           value={outputColumn}
-          onChange={handleOutputColumnChange}
+          onChange={(e) => update({ outputColumn: e.target.value })}
           placeholder="e.g., full_name"
           className="config-input"
         />
