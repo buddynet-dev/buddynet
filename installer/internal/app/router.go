@@ -24,7 +24,7 @@ const (
 type AppState struct {
 	Config         domain.RegistryConfig
 	ConfigLoaded   bool  // false means running on defaults
-	ConfigParseErr error // set when Config_File exists but is unparseable
+	ConfigParseErr error // set when the config file exists but cannot be parsed
 	Platform       domain.PlatformInfo
 	DockerCLI      bool // true when the docker CLI is available
 	DockerDaemon   bool // true when the docker daemon is reachable

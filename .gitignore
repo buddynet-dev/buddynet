@@ -32,17 +32,13 @@ build/
 ### VS Code ###
 .vscode/
 
-### Kiro / Claude ###
+### Local tool settings ###
 .kiro/
 .claude/
-projectPlan.txt
 
 ### Test data ###
 *.csv
-SOURCE NODE PIPELINE.txt
 .jqwik-database
-ShortBigFileTest.java
-run-short-test.cmd
 
 ### Env ###
 .env

@@ -32,7 +32,7 @@ import java.util.function.Predicate;
  * source file generation.
  *
  * <p>Every downloaded chunk retains its source identity and byte range inside
- * the bundle. Until execution is bundle-aware, a claimed cached task is
+ * the bundle. A claimed cached task is
  * materialized as a short-lived header-plus-payload file.</p>
  */
 @Component

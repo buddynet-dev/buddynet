@@ -1,7 +1,5 @@
 # Frontend API Contract
 
-Verified against the current documentation branch on 2026-06-21.
-
 The React frontend talks to the local TrayApplication backend. The browser
 does not call the registry service or remote worker nodes directly.
 
@@ -45,8 +43,8 @@ sequenceDiagram
 | Method | Path | Frontend caller | Purpose |
 |---|---|---|---|
 | `POST` | `/local-files/select` | `localFilesApi.selectLocalFile()` | Open the native file picker, register a CSV, and return schema metadata. |
-| `GET` | `/local-files/{fileId}` | Restore/debug flow | Read registered local file metadata. |
-| `DELETE` | `/local-files/{fileId}` | Cleanup flow | Remove a local file registration. |
+| `GET` | `/local-files/{fileId}` | Not used by the UI | Read registered local file metadata. |
+| `DELETE` | `/local-files/{fileId}` | Not used by the UI | Remove a local file registration. |
 | `POST` | `/jobs` | `jobsApi.createJob()` | Create a source-node job from a registered file and SQL pipeline. |
 | `GET` | `/jobs/{jobId}` | `jobsApi.getJobProgress()` | Poll distributed job progress. |
 | `POST` | `/jobs/{jobId}/cancel` | `jobsApi.cancelJob()` | Cancel the active job. |
@@ -248,6 +246,7 @@ Response:
 [
   {
     "nodeId": "550e8400-e29b-41d4-a716-446655440000",
+    "displayName": "Alice's Laptop",
     "ip": "192.168.1.42",
     "port": 8080,
     "lastSeen": "2026-06-21T12:00:00Z"
@@ -266,6 +265,7 @@ Response:
 ```json
 {
   "nodeId": "550e8400-e29b-41d4-a716-446655440000",
+  "displayName": "Alice's Laptop",
   "ip": "192.168.1.42",
   "port": 8080,
   "lifecycleState": "REGISTERED",
@@ -350,8 +350,9 @@ Response shape is the same as `GET /worker/status`.
 
 The settings drawer uses `fetch` directly instead of the shared API wrappers.
 It still uses the same `VITE_API_BASE_URL` value. It can update the registry
-URL, advertised network interface, and preferred backend port; the app must be
-restarted before saved values take effect.
+URL, display name, advertised network interface, and preferred backend port. The
+registry URL and display name apply immediately; interface and port changes
+require a restart.
 
 ### Get Settings
 
@@ -365,6 +366,7 @@ Response:
 {
   "registryUrl": "https://registry.example.com",
   "nodeInterface": "wlan0",
+  "displayName": "Alice's Laptop",
   "serverPort": 8080
 }
 ```
@@ -403,6 +405,7 @@ Request:
 {
   "registryUrl": "https://registry.example.com",
   "nodeInterface": "wlan0",
+  "displayName": "Alice's Laptop",
   "serverPort": 8080
 }
 ```
@@ -416,7 +419,7 @@ Content-Type: text/plain
 saved
 ```
 
-The app needs a restart before saved settings take effect.
+A display name longer than 64 characters returns `400 Bad Request`.
 
 ## Visual Pipeline Contract
 
@@ -462,7 +465,7 @@ eq ne lt lte gt gte = != < <= > >=
 
 | Hook | Endpoint | Interval | Stop condition |
 |---|---|---:|---|
-| `useJobProgress(jobId)` | `GET /jobs/{jobId}` | 1s | `COMPLETED`, `FAILED`, `CANCELED`, or no `jobId`. |
+| `useJobProgress(jobId)` | `GET /jobs/{jobId}` | 1s | `COMPLETED`, `FAILED`, `CANCELED`, `404`, or no `jobId`. |
 | `useActiveNodes()` | `GET /nodes` | 2s | Component unmount. |
 | `useWorkerStatus()` | `GET /worker/status` | 2s | Component unmount. |
 | `useNodeStatus()` | `GET /node/status` | Once on mount | Component unmount. |

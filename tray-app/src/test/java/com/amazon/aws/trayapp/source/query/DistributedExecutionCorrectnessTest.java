@@ -17,23 +17,17 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based test for end-to-end distributed execution correctness.
- * 
- * Tests Property 31: Distributed execution correctness
- * - Generate random valid queries and datasets
- * - Execute on single machine vs distributed (per_chunk + combine)
- * - Compare results for equivalence
- * - Validates: Requirements 15.1, 15.2, 15.3, 15.4
+ * Runs generated queries on generated datasets twice, once on the whole dataset
+ * and once as per-chunk queries plus a combine query, and checks that both give
+ * the same result.
  */
 class DistributedExecutionCorrectnessTest {
     
     private final QueryPlannerService planner = new QueryPlannerService(
             new QueryValidatorService(), new AggregationRewriter(), true);
     
-    // ========== Property 31: Distributed Execution Correctness ==========
-    
     @Property(tries = 50) // Fewer iterations due to execution cost
-    @Label("Property 31a: Simple SELECT distributed correctness")
+    @Label("Simple SELECT: distributed result matches a single run")
     void simpleSelectDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("simpleSelectQuery") String sql) throws Exception {
@@ -44,7 +38,7 @@ class DistributedExecutionCorrectnessTest {
         // Execute on complete dataset (single machine)
         List<Row> expectedResult = executeSingleMachine(sql, dataset);
         
-        // Execute distributed: per_chunk on chunks, then combine
+        // Execute distributed: per-chunk SQL on each chunk, then combine
         List<Row> actualResult = executeDistributed(result, dataset);
         
         // Compare results (order-independent for queries without ORDER BY)
@@ -52,7 +46,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31b: COUNT aggregation distributed correctness")
+    @Label("COUNT aggregation: distributed result matches a single run")
     void countAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("countQuery") String sql) throws Exception {
@@ -67,7 +61,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31c: SUM aggregation distributed correctness")
+    @Label("SUM aggregation: distributed result matches a single run")
     void sumAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("sumQuery") String sql) throws Exception {
@@ -82,7 +76,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31d: AVG aggregation distributed correctness")
+    @Label("AVG aggregation: distributed result matches a single run")
     void avgAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("avgQuery") String sql) throws Exception {
@@ -98,7 +92,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31e: MIN/MAX aggregation distributed correctness")
+    @Label("MIN/MAX aggregation: distributed result matches a single run")
     void minMaxAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("minMaxQuery") String sql) throws Exception {
@@ -113,7 +107,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31f: GROUP BY aggregation distributed correctness")
+    @Label("GROUP BY aggregation: distributed result matches a single run")
     void groupByAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("groupByQuery") String sql) throws Exception {
@@ -128,7 +122,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31g: WHERE with aggregation distributed correctness")
+    @Label("WHERE with aggregation: distributed result matches a single run")
     void whereWithAggregationDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("whereAggregationQuery") String sql) throws Exception {
@@ -143,7 +137,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31h: ORDER BY distributed correctness")
+    @Label("ORDER BY: distributed result matches a single run")
     void orderByDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("orderByQuery") String sql) throws Exception {
@@ -159,7 +153,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     @Property(tries = 50)
-    @Label("Property 31i: Mixed aggregations distributed correctness")
+    @Label("Mixed aggregations: distributed result matches a single run")
     void mixedAggregationsDistributedCorrectness(
             @ForAll("csvDataset") CsvDataset dataset,
             @ForAll("mixedAggregationQuery") String sql) throws Exception {
@@ -193,7 +187,7 @@ class DistributedExecutionCorrectnessTest {
     }
     
     /**
-     * Execute distributed: per_chunk on chunks, then combine.
+     * Execute distributed: per-chunk SQL on each chunk, then combine.
      */
     private List<Row> executeDistributed(PlanningResult result, CsvDataset dataset) throws SQLException {
         List<List<Row>> partialResults = new ArrayList<>();
@@ -201,7 +195,7 @@ class DistributedExecutionCorrectnessTest {
         // Split dataset into chunks
         List<CsvDataset> chunks = splitIntoChunks(dataset, 3); // 3 chunks
         
-        // Execute per_chunk on each chunk and collect column metadata
+        // Execute the per-chunk SQL on each chunk and collect column metadata
         ResultSetMetaData perChunkMetadata = null;
         for (CsvDataset chunk : chunks) {
             try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {

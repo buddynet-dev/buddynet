@@ -63,7 +63,8 @@ const (
 )
 
 // UpdateModel implements the update flow screen.
-// Steps: resolve tag -> pull new image -> stop old -> record old ref -> remove old -> create new.
+// Steps: resolve tag -> pull new image -> stop old -> remove old -> create new.
+// The old image reference is kept so the previous container can be recreated.
 type UpdateModel struct {
 	state       *app.AppState
 	theme       Theme

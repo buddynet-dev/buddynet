@@ -79,9 +79,7 @@ public class QueryValidatorService {
     }
 
     /**
-     * Detects SQL constructs that cannot be safely split across workers.
-     * In anticipation of a possible future local-only workflow extension, the error messages
-     * contain 'in distributed mode' explicitly.
+     * Rejects SQL constructs that cannot be split into per-chunk queries.
      */
     private void detectNonParallelizable(Select select) throws NonParallelizableException {
         PlainSelect plainSelect;

@@ -15,6 +15,8 @@ The query planner transforms a single SQL query into two queries for distributed
 - `MIN(column)` - Minimum value
 - `MAX(column)` - Maximum value
 
+`SUM`, `AVG`, `MIN` and `MAX` need a numeric column.
+
 ### Query Clauses
 - `SELECT` - Column selection (including `SELECT *`)
 - `WHERE` - Row filtering with all standard conditions
@@ -31,6 +33,7 @@ The query planner transforms a single SQL query into two queries for distributed
 - **Null checks**: `IS NULL`, `IS NOT NULL`
 - **Arithmetic**: `+`, `-`, `*`, `/` (in expressions and inside aggregate
   arguments, e.g. `SUM(price * quantity)`)
+- **Concatenation**: `CONCAT_WS` on string columns
 
 ## Not Supported
 

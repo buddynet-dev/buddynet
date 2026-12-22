@@ -9,7 +9,7 @@ func TestTooSmallModel(t *testing.T) {
 	m := NewTooSmallModel(35, 18)
 	view := m.View()
 
-	for _, want := range []string{"80x24", "35x18", "ctrl+c", "Resize"} {
+	for _, want := range []string{"40x24", "35x18", "ctrl+c", "Resize"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q", want)
 		}

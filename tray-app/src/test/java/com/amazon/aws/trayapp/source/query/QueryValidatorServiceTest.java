@@ -16,12 +16,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Tests for {@link QueryValidatorService}: SQL syntax checks and rejection of
- * constructs that can't be safely split across distributed workers (window
- * functions, DISTINCT without GROUP BY, subqueries, HAVING). Each case here
- * exercises exactly one fixed SQL shape - unlike
- * {@link QueryValidatorServicePropertyTest}'s remaining checks, generating a
- * random schema column count added nothing since the SQL shape itself never
- * varied, so these are plain {@code @Test}/{@code @ParameterizedTest} cases.
+ * constructs that cannot be split across workers, such as window functions,
+ * DISTINCT without GROUP BY, subqueries and HAVING.
  */
 class QueryValidatorServiceTest {
 

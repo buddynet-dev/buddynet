@@ -33,7 +33,7 @@ sequenceDiagram
 
     UI->>Source: Select local CSV
     Source->>Source: Detect schema and start prechunking
-    Source->>Registry: Heartbeat workerVisibleWork=true
+    Source->>Registry: Heartbeat hasJob=true
     Worker->>Registry: Heartbeat / discover source URLs
     Registry-->>Worker: Active source URL
     Worker->>Source: GET /jobs/tasks/claim-chunk with staging headers
@@ -71,7 +71,7 @@ even before there is a submitted job.
 
 ## Phase 2: Registry Discovery
 
-The source advertises `workerVisibleWork=true` through the registry when it has
+The source advertises `hasJob=true` through the registry when it has
 remote-eligible prepared chunks. Worker nodes learn about that source URL from
 heartbeat responses and add it to their local polling queue.
 
@@ -162,8 +162,9 @@ After execution, the worker reports the partial result back to the source.
 
 There are two formats:
 
-- `QUERY_RESULT_JSON` for small aggregate-style partials.
-- `ARROW_IPC_STREAM` for detail rows or high-cardinality partials.
+- `ARROW_IPC_STREAM`, the default for every result.
+- `QUERY_RESULT_JSON`, used for small aggregate-style partials when
+  `query.result.transport=auto`.
 
 Result reporting uses a separate reporter pool. The default is:
 

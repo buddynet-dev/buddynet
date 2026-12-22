@@ -62,11 +62,6 @@
     inset  1px  1px 0 0 var(--win98-dark-shadow),
     inset -1px -1px 0 0 var(--win98-light);
 
-  /* legacy aliases used by existing components */
-  --color-idle:       var(--color-ok);
-  --color-active:     var(--color-accent);
-  --color-processing: var(--color-warn);
-
   /* ── Spacing ────────────────────────────────────────── */
   --space-xs: 4px;
   --space-sm: 8px;

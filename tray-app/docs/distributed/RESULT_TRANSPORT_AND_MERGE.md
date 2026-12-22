@@ -17,8 +17,9 @@ move from worker to source.
 
 ## JSON Partial Results
 
-JSON partial results are used for small result sets, especially aggregate
-queries where each chunk returns only a few rows.
+With `query.result.transport=auto`, JSON partial results are used for small
+result sets, especially aggregate queries where each chunk returns only a few
+rows.
 
 Example:
 
@@ -72,6 +73,7 @@ The decision rules are:
 - detail `SELECT` without `GROUP BY` uses Arrow IPC;
 - pure aggregate without `GROUP BY` uses JSON;
 - grouped aggregate estimates group cardinality from a source sample;
+- a sample with too few rows uses JSON;
 - low group cardinality uses JSON;
 - high group cardinality uses Arrow IPC;
 - uncertain cases default to Arrow IPC.
@@ -237,7 +239,7 @@ fast local disk and a slow or noisy network.
 ## Why Aggregates Are Usually Better
 
 For aggregate queries with low group cardinality, each worker returns a tiny
-JSON result. Network and merge costs are small, so distributed execution has a
+result. Network and merge costs are small, so distributed execution has a
 better chance to help.
 
 However, even aggregates can lose to baseline if staging or scheduling takes

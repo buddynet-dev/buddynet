@@ -38,8 +38,7 @@ public final class IconResourceLoader {
     }
 
     /**
-     * Returns the stub icon (white square).
-     * NOTE: The path to the stub icon is hardcoded.
+     * Returns the stub icon (the green tray icon).
      * @return the input stream of the stub icon.
      */
     private static InputStream getStubIcon() {
@@ -47,7 +46,7 @@ public final class IconResourceLoader {
 
         if (is == null) {
             throw new IllegalStateException("The hardcoded stub icon '/icons/icon_green.png'" +
-                    " is missing from the classpath. FIX");
+                    " is missing from the classpath");
         }
 
         return is;

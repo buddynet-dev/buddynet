@@ -8,7 +8,7 @@ import (
 )
 
 // TooSmallModel implements the fallback screen displayed when the terminal
-// dimensions are below the minimum supported size (80 columns by 24 rows).
+// dimensions are below the minimum supported size (40 columns by 24 rows).
 // It renders a no-color plain-text message, keeps the application running,
 // and keeps the quit control reachable.
 type TooSmallModel struct {
@@ -49,7 +49,7 @@ func (m TooSmallModel) View() string {
 	b.WriteString("Terminal too small\n")
 	b.WriteByte('\n')
 	b.WriteString(fmt.Sprintf("  Current size: %dx%d\n", m.width, m.height))
-	b.WriteString("  Minimum size: 80x24\n")
+	b.WriteString("  Minimum size: 40x24\n")
 	b.WriteByte('\n')
 	b.WriteString("  Resize your terminal to continue.\n")
 	b.WriteByte('\n')

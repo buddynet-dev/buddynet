@@ -23,6 +23,7 @@ Request:
 ```json
 {
   "nodeId": "550e8400-e29b-41d4-a716-446655440000",
+  "displayName": "Alice's Laptop",
   "ip": "192.168.1.42",
   "port": 8080
 }
@@ -33,6 +34,7 @@ Validation:
 | Field | Rule |
 |---|---|
 | `nodeId` | Required UUID. |
+| `displayName` | Optional string, at most 64 characters. |
 | `ip` | Required non-blank string. |
 | `port` | Integer from `1` to `65535`. |
 
@@ -65,6 +67,7 @@ Request:
 ```json
 {
   "nodeId": "550e8400-e29b-41d4-a716-446655440000",
+  "displayName": "Alice's Laptop",
   "ip": "192.168.1.42",
   "port": 8080,
   "hasJob": true
@@ -76,6 +79,7 @@ Validation:
 | Field | Rule |
 |---|---|
 | `nodeId` | Required UUID. |
+| `displayName` | Optional string, at most 64 characters. |
 | `ip` | Required non-blank string. |
 | `port` | Integer from `1` to `65535`. |
 | `hasJob` | Boolean. |
@@ -88,13 +92,13 @@ Response for a known node:
   "nodeId": "550e8400-e29b-41d4-a716-446655440000",
   "lastSeen": "2026-06-21T12:00:01Z",
   "jobNodeUrls": [
-    "http://192.168.1.42:8080"
+    "http://192.168.1.57:8080"
   ]
 }
 ```
 
-`jobNodeUrls` contains active nodes that most recently heartbeated with
-`hasJob=true`. The URLs are built as:
+`jobNodeUrls` contains the other active nodes (never the caller) that most
+recently heartbeated with `hasJob=true`. The URLs are built as:
 
 ```text
 http://{ip}:{port}
@@ -123,6 +127,7 @@ Response:
 [
   {
     "nodeId": "550e8400-e29b-41d4-a716-446655440000",
+    "displayName": "Alice's Laptop",
     "ip": "192.168.1.42",
     "port": 8080,
     "lastSeen": "2026-06-21T12:00:01Z"
@@ -137,7 +142,7 @@ returned. `registeredAt` is intentionally not included in this list response.
 
 - The registry keeps state in memory.
 - A node is active while its latest heartbeat is within the staleness threshold.
-- A scheduled cleanup removes very old nodes after ten times the staleness
+- A cleanup every 30 seconds removes very old nodes after ten times the staleness
   threshold.
 - The registry does not contact TrayApplication nodes directly; nodes pull
   discovery data from the registry through heartbeats and `GET /nodes`.

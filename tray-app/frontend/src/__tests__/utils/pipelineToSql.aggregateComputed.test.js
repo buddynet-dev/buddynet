@@ -127,10 +127,7 @@ describe('pipelineToSql - filter with string values', () => {
 });
 
 describe('pipelineToSql - computed columns referencing earlier computed columns', () => {
-  it('validator allows referencing earlier computed alias in later arithmetic', () => {
-    // This tests the frontend generation — the backend validator change
-    // allows the alias reference. The frontend still inlines for aggregates,
-    // but a second computed column referencing the first is valid SQL in DuckDB.
+  it('lets a computed column reference an earlier one', () => {
     const ops = [
       { id: '1', type: 'computedColumn', config: { leftColumn: 'a', rightColumn: 'b', operator: '+', outputColumn: 'ab' } },
       { id: '2', type: 'computedColumn', config: { leftColumn: 'ab', rightColumn: 'c', operator: '*', outputColumn: 'abc' } }

@@ -128,7 +128,7 @@ source.task.assignment.timeout=120s
 
 `source.task.assignment.retry-delay-ms`
 
-Background interval for retrying timed-out assignments.
+How often the source checks for timed-out assignments and requeues them.
 
 ```properties
 source.task.assignment.retry-delay-ms=1000
@@ -136,20 +136,20 @@ source.task.assignment.retry-delay-ms=1000
 
 ## Worker HTTP Timeouts
 
-`worker.task-claim.connect-timeout-ms`
+`worker.staging.connect-timeout-ms`
 
 Connection timeout when a worker contacts a source node.
 
 ```properties
-worker.task-claim.connect-timeout-ms=2000
+worker.staging.connect-timeout-ms=2000
 ```
 
-`worker.task-claim.read-timeout-ms`
+`worker.staging.read-timeout-ms`
 
 Read timeout for claiming and downloading a task chunk.
 
 ```properties
-worker.task-claim.read-timeout-ms=30000
+worker.staging.read-timeout-ms=300000
 ```
 
 Increase this if workers time out while downloading large chunks on a slow

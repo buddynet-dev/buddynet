@@ -11,8 +11,8 @@ When enabled, the app emits `[benchmark]` log lines:
 
 - **Per-job summary** — file, chunk count, chunk size, local/remote task split, total
   wall time, and merge time.
-- **Per-drain summary** — per-phase timing (`execute`, and `claim+download`/`report`
-  for remote tasks) with avg/max/total across the tasks in that drain.
+- **Per-drain summary** — per-phase timing (such as `duckdb-query` and
+  `execute`) with avg/max/total across the tasks in that drain.
 - **Baseline comparison** (optional) — runs the same query against the whole file with a
   single in-process DuckDB connection (no chunking, no HTTP) and reports how much
   overhead distribution adds. This is the apples-to-apples "what could this machine do
@@ -95,7 +95,8 @@ you; the SQL is shown here for reference:
 
 - If **`execute` dominates** the drain, you are compute-bound — chunk size and DuckDB
   are the levers.
-- If **`claim+download` or `report` dominate** (remote tasks), you are network-bound —
+- If a drain of remote tasks has a low **`util`**, the worker mostly waited for downloads
+  and you are network-bound —
   overlapping transfer with compute is the lever.
 - The **baseline comparison** tells you what BuddyNet adds on top of plain DuckDB. For
   CSV scans the baseline wins, also with several machines: see

@@ -41,7 +41,7 @@ cd tray-app; .\mvnw.cmd spring-boot:run
 With benchmarking turned on:
 
 ```powershell
-.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
+cd tray-app; .\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--benchmark.enabled=true --benchmark.baseline=true"
 ```
 
 ## Frontend Dev Server
@@ -55,5 +55,6 @@ cd tray-app\frontend; npm install; npm run dev
 ```powershell
 cd registry; .\mvnw.cmd test
 cd ..\tray-app; .\mvnw.cmd test
-cd frontend; npm test
+cd frontend; npm install; npm test
+cd ..\..\installer; go test ./...
 ```

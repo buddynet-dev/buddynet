@@ -23,10 +23,4 @@ public class TrayConfigurationTest {
             assertEquals(mockTray, result);
         }
     }
-
-    // Whether a tray is actually available is now decided up front by
-    // SystemTraySupportCondition (see SystemTraySupportConditionTest) -
-    // TrayConfiguration is only ever instantiated by Spring once that
-    // condition has already passed, so this bean method itself has nothing
-    // left to validate.
 }

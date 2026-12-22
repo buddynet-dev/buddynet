@@ -1,7 +1,5 @@
 # Frontend Structure
 
-Verified against the current documentation branch on 2026-06-21.
-
 The frontend is a Vite/React single-page dashboard for the local
 TrayApplication node. It lets a user select a local CSV, compose a pipeline
 with step controls, dispatch a distributed job, watch mesh/progress state, and
@@ -59,7 +57,7 @@ flowchart TD
 | Schema-aware controls | Column dropdowns come from the selected file schema. Numeric and string operations receive filtered column lists. |
 | SQL submitted to backend | The UI converts operations with `pipelineToSql()` and submits the SQL string as `pipeline`. |
 | Mesh-first monitoring | `MeshPanel` shows nodes, source/worker roles, progress, cancellation, and result download. |
-| Local settings drawer | `SettingsPanel` reads/writes registry URL, advertised interface, and server port. |
+| Local settings drawer | `SettingsPanel` reads/writes registry URL, display name, advertised interface, and server port. |
 | Persistent active job | `App.jsx` stores the active job id and phase in `localStorage` so reloads can restore the run view. |
 
 ## File Tree
@@ -83,6 +81,7 @@ tray-app/frontend/src/
 |   |-- usePolling.js
 |   `-- useWorkerStatus.js
 |-- utils/
+|   |-- effectiveColumns.js
 |   |-- formatDate.js
 |   |-- formatError.js
 |   |-- pipelineDescription.js
@@ -104,8 +103,8 @@ tray-app/frontend/src/
 |   |           |-- MaxConfig.jsx
 |   |           |-- MinConfig.jsx
 |   |           |-- OrderByConfig.jsx
-|   |           `-- SelectConfig.jsx
-|   |           |-- SumConfig.jsx
+|   |           |-- SelectConfig.jsx
+|   |           `-- SumConfig.jsx
 |   |-- mesh/
 |   |   `-- MeshPanel.jsx
 |   `-- settings/
@@ -130,7 +129,7 @@ tray-app/frontend/src/
 ### `App.jsx`
 
 - Owns the current `jobId`.
-- Tracks app phase: `idle`, `running`, or `done`.
+- Tracks app phase: `idle`, `running`, `done`, or `failed`.
 - Persists active job state in `localStorage`.
 - Updates the browser title and favicon through `tabStatus`.
 - Renders the header, settings drawer, job builder, and mesh panel.
@@ -194,9 +193,9 @@ tray-app/frontend/src/
 
 - reads current settings from `GET /settings`;
 - reads interface options from `GET /settings/interfaces`;
-- writes registry URL, advertised network interface, and backend port settings
+- writes registry URL, display name, advertised network interface, and backend port settings
   with `PUT /settings`;
-- reminds the user that restart is needed for changes to apply.
+- reminds the user that interface and port changes need a restart.
 
 ## API Layer Responsibilities
 
@@ -260,9 +259,6 @@ flowchart LR
     D --> E["FormData pipeline field"]
 ```
 
-`pipelineSerializer.js` still exposes object serialization helpers for tests
-or future structured pipeline submission, but current job creation sends SQL.
-
 ## Current User Journey
 
 ```text
@@ -279,14 +275,3 @@ Dashboard
     Running progress and cancel action
     Result download after completion
 ```
-
-## What Changed From The Older Notes
-
-| Older notes said | Current branch does |
-|---|---|
-| `POST /jobs` includes `chunkSizeBytes`. | `POST /jobs` sends only `fileId` and `pipeline`. |
-| Job progress/result/worker endpoints were planned. | They are implemented and used by the UI. |
-| The pipeline UI used `LeftSidebar`, `PipelineCanvas`, and `OperationBlock`. | The app renders `StepBuilder` with inline config panels. |
-| The main status UI was a collapsible right sidebar. | The app renders `MeshPanel` as the primary monitoring surface. |
-| Pipeline operations were limited to select/filter/aggregate/sort. | Computed numeric columns and concat string columns are supported. |
-| `/registry/status` used `lastChecked`. | Backend returns `lastSuccessfulHeartbeatAt` and `lastFailedCheckAt`. |

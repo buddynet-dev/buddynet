@@ -14,24 +14,16 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Property-based tests for {@link QueryValidatorService} - kept here only for
- * the checks that genuinely benefit from generated input: arbitrary invalid
- * column names, arbitrary LIMIT/OFFSET magnitudes, and the small enumerated
- * set of window functions / non-column GROUP BY shapes. Checks that exercise
- * exactly one fixed SQL shape (DISTINCT/subquery/HAVING rejection, null/empty
- * SQL, non-SELECT statements, generic syntax errors) moved to
- * {@link QueryValidatorServiceTest} as plain {@code @Test}/
- * {@code @ParameterizedTest} cases - generating schemas with a random column
- * count added nothing when the SQL shape itself never varied.
+ * Property-based tests for {@link QueryValidatorService} covering checks whose
+ * input varies: unknown column names, LIMIT and OFFSET values, window functions
+ * and GROUP BY expressions. Fixed SQL shapes are in {@link QueryValidatorServiceTest}.
  */
 class QueryValidatorServicePropertyTest {
 
     private final QueryValidatorService validator = new QueryValidatorService();
 
-    // DuckDB's EXPLAIN-based syntax/binder check runs before our own schema
-    // check, so an unresolvable column is always caught there first and
-    // surfaces as InvalidSqlException, never SchemaValidationException -
-    // confirmed by direct probing of the real validator, not assumed.
+    // DuckDB binds the query before the schema check runs, so an unknown column is
+    // reported as InvalidSqlException rather than SchemaValidationException.
     @Property
     void invalidColumnInSelectIsRejectedAsInvalidSql(
             @ForAll("validSchema") CsvSchema schema,
@@ -133,10 +125,8 @@ class QueryValidatorServicePropertyTest {
         return Arbitraries.of("LAG", "LEAD", "FIRST_VALUE", "LAST_VALUE", "NTH_VALUE");
     }
 
-    // GROUP BY on anything other than a plain column reference is rejected,
-    // regardless of which non-column shape it is (function call, arithmetic,
-    // positional index, or a mix of a plain column and a non-column
-    // expression) - one rule, exercised across its different SQL shapes.
+    // Only plain columns are allowed in GROUP BY: no function calls, arithmetic or
+    // positional indexes, alone or mixed with a plain column.
     @Property
     void groupByOnNonColumnExpressionIsRejected(
             @ForAll("validSchema") CsvSchema schema,

@@ -16,13 +16,6 @@ import static org.assertj.core.api.Assertions.*;
  * Tests for {@link AggregationRewriter}: how it splits each aggregate
  * function into a per-chunk expression (run on each worker) and a combine
  * expression (run over the partial results).
- *
- * <p>Function names and column/alias identifiers are fixed examples rather
- * than generated values - the rewriter treats column/alias text as opaque
- * pass-through strings, and the function-name space (COUNT/SUM/MIN/MAX/AVG)
- * is small and fully enumerated by {@code @ValueSource} below, so plain
- * parameterized cases give exactly the same coverage as property-based
- * generation here, with far less ceremony.
  */
 class AggregationRewriterTest {
 

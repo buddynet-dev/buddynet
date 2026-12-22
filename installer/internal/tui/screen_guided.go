@@ -10,7 +10,7 @@ import (
 // guidedIntroText is the friendly summary shown with a typewriter effect.
 const guidedIntroText = "We'll set up the BuddyNet registry on this machine."
 
-// GuidedInstallModel implements the Standard_Mode install screen.
+// GuidedInstallModel implements the guided install screen.
 // It applies documented defaults (port 1881, staleness 1500ms) without
 // prompting and uses plain-language labels only.
 type GuidedInstallModel struct {

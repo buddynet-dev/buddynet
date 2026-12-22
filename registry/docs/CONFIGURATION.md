@@ -48,21 +48,11 @@ registry.staleness-threshold-ms=5000
 
 The registry evicts very old nodes after ten times this threshold. With the
 current default, nodes stop appearing as active after about five seconds and are
-removed from memory after about fifty seconds.
+removed from memory after 50 to 80 seconds, because the cleanup runs every 30
+seconds. The installer sets 1500 ms unless you change it.
 
 Use a lower value for fast local tests and a higher value if nodes heartbeat
 less frequently or the network is slow.
-
-## Logging
-
-The default properties enable detailed controller logging:
-
-```properties
-logging.level.com.amazon.aws.registry.node.NodeController=DEBUG
-```
-
-This is useful when checking registration and heartbeat traffic during local
-development.
 
 ## Docker Port
 
