@@ -4,6 +4,9 @@ This document explains the complete runtime workflow for distributed CSV query
 execution. It focuses on what happens between one source node and one or more
 worker nodes.
 
+This is how jobs run by default. With `source.distribute=false`, the source runs a job as
+one local DuckDB query instead and other nodes are not involved.
+
 ## Actors
 
 - Source node: the computer that selected the CSV and submitted the query.
@@ -129,8 +132,8 @@ For each remote poll, the source tries to assign an executable task first:
 5. If there is no worker-visible work, return `204`.
 
 The source local worker separately claims local work. Source-owned chunks are
-reserved for the source first. Depending on staging ownership and fallback
-rules, the source can also execute unassigned remote-eligible tasks.
+reserved for the source first. After that it takes remote-eligible tasks, starting with
+those no worker has staged.
 
 ## Phase 6: Worker Execution
 
@@ -196,12 +199,11 @@ If the source user submits a job while a worker is downloading a staging chunk:
    again for execution work.
 5. When the worker polls again, the source prefers tasks whose chunks that
    worker has acknowledged as cached.
-6. If the worker is too slow or has not cached enough chunks, the source may
-   execute unassigned remote-eligible tasks locally as fallback.
+6. Whenever the source runs out of its own work, it takes remaining tasks itself,
+   including ones a worker has staged but not claimed yet.
 
-This behavior is correct for fault tolerance and avoids wasting an in-flight
-download, but it means a slow staging transfer can still delay distributed
-completion if the source is waiting for worker-owned tasks.
+A slow or vanished worker therefore cannot hold up tasks it has not claimed. The cost
+is that some staged downloads go unused.
 
 ## Important Tuning Properties
 

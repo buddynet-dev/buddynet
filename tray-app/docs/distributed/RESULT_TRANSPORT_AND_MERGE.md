@@ -53,7 +53,8 @@ and streams it in bounded batches.
 
 ## Transport Selection
 
-The default config is:
+The default is `ARROW_IPC_STREAM` for every result. Automatic selection is opt-in,
+because estimating cardinality reads the whole file before the job starts:
 
 ```properties
 query.result.transport=auto

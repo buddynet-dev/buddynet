@@ -75,6 +75,18 @@ node id when this is empty.
 node.display-name=Alice's Laptop
 ```
 
+## Distribution
+
+`source.distribute`
+
+Whether jobs are shared with other nodes. With `false`, the source runs each job as one
+DuckDB query on the original file, and the chunking, staging and assignment settings
+below have no effect.
+
+```properties
+source.distribute=true
+```
+
 ## Chunking And Assignment
 
 `source.chunk-size`
@@ -82,7 +94,7 @@ node.display-name=Alice's Laptop
 Target CSV chunk size before row-boundary adjustment.
 
 ```properties
-source.chunk-size=256MB
+source.chunk-size=32MB
 ```
 
 Smaller chunks produce more tasks and more scheduling overhead. Larger chunks
@@ -107,8 +119,8 @@ source.prechunk.copy-workers=2
 
 `source.task.assignment.timeout`
 
-How long an assigned task may remain owned by a worker before it can be
-requeued.
+How long a task may stay assigned to a remote worker before it is requeued. Tasks
+running on the source itself never time out.
 
 ```properties
 source.task.assignment.timeout=120s
@@ -160,8 +172,7 @@ Use command-line overrides when measuring performance:
 
 `benchmark.enabled=true` prints job/drain timing summaries.
 
-`benchmark.baseline=true` also runs a local DuckDB baseline after distributed
-completion for comparison.
+`benchmark.baseline=true` also runs a plain DuckDB baseline after the job for comparison.
 
 ## Tray Settings
 

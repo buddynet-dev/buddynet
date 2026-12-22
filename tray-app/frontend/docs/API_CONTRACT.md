@@ -180,9 +180,14 @@ Response:
   "pending": 4,
   "assigned": 2,
   "completed": 3,
-  "failed": 1
+  "failed": 1,
+  "error": null,
+  "localOnly": false
 }
 ```
+
+`error` says why a `FAILED` job failed and is `null` otherwise. `localOnly` is `true`
+when the job runs on this machine without using other nodes.
 
 Status values:
 
@@ -441,6 +446,7 @@ Supported operation types:
 | `count` | Optional `column` | Adds `COUNT(*)` or `COUNT(column)`. |
 | `min` | `column` | Adds `MIN(column)`. |
 | `max` | `column` | Adds `MAX(column)`. |
+| `sum` | `column` | Adds `SUM(column)`. |
 | `average` | `column` | Adds `AVG(column)`. |
 | `orderBy` | `column`, `direction` | Adds `ORDER BY column ASC/DESC`. |
 | `computedColumn` | `leftColumn`, `rightColumn`, `operator`, `outputColumn` | Adds a derived numeric expression. |

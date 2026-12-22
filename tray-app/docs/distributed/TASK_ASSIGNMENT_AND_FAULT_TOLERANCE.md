@@ -51,9 +51,9 @@ source's local worker claims remote-eligible tasks through the fallback path
 below. With a nonzero local share, the source processes its large tail chunk
 first.
 
-The source can also claim some unassigned remote-eligible tasks as fallback.
-This prevents remote-eligible chunks from sitting forever when no worker is
-available or when a worker is too slow.
+The source also claims remote-eligible tasks. It starts with chunks no worker has
+staged, and when only staged chunks are left it takes those too. This keeps the
+source busy and lets a job finish when a worker is slow or gone.
 
 ## Remote Worker Tasks
 
@@ -119,8 +119,18 @@ The source has a timeout for assigned tasks:
 source.task.assignment.timeout=120s
 ```
 
-Tasks assigned before the timeout cutoff can be requeued. This handles workers
-that crash, lose network, or never report completion.
+Remote tasks assigned before the timeout cutoff are requeued. This handles workers
+that crash, lose network, or never report completion. Tasks running on the source
+itself never time out.
+
+## Failing Tasks
+
+A query that fails on the source fails the whole job right away, because a bad cell or
+an invalid cast would fail again on every retry. The reason is returned as `error` by
+`GET /jobs/{jobId}` and shown in the UI.
+
+A task that fails on a worker is released and tried elsewhere. After five attempts the
+job is marked failed.
 
 ## Release Path
 
@@ -141,19 +151,18 @@ There is also a recovery helper so releases can be retried asynchronously.
 Staging adds one more layer: the source may know that a worker has a staged
 chunk, or is in the middle of receiving one.
 
-The source should avoid stealing work that is already effectively reserved for
-a worker, because that would waste the staged download. But it also should not
-wait forever if the worker stops polling.
+The source prefers work that is not staged, because taking a staged chunk wastes the
+download. It still takes staged chunks once nothing else is left.
 
-That is why staging has separate timeouts:
+Staging also has its own timeouts:
 
 ```properties
 source.staging.assignment-timeout=120s
 source.staging.worker-inactivity-timeout=100s
 ```
 
-These limits let the source eventually recover remote-eligible work if a worker
-goes away.
+These limits release the reservation when a worker goes away, so the chunk can be
+offered to other workers.
 
 ## Worker Execution Order
 
@@ -202,7 +211,9 @@ The implementation is fault tolerant in these ways:
 
 - source assigns tasks by worker id;
 - source rejects results from the wrong worker;
-- stale task assignments time out and are requeued;
+- stale remote assignments time out and are requeued;
+- the source finishes staged work when its worker is slow or gone;
+- tasks that keep failing end the job with a reason;
 - workers can release tasks they should no longer execute;
 - staging cache acknowledgements are explicit;
 - chunk and bundle evictions are reported back to the source;

@@ -105,6 +105,7 @@ tray-app/frontend/src/
 |   |           |-- MinConfig.jsx
 |   |           |-- OrderByConfig.jsx
 |   |           `-- SelectConfig.jsx
+|   |           |-- SumConfig.jsx
 |   |-- mesh/
 |   |   `-- MeshPanel.jsx
 |   `-- settings/
@@ -167,6 +168,7 @@ tray-app/frontend/src/
 | `CountConfig` | Configure `COUNT(*)` or `COUNT(column)`. |
 | `MinConfig` | Configure `MIN(column)`. |
 | `MaxConfig` | Configure `MAX(column)`. |
+| `SumConfig` | Configure `SUM(column)` using numeric columns. |
 | `AverageConfig` | Configure `AVG(column)` using numeric columns. |
 | `OrderByConfig` | Configure sort column and direction. |
 | `ComputedColumnConfig` | Create a numeric derived column from two numeric columns. |

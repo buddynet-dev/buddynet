@@ -32,6 +32,8 @@ Response headers:
 | `X-Tray-Job-Id` | Source job UUID. |
 | `X-Tray-Per-Chunk-Sql` | Base64-url encoded SQL that the worker runs against this chunk. |
 | `X-Tray-Schema` | Base64-url encoded CSV schema metadata. |
+| `X-Tray-Csv-Dialect` | Delimiter, quote, escape, date format and timestamp format, each base64-url encoded and joined with `.`. The two formats are empty when undetected. |
+| `X-Tray-Result-Format` | `QUERY_RESULT_JSON` or `ARROW_IPC_STREAM`. |
 
 Encoding preference is server-side: `zstd`, then `lz4`, then `gzip`, then
 uncompressed.
@@ -104,10 +106,10 @@ are treated as retryable.
 2. Poll `GET /jobs/tasks/claim-chunk`.
 3. Decode the streamed CSV chunk using `Content-Encoding` or frame signature.
 4. Write the chunk to a local temp file.
-5. Execute `X-Tray-Per-Chunk-Sql` with DuckDB.
+5. Execute `X-Tray-Per-Chunk-Sql` in a DuckDB connection that can only read that file.
 6. Submit the `QueryResult` to `/complete`.
 7. Release claimed work through `/release` if the worker yields before
-   execution.
+   execution or the query fails.
 
 The source owns task assignment state. Workers pull work; the source never
 opens connections to push work to workers.

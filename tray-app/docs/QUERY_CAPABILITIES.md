@@ -37,7 +37,8 @@ The query planner transforms a single SQL query into two queries for distributed
 ### Aggregations
 - `STDDEV`, `VARIANCE`, `MEDIAN`, `MODE`, `PERCENTILE_*`
 - `STRING_AGG`, `ARRAY_AGG`
-- `COUNT(DISTINCT column)` - Requires global deduplication
+- `COUNT(DISTINCT column)` - Requires global deduplication. The API does not reject
+  it yet and returns a plain `COUNT` instead
 - Arithmetic on aggregate results (e.g. `SUM(x) * 2`) - Apply the arithmetic
   after receiving the aggregated result instead
 

@@ -38,7 +38,15 @@ worker.results.reporter-threads=4
 source.results.spool-directory=
 ```
 
+This block overrides some defaults: local share, presorting and automatic transport
+selection are all off in a normal run.
+
 ## Chunking Properties
+
+`source.distribute`
+
+Shares jobs with other nodes, which is the default. With `false`, nothing else in this
+section applies.
 
 `source.chunk-size`
 
@@ -100,8 +108,8 @@ Base retry delay used when a worker should poll again later.
 
 `query.result.transport`
 
-Can force a format or keep auto mode. Auto mode chooses JSON for small partials
-and Arrow IPC for detail/high-cardinality partials.
+Defaults to `ARROW_IPC_STREAM`. `auto` chooses JSON for small partials
+and Arrow IPC for detail/high-cardinality partials, but samples the whole file first.
 
 `query.result.group-cardinality-sample-rows`
 
